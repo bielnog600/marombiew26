@@ -1,5 +1,9 @@
 # Roadmap
 
+## Receitas — base original e acompanhamento
+- [x] Base original por fatia, escala uniforme, ajuste com proteína permitida e digitação decimal livre; lista/busca/ordem preservadas.
+- [x] 35 testes passaram e compilação OK; RC382 real conferida em leitura (116 g), ajuste com whey 30 g bate as quatro faixas. Folha real isolada em 390/360 px validou digitação, envio e remoção, sem gravações ou erros; iPhone físico não testado.
+
 ## Receitas — quantidade no detalhe
 - [x] Abrir todas as receitas; comparar apenas os nutrientes fora da faixa e ajustar porções/fatias/gramas sem mudar a lista inicial.
 - [x] 38 testes passaram; compilação automática OK. Folha real em 390/360 px ajustou e enviou 200 g/400 kcal sem transbordamento nem erros, com dados isolados; sem gravação numa conta real nem teste em aparelho físico.
