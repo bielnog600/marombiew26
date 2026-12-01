@@ -414,6 +414,13 @@
       "when": 1795639105166,
       "tag": "0058_client_errors",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796115785354,
+      "tag": "0059_pain_reports_and_missed_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -10,6 +10,10 @@ import {
   ExternalLink, Check, RotateCcw, ChevronDown, Target, UtensilsCrossed, Droplets, UserMinus,
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { localDateKey } from '@/lib/localTrackingWeek';
+import { mondayOf, splitWeeklyMisses } from '@/lib/painAndMissed';
 import { ADHERENCE_SHORT_LABEL, ADHERENCE_BADGE_CLASS } from '@/lib/weeklyAdherence';
 import type { StudentWeeklySummary, AttentionKind } from '@/hooks/useStudentsWeeklySummary';
 import {
@@ -71,8 +75,26 @@ const StudentWeeklyCard: React.FC<Props> = ({
   const statusKey = followup ? followup.status : 'novo';
   const status = STATUS_BADGE[statusKey] ?? STATUS_BADGE.novo;
 
+  // Uma consulta compartilhada por todos os cartões (mesma chave no react-query).
+  const weekFrom = localDateKey(mondayOf());
+  const { data: weekMisses } = useQuery({
+    queryKey: ['weekly-justified-misses', weekFrom],
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase.from('missed_sessions').select('student_id').gte('scheduled_date', weekFrom).limit(2000);
+      const counts: Record<string, number> = {};
+      for (const r of data ?? []) counts[r.student_id] = (counts[r.student_id] ?? 0) + 1;
+      return counts;
+    },
+  });
+  const misses = a && a.sessionsPlanned > 0
+    ? splitWeeklyMisses(a.sessionsPlanned, a.sessionsExecuted, weekMisses?.[summary.studentId] ?? 0)
+    : null;
+  const missLine = misses && (misses.justified > 0 || misses.notDone > 0)
+    ? ` • ${misses.justified} falta${misses.justified === 1 ? '' : 's'} justificada${misses.justified === 1 ? '' : 's'} • ${misses.notDone} não feito${misses.notDone === 1 ? '' : 's'}`
+    : '';
   const sessionsLine = a
-    ? `${a.sessionsExecuted}/${a.sessionsPlanned || '?'} treinos${a.setsTotal > 0 ? ` • ${a.setsWithLoad}/${a.setsTotal} séries c/ carga` : ''}`
+    ? `${a.sessionsExecuted}/${a.sessionsPlanned || '?'} treinos${missLine}${a.setsTotal > 0 ? ` • ${a.setsWithLoad}/${a.setsTotal} séries c/ carga` : ''}`
     : 'Sem plano de treino ativo';
 
   const focusItems: FocusItem[] = useMemo(() => buildWeeklyFocus({

@@ -152,21 +152,21 @@ describe('MinhasDietas em inglês — nunca fica no skeleton', () => {
 describe('MeusTreinos em inglês — nunca fica no skeleton', () => {
   it('translate-plan que nunca responde: o treino aparece em português', async () => {
     mock.invoke.mockReturnValue(new Promise(() => {}));
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     expect(await screen.findByText('SEGUNDA-FEIRA', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar Treino' })).toBeEnabled();
   });
 
   it('translate-plan com erro: o treino aparece em português', async () => {
     mock.invoke.mockRejectedValue(new Error('rede'));
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     expect(await screen.findByText('SEGUNDA-FEIRA')).toBeInTheDocument();
   });
 
   it('tradução chega depois: o dia troca para inglês', async () => {
     const call = deferred();
     mock.invoke.mockReturnValue(call.promise);
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     expect(await screen.findByText('SEGUNDA-FEIRA')).toBeInTheDocument();
     call.resolve({ data: { pairs: TRAINING_PAIRS, cached: false }, error: null });
     expect(await screen.findByText('MONDAY')).toBeInTheDocument();

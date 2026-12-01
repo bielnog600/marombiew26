@@ -2319,6 +2319,43 @@ export type Database = {
           },
         ]
       }
+      exercise_pain_reports: {
+        Row: {
+          created_at: string
+          exercise_name: string
+          id: string
+          intensity: string
+          plan_id: string | null
+          region: string
+          student_id: string
+          updated_at: string
+          workout_session_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          exercise_name: string
+          id?: string
+          intensity: string
+          plan_id?: string | null
+          region: string
+          student_id: string
+          updated_at?: string
+          workout_session_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          exercise_name?: string
+          id?: string
+          intensity?: string
+          plan_id?: string | null
+          region?: string
+          student_id?: string
+          updated_at?: string
+          workout_session_id?: string | null
+        }
+        Relationships: []
+      }
       exercise_set_logs: {
         Row: {
           created_at: string
@@ -3016,6 +3053,40 @@ export type Database = {
           not_applicable_rules?: NonNullable<Json>
           notes?: string | null
           version?: string
+        }
+        Relationships: []
+      }
+      missed_sessions: {
+        Row: {
+          created_at: string
+          day_name: string
+          id: string
+          note: string | null
+          plan_id: string | null
+          reason: string
+          scheduled_date: string
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          day_name: string
+          id?: string
+          note?: string | null
+          plan_id?: string | null
+          reason: string
+          scheduled_date: string
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          day_name?: string
+          id?: string
+          note?: string | null
+          plan_id?: string | null
+          reason?: string
+          scheduled_date?: string
+          student_id?: string
         }
         Relationships: []
       }

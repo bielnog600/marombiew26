@@ -22,6 +22,8 @@ import { getSafeWorkoutDays, trackPlanAccess } from '@/lib/planMigrationUtils';
 import { findBestExerciseMatch } from '@/lib/exerciseMatcher';
 import { fetchWithCache } from '@/lib/offlineCache';
 import { useWeeklyTraining } from '@/hooks/useWeeklyTraining';
+import { MissedSessionControl, useWeekMissedAndDone, wasDoneThisWeek } from '@/components/training/MissedSession';
+import { scheduledDateThisWeek } from '@/lib/painAndMissed';
 import {
   TRAINING_PHASES,
   PHASE_LABELS,
@@ -290,6 +292,8 @@ const MeusTreinos = () => {
   }, [resolution, plans, weeklyLoading, autoPhaseSet, userOverridePhase, activePhase, plannedPhase]);
 
 
+  const { data: weekStatus } = useWeekMissedAndDone(user?.id);
+
   const todayIndex = useMemo(() => {
     if (trainingDays.length === 0) return -1;
     const jsDay = new Date().getDay();
@@ -489,6 +493,13 @@ const MeusTreinos = () => {
                     <Play className="h-4 w-4" />
                     {isActiveDay ? 'Continuar Treino' : 'Iniciar Treino'}
                   </Button>
+                  {(() => {
+                    if (!user || isActiveDay || !weekStatus) return null;
+                    const scheduled = scheduledDateThisWeek(day.day);
+                    if (!scheduled || wasDoneThisWeek(day.day, weekStatus.doneDays)) return null;
+                    const missed = weekStatus.missed.find(m => m.scheduled_date === scheduled && isSameWorkoutDay(m.day_name, day.day));
+                    return <MissedSessionControl studentId={user.id} planId={displayedPlan?.id ?? null} dayName={day.day} scheduledDate={scheduled} missed={missed} />;
+                  })()}
                 </CardContent>
               </Card>
             );

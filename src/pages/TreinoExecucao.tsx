@@ -43,6 +43,7 @@ import { ExerciseLoadHistorySheet } from '@/components/training/ExerciseLoadHist
 import { SessionRpeDialog } from '@/components/training/SessionRpeDialog';
 import ExerciseVideoCapture from '@/components/training/ExerciseVideoCapture';
 import { Settings2, Info, BarChart3, Camera, Maximize2, ScanEye } from 'lucide-react';
+import { PainChip, PainReportSheet, PainStrip, useExercisePain } from '@/components/training/ExercisePain';
 import { usePremiumCamera } from '@/hooks/usePremiumCamera';
 import { matchExerciseRule } from '@/lib/liveCorrection/exercises';
 const LiveCorrectionScreen = lazyWithRetry(() => import('@/components/liveCorrection/LiveCorrectionScreen'));
@@ -267,6 +268,7 @@ const TreinoExecucaoInner = () => {
   const [showPhaseInfo, setShowPhaseInfo] = useState(false);
   const [showAdjust, setShowAdjust] = useState(false);
   const [showVideoCapture, setShowVideoCapture] = useState(false);
+  const [showPain, setShowPain] = useState(false);
   const [liveCorrectionName, setLiveCorrectionName] = useState<string | null>(null);
   /** Série que estava ativa quando a câmera abriu (destino do "Salvar na série"). */
   const [liveCorrectionTarget, setLiveCorrectionTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
@@ -870,6 +872,7 @@ const TreinoExecucaoInner = () => {
   }, [user, loadedExercises, loadedDayName, loadedMedia, phase]);
 
   const exercise = exercises[currentIndex];
+  const { get: painFor, save: savePain } = useExercisePain(user?.id, sessionId, sessionPlanId);
   const setPlan: PlannedSet[] = useMemo(
     () => (exercise ? buildSetPlan(exercise.series, exercise.series2, exercise.reps, exercise.setScheme) : []),
     [exercise],
@@ -1718,6 +1721,9 @@ const TreinoExecucaoInner = () => {
               Execução
             </button>
           )}
+          {user && exercise && (
+            <PainChip active={!!painFor(effectiveNameFor(exercise))} onClick={() => setShowPain(true)} />
+          )}
           {user && premiumCamera && exercise && matchExerciseRule(effectiveNameFor(exercise)) && (
             <button
               type="button"
@@ -1740,6 +1746,19 @@ const TreinoExecucaoInner = () => {
         </div>
 
       </div>
+      {user && exercise && painFor(effectiveNameFor(exercise)) && (
+        <PainStrip entry={painFor(effectiveNameFor(exercise))!} onEdit={() => setShowPain(true)} />
+      )}
+      {user && exercise && (
+        <PainReportSheet
+          open={showPain}
+          onOpenChange={setShowPain}
+          exerciseName={effectiveNameFor(exercise)}
+          muscleGroup={(matchedVariation ?? matchedExercise)?.grupo_muscular}
+          initial={painFor(effectiveNameFor(exercise))}
+          onSave={(region, intensity) => savePain(effectiveNameFor(exercise), region, intensity)}
+        />
+      )}
       <div className="shrink-0 mx-4 grid grid-cols-[32px_1fr_1fr_44px] gap-1.5 px-2 pb-1.5 border-b border-border" data-testid="workout-table-header">
         <span className="text-[10px] uppercase text-muted-foreground font-semibold text-center">Série</span>
         <span className="text-[10px] uppercase text-muted-foreground font-semibold text-center">Carga (kg)</span>

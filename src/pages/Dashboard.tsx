@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { resilientQuery } from '@/lib/resilientQuery';
 import DashboardSection from '@/components/admin/DashboardSection';
 import ExecutionVideosCard from '@/components/admin/ExecutionVideosCard';
+import PainAndMissedAlertsCard from '@/components/admin/PainAndMissedAlertsCard';
 
 type LoadState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -207,6 +208,7 @@ const Dashboard = () => {
         <DashboardSection name="ExecutionVideosCard"><ExecutionVideosCard /></DashboardSection>
 
         {/* Activity ranking + Birthdays */}
+        <DashboardSection name="PainAndMissedAlertsCard"><PainAndMissedAlertsCard /></DashboardSection>
         <DashboardSection name="StudentsNeedingAttentionCard"><StudentsNeedingAttentionCard /></DashboardSection>
 
         <DashboardSection name="FinancialAttentionCard"><FinancialAttentionCard /></DashboardSection>

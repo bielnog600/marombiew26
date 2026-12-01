@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 /**
  * Reprodução do bug do aluno Wemerson (18/10/2026):
@@ -114,7 +115,7 @@ describe('MeusTreinos — plano recente em fase diferente do calendário', () =>
         { id: 'empty', day: 'SÁBADO', exercises: [] },
       ],
     } })];
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     await waitFor(() => expect(screen.getAllByText('SEGUNDA-FEIRA').length).toBeGreaterThan(0));
     expect(screen.queryByText('SÁBADO')).not.toBeInTheDocument();
   });
@@ -125,7 +126,7 @@ describe('MeusTreinos — plano recente em fase diferente do calendário', () =>
         id: 'a', exercise: 'Leg 180', series: '3', reps: '8-10', grupo_id: 'partial', tipo_grupo: 'biset', ordem_grupo: 'A',
       }, undefined] }],
     } })];
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     await waitFor(() => expect(screen.getByText('SÁBADO')).toBeInTheDocument());
     expect(screen.getByText('1 exercícios')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Iniciar Treino' })).toBeEnabled();
@@ -133,23 +134,21 @@ describe('MeusTreinos — plano recente em fase diferente do calendário', () =>
 
   it('mostra por padrão o plano mais recente (deload), sem tela preta nem oscilação', async () => {
     plansFixture = wemersonPlans;
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
 
     // Os cards de treino do plano deload aparecem (não os do plano antigo).
     await waitFor(() => {
       expect(screen.getAllByText('SEGUNDA-FEIRA').length).toBeGreaterThan(0);
     });
 
-    // A aba ativa deve ser a do plano mais recente: Deload.
-    await waitFor(() => {
-      const deloadTab = screen.getByRole('tab', { name: /deload/i });
-      expect(deloadTab).toHaveAttribute('data-state', 'active');
-    });
+    // Só o ciclo atual (deload) aparece: planos antigos não viram abas.
+    await waitFor(() => expect(screen.getAllByText(/deload/i).length).toBeGreaterThan(0));
+    expect(screen.queryByRole('tab', { name: /semana 1/i })).toBeNull();
 
-    // Estável: após a resolução semanal carregar, a aba ativa não oscila.
+    // Estável: após a resolução semanal carregar, nada oscila.
     await new Promise((r) => setTimeout(r, 300));
-    const deloadTab = screen.getByRole('tab', { name: /deload/i });
-    expect(deloadTab).toHaveAttribute('data-state', 'active');
+    expect(screen.getAllByText(/deload/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('tab', { name: /semana 1/i })).toBeNull();
   });
 
   it('quando o plano mais recente está na fase do calendário, mantém a fase calculada', async () => {
@@ -157,7 +156,7 @@ describe('MeusTreinos — plano recente em fase diferente do calendário', () =>
       makePlan({ id: 'p1', fase: 'semana_1', fase_inicio_data: '2026-10-17' }),
       makePlan({ id: 'p2', fase: 'semana_1', fase_inicio_data: '2026-09-04' }),
     ];
-    render(<MeusTreinos />);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MeusTreinos /></QueryClientProvider>);
     await waitFor(() => {
       expect(screen.getAllByText('SEGUNDA-FEIRA').length).toBeGreaterThan(0);
     });
