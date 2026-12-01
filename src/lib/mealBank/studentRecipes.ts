@@ -246,3 +246,31 @@ export const autoBankOptionsForWeek = (input: AutoOptionsInput): Array<Array<Mea
 export const mealArticle = (name: string): 'o' | 'a' =>
   /^(ceia|merenda|refeicao|colacao|janta\b)/.test(normText(name)) ? 'a' : 'o';
 
+/* ------------------------------------------------- busca e ordenação na folha */
+
+export type RecipeSort = 'default' | 'alpha';
+
+/** Opções do seletor de ordenação da folha de receitas ('default' = ordem atual). */
+export const RECIPE_SORT_OPTIONS: Array<{ value: RecipeSort; label: string }> = [
+  { value: 'default', label: 'Ordem atual' },
+  { value: 'alpha', label: 'Ordem alfabética (A–Z)' },
+];
+
+/** Busca pelo nome da receita: ignora maiúsculas/minúsculas e acentos ("tamara" acha "tâmaras"). */
+export const recipeNameMatches = (name: string, query: string): boolean => {
+  const q = normText(query);
+  if (!q) return true;
+  const n = normText(name);
+  return q.split(' ').filter(Boolean).every((token) => n.includes(token));
+};
+
+/** Filtra por nome e ordena; 'default' preserva exatamente a ordem recebida. */
+export const searchRecipes = <T>(
+  recipes: T[],
+  opts: { query: string; sort: RecipeSort; nameOf: (recipe: T) => string },
+): T[] => {
+  const found = recipes.filter((rec) => recipeNameMatches(opts.nameOf(rec), opts.query));
+  if (opts.sort !== 'alpha') return found;
+  return [...found].sort((a, b) => opts.nameOf(a).localeCompare(opts.nameOf(b), 'pt'));
+};
+

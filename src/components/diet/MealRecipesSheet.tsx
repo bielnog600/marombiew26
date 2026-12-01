@@ -3,7 +3,7 @@
  * gramas já ajustadas à refeição. Só leitura até o aluno tocar em "Substituir".
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookOpen, Check } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, Search, X } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import type { EngineMacros } from '@/lib/nutritionEngine';
@@ -11,8 +11,11 @@ import type { MealSlot } from '@/lib/mealBank';
 import {
   defaultRecipeFilters,
   mealArticle,
+  RECIPE_SORT_OPTIONS,
+  searchRecipes,
   studentRecipesFor,
   type RecipeFilters,
+  type RecipeSort,
   type StudentRecipe,
 } from '@/lib/mealBank/studentRecipes';
 import type { StudentRecipeData } from '@/hooks/useStudentRecipeData';
@@ -57,8 +60,10 @@ const MealRecipesSheet: React.FC<Props> = ({
   const show = displayText ?? ((t: string) => t);
   const [filters, setFilters] = useState<RecipeFilters>(() => defaultRecipeFilters(data.country));
   const [detail, setDetail] = useState<StudentRecipe | null>(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<RecipeSort>('default');
   useEffect(() => {
-    if (open) { setDetail(null); setFilters(defaultRecipeFilters(data.country)); }
+    if (open) { setDetail(null); setFilters(defaultRecipeFilters(data.country)); setQuery(''); setSort('default'); }
   }, [open, data.country]);
 
   const recipes = useMemo(
@@ -66,6 +71,15 @@ const MealRecipesSheet: React.FC<Props> = ({
     [open, data, slots, target, filters, excludeCodes],
   );
   const okCount = recipes.filter((x) => x.ok).length;
+  /** O que a lista mostra: busca pelo nome + ordenação, sem tocar em quais receitas batem. */
+  const visible = useMemo(
+    () => searchRecipes(recipes, {
+      query,
+      sort,
+      nameOf: (rec) => (displayText ? displayText(rec.fit.option.name) : rec.fit.option.name),
+    }),
+    [recipes, query, sort, displayText],
+  );
   const toggle = (key: keyof Omit<RecipeFilters, 'countries'>) => setFilters((f) => ({ ...f, [key]: !f[key] }));
   const toggleCountry = (c: 'PT' | 'BR') =>
     setFilters((f) => ({ ...f, countries: f.countries.includes(c) ? f.countries.filter((x) => x !== c) : [...f.countries, c] }));
@@ -100,6 +114,42 @@ const MealRecipesSheet: React.FC<Props> = ({
               <Chip active={filters.countries.includes('PT')} onClick={() => toggleCountry('PT')}>🇵🇹 PT</Chip>
               <Chip active={filters.countries.includes('BR')} onClick={() => toggleCountry('BR')}>🇧🇷 BR</Chip>
             </div>
+            <div className="mt-3" data-testid="recipes-search">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar receita pelo nome"
+                  aria-label="Buscar receita pelo nome"
+                  className="h-11 w-full appearance-none rounded-xl border border-border/60 bg-background/40 pl-9 pr-9 text-base text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Limpar busca"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full p-2 text-muted-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+              <label className="mt-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Ordenar
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as RecipeSort)}
+                  aria-label="Ordenar receitas"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-border/60 bg-background/40 px-2 text-xs font-semibold normal-case tracking-normal text-foreground focus:border-primary/50 focus:outline-none"
+                >
+                  {RECIPE_SORT_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <p className="mt-2 text-[11px] text-muted-foreground" data-testid="recipes-count">
               {okCount === 1 ? '1 receita bate' : `${okCount} receitas batem`} com a refeição
             </p>
@@ -109,7 +159,12 @@ const MealRecipesSheet: React.FC<Props> = ({
                   Nenhuma receita com estes filtros.
                 </p>
               )}
-              {recipes.map((rec) => (
+              {recipes.length > 0 && visible.length === 0 && (
+                <p className="rounded-xl bg-background/40 px-3 py-6 text-center text-xs text-muted-foreground" data-testid="recipes-empty">
+                  Nenhuma receita encontrada
+                </p>
+              )}
+              {visible.map((rec) => (
                 <button
                   key={rec.meal.code}
                   type="button"

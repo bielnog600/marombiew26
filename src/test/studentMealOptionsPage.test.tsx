@@ -269,4 +269,60 @@ describe('Dieta do aluno — 3 opções por refeição', () => {
     expect(mock.inserts.find((i) => i.table === 'meal_weigh_logs')!.row.planned).toMatchObject({ cleared: true, receita: 'LT05' });
     await waitFor(() => expect(within(lancheCard()).getByTestId('meal-option-badge')).toHaveTextContent('Receita'));
   });
+
+  const openLancheSheet = async () => {
+    render(<MinhasDietas />);
+    await screen.findByText('Lanche');
+    fireEvent.click(await within(lancheCard()).findByTestId('meal-recipes-card'));
+    return screen.findByTestId('recipes-sheet');
+  };
+  const listedCodes = (sheet: HTMLElement) =>
+    within(sheet).getAllByTestId(/^recipe-LT/).map((el) => el.getAttribute('data-testid')!);
+  const RECIPE_NAMES: Record<string, string> = {
+    'recipe-LT05': 'Banana amassada com aveia',
+    'recipe-LT06': 'Panqueca de banana',
+    'recipe-LT07': 'Abacaxi com aveia',
+    'recipe-LT08': 'Tâmaras com aveia',
+  };
+  const alphaOrder = (codes: string[]) =>
+    [...codes].sort((a, b) => RECIPE_NAMES[a].localeCompare(RECIPE_NAMES[b], 'pt'));
+
+  it('busca filtra pelo nome sem acentos e sem maiúsculas e avisa quando não acha', async () => {
+    mock.bank = [...mock.bank, bankMeal('LT08', 'lanche_tarde', 'Tâmaras com aveia', [['banana', 40], ['aveia', 25]])];
+    const sheet = await openLancheSheet();
+    const before = listedCodes(sheet);
+    const busca = within(sheet).getByLabelText('Buscar receita pelo nome');
+    // Maiúsculas não importam.
+    fireEvent.change(busca, { target: { value: 'PANQUECA' } });
+    expect(listedCodes(sheet)).toEqual(['recipe-LT06']);
+    // Acentos não importam: "tamara" acha "Tâmaras com aveia".
+    fireEvent.change(busca, { target: { value: 'tamara' } });
+    expect(listedCodes(sheet)).toEqual(['recipe-LT08']);
+    // Nada encontrado.
+    fireEvent.change(busca, { target: { value: 'sorvete' } });
+    expect(within(sheet).getByTestId('recipes-empty')).toHaveTextContent('Nenhuma receita encontrada');
+    expect(within(sheet).queryAllByTestId(/^recipe-LT/)).toHaveLength(0);
+    // Limpar volta a lista toda, na mesma ordem de antes.
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Limpar busca' }));
+    expect(listedCodes(sheet)).toEqual(before);
+  });
+
+  it('ordenação: a ordem atual é a padrão e A–Z ordena pelo nome', async () => {
+    mock.bank = [
+      ...mock.bank,
+      bankMeal('LT07', 'lanche_tarde', 'Abacaxi com aveia', [['banana', 60], ['aveia', 20]]),
+      bankMeal('LT08', 'lanche_tarde', 'Tâmaras com aveia', [['banana', 40], ['aveia', 25]]),
+    ];
+    const sheet = await openLancheSheet();
+    const before = listedCodes(sheet);
+    expect(before).toHaveLength(4);
+    expect(before).toEqual(expect.arrayContaining(['recipe-LT05', 'recipe-LT06', 'recipe-LT07', 'recipe-LT08']));
+    fireEvent.change(within(sheet).getByLabelText('Ordenar receitas'), { target: { value: 'alpha' } });
+    const after = listedCodes(sheet);
+    expect(after).toEqual(alphaOrder(before));
+    expect(after).not.toEqual(before);
+    // A busca continua funcionando junto com a ordenação.
+    fireEvent.change(within(sheet).getByLabelText('Buscar receita pelo nome'), { target: { value: 'aveia' } });
+    expect(listedCodes(sheet)).toEqual(['recipe-LT07', 'recipe-LT05', 'recipe-LT08']);
+  });
 });
