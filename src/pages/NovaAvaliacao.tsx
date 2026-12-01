@@ -95,7 +95,9 @@ const InputField = ({ label, value, onChange, unit, type = 'text', placeholder =
       inputMode={type === 'number' ? 'decimal' : undefined}
       pattern={type === 'number' ? '[0-9]*[.,]?[0-9]*' : undefined}
       value={value}
-      onChange={onChange}
+      onChange={type === 'number'
+        ? (e: any) => onChange({ ...e, target: { ...e.target, value: String(e.target.value).replace(/,/g, '.') } })
+        : onChange}
       placeholder={placeholder}
     />
   </div>

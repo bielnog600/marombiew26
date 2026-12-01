@@ -1189,7 +1189,7 @@ export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studen
                             {tType !== 'work' ? `${SET_TYPE_TAG[tType]} #${setIdx + 1}` : `#${setIdx + 1}`}
                           </span>
                           <Input
-                            type="number"
+                            type="text"
                             inputMode="decimal"
                             placeholder="kg"
                             value={s.weight}
@@ -1199,6 +1199,7 @@ export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studen
                           <Input
                             type="number"
                             inputMode="numeric"
+                            pattern="[0-9]*"
                             placeholder={p?.targetReps ? `${p.targetReps}` : 'reps'}
                             value={s.reps}
                             onChange={(e) => updateSet(restSlot!, timerExIdx, setIdx, 'reps', e.target.value)}

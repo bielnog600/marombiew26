@@ -47,6 +47,8 @@ export function GroupEditPanel({ exercises, indices, planOf, onPatch, onUngroup 
           <Input
             aria-label="Pausa A → B (segundos)"
             type="number"
+            inputMode="numeric"
+            pattern="[0-9]*"
             min={0}
             max={10}
             key={`${a.grupo_id}-${a.pausa_grupo_s ?? 0}`}
