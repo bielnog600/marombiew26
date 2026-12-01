@@ -1,5 +1,9 @@
 # Roadmap
 
+## Receitas — quantidade no detalhe
+- [x] Abrir todas as receitas; comparar apenas os nutrientes fora da faixa e ajustar porções/fatias/gramas sem mudar a lista inicial.
+- [x] 38 testes passaram; compilação automática OK. Folha real em 390/360 px ajustou e enviou 200 g/400 kcal sem transbordamento nem erros, com dados isolados; sem gravação numa conta real nem teste em aparelho físico.
+
 ## Login e cadastro — visual premium sem rolagem no iPhone
 - [x] Login no padrão visual do cadastro, sem abas, com olho da senha, recuperação por e-mail e redirecionamentos admin/aluno preservados.
 - [x] Login, quatro etapas e confirmação com altura da viewport visível, safe-area e compactação para telas baixas; desktop mantém cartão centralizado.

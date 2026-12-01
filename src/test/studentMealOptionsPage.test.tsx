@@ -234,7 +234,7 @@ describe('Dieta do aluno — 3 opções por refeição', () => {
     expect(within(sheet).getByTestId('recipes-target')).toHaveTextContent('206 kcal · P 5 · C 43 · G 2');
     expect(within(sheet).getByTestId('recipe-LT05')).toHaveTextContent('Bate com a refeição');
     expect(within(sheet).getByTestId('recipe-LT05')).toHaveTextContent('📖 receita');
-    expect(within(sheet).getByTestId('recipe-LT06')).toBeDisabled();
+    expect(within(sheet).getByTestId('recipe-LT06')).toBeEnabled();
     // Sem ovo tira a panqueca.
     fireEvent.click(within(sheet).getByRole('button', { name: 'Sem ovo' }));
     expect(within(sheet).queryByTestId('recipe-LT06')).toBeNull();
