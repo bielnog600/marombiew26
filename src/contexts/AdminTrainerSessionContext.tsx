@@ -42,6 +42,21 @@ interface Ctx {
   setPairedStudent: (student: AdminSessionStudent | null) => Promise<void>;
 }
 
+const ORPHAN_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+const ORPHAN_COMPLETED_WINDOW_MS = 10 * 60 * 1000;
+
+/** Ids (entre os informados) que já têm alguma série registrada. */
+async function sessionIdsWithLogs(ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { data } = await supabase.from('exercise_set_logs').select('session_id').in('session_id', ids);
+  return new Set(((data as any[]) || []).map((r) => r.session_id));
+}
+
+async function markAbandoned(ids: string[]) {
+  if (ids.length === 0) return;
+  await supabase.from('workout_sessions').update({ status: 'abandoned' }).in('id', ids).eq('status', 'in_progress');
+}
+
 const AdminTrainerSessionContext = createContext<Ctx | null>(null);
 
 export const useAdminTrainerSessionOptional = () => useContext(AdminTrainerSessionContext);
@@ -60,6 +75,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
   const activeIdRef = useRef<string | null>(null);
   const saveTimer = useRef<number | null>(null);
   const pendingState = useRef<any>(null);
+  const startingRef = useRef<Promise<AdminActiveSession> | null>(null);
 
   const flushNow = useCallback(async () => {
     if (saveTimer.current) {
@@ -95,10 +111,41 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
       .order('started_at_real', { ascending: false })
       .limit(30);
 
-    const row = ((data as any[]) || []).find((r: any) => {
+    const mine = ((data as any[]) || []).filter((r: any) => {
       const ss = r.session_state as any;
       return ss && typeof ss === 'object' && ss.meta?.admin_id === user.id;
     });
+    let row: any = null;
+    if (mine.length > 0) {
+      try {
+        const withLogs = await sessionIdsWithLogs(mine.map((r) => r.id));
+        const studentIds = Array.from(new Set(mine.map((r) => r.student_id)));
+        const { data: done } = await supabase
+          .from('workout_sessions')
+          .select('student_id, started_at_real, started_at')
+          .eq('status', 'completed')
+          .in('student_id', studentIds)
+          .gte('started_at', new Date(Date.now() - 14 * 86400000).toISOString());
+        const now = Date.now();
+        const orphans: string[] = [];
+        for (const r of mine) {
+          if (withLogs.has(r.id)) continue;
+          const t = new Date(r.started_at_real || r.started_at).getTime();
+          const old = now - t > ORPHAN_MAX_AGE_MS;
+          const superseded = ((done as any[]) || []).some((d) => {
+            if (d.student_id !== r.student_id) return false;
+            const dt = new Date(d.started_at_real || d.started_at).getTime();
+            return dt >= t && dt - t <= ORPHAN_COMPLETED_WINDOW_MS;
+          });
+          if (old || superseded) orphans.push(r.id);
+        }
+        if (orphans.length) await markAbandoned(orphans);
+        row = mine.find((r) => !orphans.includes(r.id)) || null;
+      } catch (e) {
+        console.error('[AdminTrainerSession] orphan check failed', e);
+        row = mine[0];
+      }
+    }
     if (row) {
       const ss = (row.session_state as any) || {};
       const meta = ss.meta || {};
@@ -140,9 +187,54 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
   }, [refresh]);
 
   const start: Ctx['start'] = useCallback(
-    async ({ mode, students }) => {
+    async (params) => {
+      if (startingRef.current) return startingRef.current;
+      const p = startInner(params);
+      startingRef.current = p;
+      try {
+        return await p;
+      } finally {
+        startingRef.current = null;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [user],
+  );
+
+  const startInner = async ({ mode, students }: { mode: AdminSessionMode; students: AdminSessionStudent[] }): Promise<AdminActiveSession> => {
       if (!user) throw new Error('Sem usuário');
       if (students.length === 0) throw new Error('Nenhum aluno');
+      // Reutiliza sessão admin em andamento do mesmo aluno (últimas 12 h)
+      const { data: existingRows } = await supabase
+        .from('workout_sessions')
+        .select('id, session_mode, started_at_real, started_at, session_state, calendar_event_id')
+        .eq('status', 'in_progress')
+        .eq('source', 'admin')
+        .eq('student_id', students[0].id)
+        .gte('started_at', new Date(Date.now() - ORPHAN_MAX_AGE_MS).toISOString())
+        .order('started_at', { ascending: false })
+        .limit(10);
+      const reuse = ((existingRows as any[]) || []).find(
+        (r) => (r.session_state as any)?.meta?.admin_id === user.id,
+      );
+      if (reuse) {
+        const ss = (reuse.session_state as any) || {};
+        const metaStudents = (Array.isArray(ss.meta?.students) ? ss.meta.students : []).filter(
+          (x: any) => x && typeof x.id === 'string',
+        );
+        const a: AdminActiveSession = {
+          id: reuse.id,
+          mode: reuse.session_mode === 'duo' ? 'duo' : 'individual',
+          startedAtReal: reuse.started_at_real || reuse.started_at,
+          students: metaStudents.length ? metaStudents : students,
+          calendarEventIds: { ...(ss.meta?.calendar_event_ids || {}) },
+          sessionState: ss.meta ? ss : { ...ss, meta: { admin_id: user.id } },
+        };
+        activeIdRef.current = a.id;
+        setActive(a);
+        setIsOpen(true);
+        return a;
+      }
       const startedAt = new Date();
       const calendarEventIds: Record<string, string> = {};
       
@@ -223,9 +315,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
       setActive(a);
       setIsOpen(true);
       return a;
-    },
-    [user],
-  );
+  };
 
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -423,6 +513,25 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         } catch {
           // ignore
         }
+      }
+
+      // Fecha sessões admin vazias (toques duplos) do mesmo admin/alunos.
+      try {
+        const ids = active.students.map((s) => s.id);
+        const { data: others } = await supabase
+          .from('workout_sessions')
+          .select('id, session_state')
+          .eq('status', 'in_progress')
+          .eq('source', 'admin')
+          .in('student_id', ids)
+          .neq('id', active.id);
+        const cand = ((others as any[]) || [])
+          .filter((r) => (r.session_state as any)?.meta?.admin_id === user.id)
+          .map((r) => r.id);
+        const withLogs = await sessionIdsWithLogs(cand);
+        await markAbandoned(cand.filter((id) => !withLogs.has(id)));
+      } catch (e) {
+        console.error('[AdminTrainerSession] orphan cleanup failed', e);
       }
 
       activeIdRef.current = null;

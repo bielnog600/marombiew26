@@ -148,6 +148,7 @@ const StudentTrainingTab: React.FC<StudentTrainingTabProps> = ({ studentId }) =>
   };
 
   const handleStartTrain = async (mode: 'individual' | 'duo', plan: any) => {
+    if (starting) return;
     const eff = getEffectivePlan(plan);
     const existing = adminSession.active;
     if (existing) {
@@ -430,12 +431,13 @@ const StudentTrainingTab: React.FC<StudentTrainingTabProps> = ({ studentId }) =>
       size="sm"
       className="h-7 gap-1 px-2 text-xs"
       title="Treinar aluno"
+      disabled={starting}
       onClick={(e) => {
         e.stopPropagation();
         setTrainModeChoice(getEffectivePlan(plan));
       }}
     >
-      <ClipboardList className="h-3 w-3" /> Treinar
+      {starting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ClipboardList className="h-3 w-3" />} Treinar
     </Button>
   );
 
