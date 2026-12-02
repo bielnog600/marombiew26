@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { StudentRecipe } from '@/lib/mealBank/studentRecipes';
 import { buildFoodIndex } from '@/lib/nutritionEngine';
-import { buildStudentMealContext } from '@/lib/mealBank';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement, scaleRecipePortion } from '@/lib/mealBank/recipePortion';
+import { buildStudentMealContext, fitBankMeal } from '@/lib/mealBank';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement, scaleRecipePortion, recipeDetailSides } from '@/lib/mealBank/recipePortion';
 
 const recipe: StudentRecipe = {
   meal: { id: 'bolo', code: 'LT99', name: 'Bolo de aveia', slot: 'lanche_tarde', origin: 'BR', tags: [], prep: 'Assar.', active: true, items: [{ foodId: 'a', grams: 100, ordem: 0 }] },
@@ -92,10 +92,11 @@ const rcFoods = [
   { id: 'fermento', name: 'Fermento químico', calories: 0, protein: 0, carbs: 0, fats: 0 },
   { id: 'whey', name: 'Whey Protein Concentrado', calories: 400, protein: 75, carbs: 10, fats: 6 },
   { id: 'skyr', name: 'Skyr sem lactose', calories: 65, protein: 11, carbs: 4, fats: 0.2 },
+  { id: 'pasta', name: 'Pasta de amendoim', calories: 588, protein: 25, carbs: 20, fats: 50 },
 ];
 const rcIndex = buildFoodIndex(rcFoods);
 const rcTarget = { kcal: 431, p: 34, c: 45, g: 14 };
-const rcRecipe: StudentRecipe = { ...recipe, meal: { ...recipe.meal, code: 'RC382', name: 'Bolo de banana com aveia e tâmaras', prep: 'Rende 8 fatias. Os gramas aqui são de 1 fatia.', items: [25, 67, 15, 7, 1, 1].map((grams, ordem) => ({ foodId: rcFoods[ordem].id, grams, ordem })) } };
+const rcRecipe: StudentRecipe = { ...recipe, meal: { ...recipe.meal, code: 'RC382', name: 'Bolo de banana com aveia e tâmaras', prep: 'Rende 8 fatias. Os gramas aqui são de 1 fatia.', items: [25, 67, 15, 7, 1, 1].map((grams, ordem) => ({ foodId: rcFoods[ordem].id, grams, ordem })) }, fit: { ...recipe.fit, option: { ...recipe.fit.option, items: [] } } };
 const rcBase = recipeDetailBase(rcRecipe, rcIndex);
 const rcFilters = { semOvo: false, semLactose: false, doce: false, salgado: false, pratico: false, countries: [] };
 
@@ -114,18 +115,23 @@ describe('RC382 — receita original e complemento', () => {
   });
   it('350 g usa fator 350/116 na receita original', () => {
     const scaled = scaleRecipePortion(rcBase, 350 / 116, rcTarget);
-    expect(recipeTotalGrams(scaled)).toBeCloseTo(350);
-    scaled.fit.option.items.forEach((i, k) => expect(i.qtyGrams / rcBase.fit.option.items[k].qtyGrams).toBeCloseTo(350 / 116));
+    expect(Math.abs(recipeTotalGrams(scaled) - 350)).toBeLessThanOrEqual(3);
+    scaled.fit.option.items.forEach((i, k) => {
+      expect(Number.isInteger(i.qtyGrams)).toBe(true);
+      expect(Math.abs(i.qtyGrams - rcBase.fit.option.items[k].qtyGrams * 350 / 116)).toBeLessThanOrEqual(0.5);
+    });
   });
   it('Ajustar com whey da ficha resulta em Bate e inclui acompanhamento na substituição', () => {
-    const ctx = buildStudentMealContext({ alimentos: ['Whey', 'Skyr sem lactose'] });
+    const ctx = buildStudentMealContext({ alimentos: ['Whey', 'Pasta de amendoim'] });
     const result = adjustRecipeToTarget(rcBase, rcTarget, rcFoods, rcIndex, ctx, rcFilters);
     expect(result.side?.foodId).toBe('whey');
     expect(result.side?.qtyGrams).toBe(30);
-    const chosen = recipeWithComplement(rcBase, result.factor, rcTarget, result.side);
+    const chosen = recipeWithComplement(rcBase, result.factor, rcTarget, result.sides);
     expect(chosen.ok).toBe(true);
     expect(recipeOutsideBands(chosen.totals, rcTarget)).toEqual([]);
-    expect(chosen.fit.option.items.at(-1)).toEqual(result.side);
+    expect(chosen.fit.option.items).toContainEqual(result.side);
+    expect(result.factor * 2 % 1).toBe(0);
+    chosen.fit.option.items.forEach((i) => expect(Number.isInteger(i.qtyGrams)).toBe(true));
     expect(recipeWithComplement(rcBase, result.factor, rcTarget, null).ok).toBe(false);
   });
   it('sem lactose exclui whey comum e usa skyr sem lactose permitido', () => {
@@ -145,18 +151,18 @@ describe('RC382 — receita original e complemento', () => {
   it('no detalhe, ajuste inclui whey no envio e remover recalcula aprovação/gramas', () => {
     listedRecipe = rcRecipe;
     const substitute = vi.fn();
-    render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche da Tarde" dayLabel="hoje" isToday target={rcTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', foods: rcFoods, index: rcIndex, ctx: buildStudentMealContext({ alimentos: ['Whey'] }) } as any} onSubstitute={substitute} />);
+    render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche da Tarde" dayLabel="hoje" isToday target={rcTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', foods: rcFoods, index: rcIndex, ctx: buildStudentMealContext({ alimentos: ['Whey', 'Pasta de amendoim'] }) } as any} onSubstitute={substitute} />);
     fireEvent.click(screen.getByTestId('recipe-RC382'));
     expect(screen.getByLabelText('Quantidade em fatias')).toHaveValue('2.5');
     fireEvent.click(screen.getByRole('button', { name: 'Ajustar para bater' }));
     expect(screen.getByTestId('recipe-substitute')).toBeEnabled();
     expect(screen.getByTestId('recipe-ingredients')).toHaveTextContent('+ Whey');
     fireEvent.click(screen.getByTestId('recipe-substitute'));
-    expect(substitute.mock.calls[0][0].fit.option.items.at(-1).foodId).toBe('whey');
+    expect(substitute.mock.calls[0][0].fit.option.items.map((i: any) => i.foodId)).toContain('whey');
     fireEvent.click(screen.getByRole('button', { name: 'Gramas totais' }));
     const total = Number((screen.getByLabelText('Quantidade em gramas') as HTMLInputElement).value);
-    expect(total).toBeCloseTo(recipeTotalGrams(substitute.mock.calls[0][0]));
-    fireEvent.click(screen.getByRole('button', { name: 'Remover acompanhamento' }));
+    expect(total).toBe(substitute.mock.calls[0][0].fit.option.items.filter((i: any) => !['whey', 'pasta'].includes(i.foodId)).reduce((t: number, i: any) => t + i.qtyGrams, 0));
+    fireEvent.click(screen.getByRole('button', { name: 'Remover Whey Protein Concentrado' }));
     expect(screen.getByTestId('recipe-substitute')).toBeDisabled();
     expect(screen.getByTestId('recipe-ingredients')).not.toHaveTextContent('Whey');
   });
@@ -170,9 +176,42 @@ describe('RC382 — receita original e complemento', () => {
       fireEvent.change(input, { target: { value } });
       expect(input).toHaveValue(value);
       const grams = Number(value.replace(',', '.'));
-      const expectedKcal = Math.round(rcBase.totals.kcal * grams / 116);
+      const expectedKcal = Math.round(scaleRecipePortion(rcBase, grams / 116, rcTarget).totals.kcal);
       expect(screen.getByTestId('recipe-compare')).toHaveTextContent(String(expectedKcal));
       if (!value) expect(screen.getByTestId('recipe-substitute')).toBeDisabled();
     }
+  });
+});
+describe('RC277 croquete no almoço — receita + acompanhamentos', () => {
+  const foods = [
+    { id: 'atum', name: 'Atum em água', calories: 104, protein: 25, carbs: 0, fats: 0.5 },
+    { id: 'cenoura', name: 'Cenoura', calories: 41, protein: 0.93, carbs: 9.58, fats: 0.24 },
+    { id: 'ovo', name: 'Ovo', calories: 143, protein: 12, carbs: 1, fats: 9 },
+    { id: 'farinha', name: 'Farinha de aveia', calories: 380, protein: 13.5, carbs: 65, fats: 7.5 },
+    { id: 'arroz', name: 'Arroz branco cozido', calories: 130, protein: 2.69, carbs: 28.17, fats: 0.28 },
+    { id: 'azeite', name: 'Azeite de oliva', calories: 884, protein: 0, carbs: 0, fats: 100 },
+  ];
+  const idx = buildFoodIndex(foods);
+  const tgt = { kcal: 906, p: 73, c: 104, g: 21 };
+  const meal = { id: 'rc277', code: 'RC277', name: 'Croquete de atum e cenoura', slot: 'almoco' as const, origin: 'BR', tags: [], active: true,
+    prep: 'Rende 2 porções (os gramas aqui são de 1 porção).', items: [80, 50, 25, 15].map((grams, ordem) => ({ foodId: foods[ordem].id, grams, ordem })) };
+  const fit = fitBankMeal(meal as any, idx, tgt, { slots: ['almoco'] });
+  const rec = { ...recipe, meal, fit, traits: { ...recipe.traits, receita: true }, totals: { kcal: 0, p: 0, c: 0, g: 0 } } as unknown as StudentRecipe;
+  const base = recipeDetailBase(rec, idx);
+  const sides = recipeDetailSides(rec);
+  it('base é 1 porção cadastrada (170 g) e os acompanhamentos ficam separados', () => {
+    expect(base.fit.option.items.map((i) => i.qtyGrams)).toEqual([80, 50, 25, 15]);
+    expect(sides.map((s) => s.foodId)).toContain('arroz');
+    sides.forEach((s) => expect(Number.isInteger(s.qtyGrams)).toBe(true));
+  });
+  it('Ajustar para bater: poucas porções inteiras/meias + arroz, gramas inteiras, Bate', () => {
+    const result = adjustRecipeToTarget(base, tgt, foods, idx, buildStudentMealContext({}), rcFilters, sides, ['almoco']);
+    expect(result.explanation).toBeNull();
+    expect(result.factor * 2 % 1).toBe(0);
+    expect(result.factor).toBeLessThanOrEqual(2);
+    expect(result.sides.some((s) => s.foodId === 'arroz')).toBe(true);
+    const chosen = recipeWithComplement(base, result.factor, tgt, result.sides);
+    expect(chosen.ok).toBe(true);
+    chosen.fit.option.items.forEach((i) => expect(Number.isInteger(i.qtyGrams)).toBe(true));
   });
 });

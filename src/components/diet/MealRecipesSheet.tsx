@@ -7,7 +7,7 @@ import { ArrowLeft, BookOpen, Check, Minus, Plus, Search, X } from 'lucide-react
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement } from '@/lib/mealBank/recipePortion';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement } from '@/lib/mealBank/recipePortion';
 import type { EngineMacros } from '@/lib/nutritionEngine';
 import type { MealOptionItem, MealSlot } from '@/lib/mealBank';
 import {
@@ -64,7 +64,9 @@ const MealRecipesSheet: React.FC<Props> = ({
   const [detail, setDetail] = useState<StudentRecipe | null>(null);
   const [portionMode, setPortionMode] = useState<'portions' | 'grams'>('portions');
   const [quantity, setQuantity] = useState('1');
-  const [complement, setComplement] = useState<MealOptionItem | null>(null);
+  /** Acompanhamentos com gramas próprias: referência + texto digitado. */
+  const [sideRefs, setSideRefs] = useState<MealOptionItem[]>([]);
+  const [sideText, setSideText] = useState<string[]>([]);
   const [adjustmentNote, setAdjustmentNote] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<RecipeSort>('default');
@@ -96,14 +98,17 @@ const MealRecipesSheet: React.FC<Props> = ({
   const baseGrams = detail ? recipeTotalGrams(detail) : 0;
   const amount = Number(quantity.replace(',', '.'));
   const validAmount = quantity.trim() !== '' && Number.isFinite(amount) && amount > 0;
-  const factor = validAmount ? (portionMode === 'grams' ? (baseGrams > 0 ? Math.max(0, amount - (complement?.qtyGrams ?? 0)) / baseGrams : 0) : amount) : 0;
-  const chosen = detail ? recipeWithComplement(detail, factor, target, validAmount ? complement : null) : null;
+  const factor = validAmount ? (portionMode === 'grams' ? (baseGrams > 0 ? amount / baseGrams : 0) : amount) : 0;
+  const sideItems = sideRefs.map((ref, i) => resizeRecipeItem(ref, Number((sideText[i] ?? '').replace(',', '.'))));
+  const chosen = detail ? recipeWithComplement(detail, factor, target, sideItems) : null;
+  const recipeCount = detail ? detail.fit.option.items.length : 0;
+  const setSides = (items: MealOptionItem[]) => { setSideRefs(items); setSideText(items.map((i) => String(i.qtyGrams))); };
   const portionLabel = detail ? recipePortionLabel(detail) : 'porções';
   const step = portionMode === 'grams' ? 5 : 0.5;
   const quantityText = (value: number) => String(Number(value.toFixed(6)));
   const changeMode = (mode: 'portions' | 'grams') => {
     if (mode === portionMode) return;
-    setQuantity(quantityText(mode === 'grams' ? factor * baseGrams + (complement?.qtyGrams ?? 0) : factor));
+    setQuantity(quantityText(mode === 'grams' ? Math.round(factor * baseGrams) : Math.round(factor * 2) / 2));
     setPortionMode(mode);
   };
   const outside = chosen ? recipeOutsideBands(chosen.totals, target) : [];
@@ -191,8 +196,9 @@ const MealRecipesSheet: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     const base = recipeDetailBase(rec, data.index);
-                    setDetail(base); setQuantity(String(initialRecipeQuantity(base, target))); setPortionMode('portions');
-                    setComplement(null); setAdjustmentNote(null);
+                    const sides = recipeDetailSides(rec);
+                    setDetail(base); setQuantity(String(initialRecipeQuantity(base, target, sides))); setPortionMode('portions');
+                    setSides(sides); setAdjustmentNote(null);
                   }}
                   aria-label={`Receita ${rec.fit.option.name}`}
                   data-testid={`recipe-${rec.meal.code}`}
@@ -249,15 +255,11 @@ const MealRecipesSheet: React.FC<Props> = ({
                 <Input id="recipe-quantity" type="text" inputMode="decimal" className="min-w-0 flex-1 text-base md:text-base" value={quantity} onChange={(event) => { setQuantity(event.target.value); setAdjustmentNote(null); }} />
                 <Button size="icon" variant="outline" aria-label="Aumentar quantidade" onClick={() => setQuantity(quantityText((validAmount ? amount : 0) + step))}><Plus className="h-4 w-4" /></Button>
               </div>
-              <p className="text-[11px] text-muted-foreground">1 {portionLabel === 'fatias' ? 'fatia' : 'porção'} = {r(baseGrams)} g · Total: {r(recipeTotalGrams(chosen))} g</p>
+              <p className="text-[11px] text-muted-foreground">1 {portionLabel === 'fatias' ? 'fatia' : 'porção'} = {r(baseGrams)} g · Receita: {r(chosen.fit.option.items.slice(0, recipeCount).reduce((sum, i) => sum + i.qtyGrams, 0))} g{sideRefs.length ? ' + acompanhamentos' : ''}</p>
               <Button variant="outline" className="w-full" disabled={recipeKcalFactor(detail, target) === null} onClick={() => {
-                const adjusted = adjustRecipeToTarget(detail, target, data.foods, data.index, data.ctx, filters);
-                const exact = portionMode === 'grams' ? adjusted.factor * baseGrams + (adjusted.side?.qtyGrams ?? 0) : adjusted.factor;
-                const rounded = quantityText(exact);
-                const roundedFactor = portionMode === 'grams' ? (Number(rounded) - (adjusted.side?.qtyGrams ?? 0)) / baseGrams : Number(rounded);
-                // Shorten automatic quantities without rounding a valid fit out of its band.
-                setQuantity(!adjusted.explanation && !recipeWithComplement(detail, roundedFactor, target, adjusted.side).ok ? String(exact) : rounded);
-                setComplement(adjusted.side); setAdjustmentNote(adjusted.explanation);
+                const adjusted = adjustRecipeToTarget(detail, target, data.foods, data.index, data.ctx, filters, sideItems.filter((i) => i.qtyGrams > 0), slots);
+                setQuantity(quantityText(portionMode === 'grams' ? Math.round(adjusted.factor * baseGrams) : adjusted.factor));
+                setSides(adjusted.sides); setAdjustmentNote(adjusted.explanation);
               }}>Ajustar para bater</Button>
               {adjustmentNote && <p className="text-xs text-muted-foreground" role="status">{adjustmentNote}</p>}
               <p role="status" className={`text-xs ${chosen.ok ? 'text-primary' : 'text-muted-foreground'}`} data-testid="recipe-fit-status">
@@ -286,14 +288,22 @@ const MealRecipesSheet: React.FC<Props> = ({
             </table>
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ingredientes</p>
             <ul className="mt-1 space-y-1 text-xs" data-testid="recipe-ingredients">
-              {chosen.fit.option.items.map((i, k) => (
+              {chosen.fit.option.items.slice(0, recipeCount).map((i, k) => (
                 <li key={`${i.foodId ?? i.name}-${k}`} className="flex justify-between gap-2 border-b border-border/30 pb-1">
-                  <span className="min-w-0 text-foreground">{complement && k === chosen.fit.option.items.length - 1 ? '+ ' : ''}{show(i.name)}</span>
-                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">{r(i.qtyGrams)} g · {r(i.macros.kcal)} kcal
-                    {complement && k === chosen.fit.option.items.length - 1 && <Button size="icon" variant="ghost" aria-label="Remover acompanhamento" onClick={() => {
-                      if (portionMode === 'grams') setQuantity(quantityText(factor * baseGrams));
-                      setComplement(null); setAdjustmentNote(null);
-                    }}><X className="h-4 w-4" /></Button>}
+                  <span className="min-w-0 text-foreground">{show(i.name)}</span>
+                  <span className="shrink-0 whitespace-nowrap text-muted-foreground">{r(i.qtyGrams)} g · {r(i.macros.kcal)} kcal</span>
+                </li>
+              ))}
+              {sideRefs.map((ref, k) => (
+                <li key={`side-${ref.foodId ?? ref.name}`} className="flex items-center justify-between gap-2 border-b border-border/30 pb-1" data-testid="recipe-side">
+                  <span className="min-w-0 font-semibold text-foreground">+ {show(ref.name)}</span>
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+                    <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`Gramas de ${ref.name}`} className="h-9 w-16 px-2 text-right text-base md:text-base" value={sideText[k] ?? ''}
+                      onChange={(event) => { const next = [...sideText]; next[k] = event.target.value; setSideText(next); setAdjustmentNote(null); }} />
+                    g · {r(sideItems[k]?.macros.kcal ?? 0)} kcal
+                    <Button size="icon" variant="ghost" aria-label={`Remover ${ref.name}`} onClick={() => {
+                      setSideRefs(sideRefs.filter((_, j) => j !== k)); setSideText(sideText.filter((_, j) => j !== k)); setAdjustmentNote(null);
+                    }}><X className="h-4 w-4" /></Button>
                   </span>
                 </li>
               ))}
