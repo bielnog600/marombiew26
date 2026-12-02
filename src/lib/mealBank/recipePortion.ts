@@ -24,6 +24,12 @@ export const resizeRecipeItem = (item: MealOptionItem, grams: number, minOne = f
   return { ...item, qtyGrams: g, macros: { kcal: item.macros.kcal * k, p: item.macros.p * k, c: item.macros.c * k, g: item.macros.g * k } };
 };
 
+/** Saved name follows the sides actually kept, like fitBankMeal's "Receita + arroz e azeite". */
+const optionName = (recipe: StudentRecipe, sides: string[]) => {
+  const own = recipe.meal?.name ?? recipe.fit.option.name;
+  return sides.length ? `${own} + ${sides.map((s) => s.toLowerCase()).join(' e ')}` : own;
+};
+
 const finish = (recipe: StudentRecipe, items: MealOptionItem[], target: EngineMacros, valid: boolean, sides: string[]): StudentRecipe => {
   const totals = sumOptionItems(items);
   const issues = recipeOutsideBands(totals, target);
@@ -31,7 +37,7 @@ const finish = (recipe: StudentRecipe, items: MealOptionItem[], target: EngineMa
   return {
     ...recipe, totals, ok,
     diff: { kcal: totals.kcal - target.kcal, p: totals.p - target.p, c: totals.c - target.c, g: totals.g - target.g },
-    fit: { ...recipe.fit, ok, issues, sides, option: { ...recipe.fit.option, items } },
+    fit: { ...recipe.fit, ok, issues, sides, option: { ...recipe.fit.option, items, name: optionName(recipe, sides) } },
   };
 };
 
