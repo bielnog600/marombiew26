@@ -34,7 +34,8 @@ describe('Quantidade da receita no detalhe', () => {
   }
   it('lista somente nutrientes fora das faixas, inclusive quando a meta é zero', () => {
     expect(recipeOutsideBands({ kcal: 400, p: 14, c: 62, g: 10 }, { ...target, p: 35, c: 40 })).toEqual(['p', 'c']);
-    expect(recipeOutsideBands({ ...target, g: 1 }, { ...target, g: 0 })).toEqual(['g']);
+    expect(recipeOutsideBands({ ...target, g: 6 }, { ...target, g: 0 })).toEqual(['g']);
+    expect(recipeOutsideBands({ ...target, g: 1 }, { ...target, g: 0 })).toEqual([]);
   });
   it('escala proporcionalmente gramas/macros sem modificar a receita original', () => {
     const scaled = scaleRecipePortion(recipe, 1.5, target);
@@ -213,5 +214,24 @@ describe('RC277 croquete no almoço — receita + acompanhamentos', () => {
     const chosen = recipeWithComplement(base, result.factor, tgt, result.sides);
     expect(chosen.ok).toBe(true);
     chosen.fit.option.items.forEach((i) => expect(Number.isInteger(i.qtyGrams)).toBe(true));
+  });
+});
+
+describe('Ajustar para bater — metas pequenas e último recurso', () => {
+  it('gordura 0,5 g aceita até 5 g (tolerância mínima absoluta); P/C ≤ 10 g aceitam ±8 g', () => {
+    const small = { kcal: 189, p: 17, c: 30, g: 0.5 };
+    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 5 }, small)).toEqual([]);
+    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 6 }, small)).toEqual(['g']);
+    expect(recipeOutsideBands({ kcal: 100, p: 14, c: 2, g: 3 }, { kcal: 100, p: 6, c: 8, g: 3 })).toEqual([]);
+    // Metas normais continuam percentuais: gordura 14 g → ±5,6 g.
+    expect(recipeOutsideBands({ kcal: 431, p: 34, c: 45, g: 20 }, rcTarget)).toEqual(['g']);
+  });
+
+  it('sem combinação possível devolve a mais próxima e diz o que ficou fora', () => {
+    const adj = adjustRecipeToTarget(rcBase, { kcal: 431, p: 90, c: 45, g: 14 }, rcFoods, rcIndex, buildStudentMealContext({ alimentos: [] }), rcFilters, [], ['lanche_tarde']);
+    expect(adj.closest).toBe(true);
+    expect(adj.explanation).toMatch(/proteína \d+ g abaixo/);
+    const chosen = recipeWithComplement(rcBase, adj.factor, rcTarget, adj.sides);
+    expect(chosen.fit.option.items.every((i) => Number.isInteger(i.qtyGrams))).toBe(true);
   });
 });

@@ -7,7 +7,7 @@ import { ArrowLeft, BookOpen, Check, Minus, Plus, Search, X } from 'lucide-react
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement } from '@/lib/mealBank/recipePortion';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement } from '@/lib/mealBank/recipePortion';
 import type { EngineMacros } from '@/lib/nutritionEngine';
 import type { MealOptionItem, MealSlot } from '@/lib/mealBank';
 import {
@@ -68,6 +68,8 @@ const MealRecipesSheet: React.FC<Props> = ({
   const [sideRefs, setSideRefs] = useState<MealOptionItem[]>([]);
   const [sideText, setSideText] = useState<string[]>([]);
   const [adjustmentNote, setAdjustmentNote] = useState<string | null>(null);
+  /** "Ajustar para bater" já tentou e não fechou: libera "Usar mesmo assim". */
+  const [triedAdjust, setTriedAdjust] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<RecipeSort>('default');
   useEffect(() => {
@@ -108,7 +110,7 @@ const MealRecipesSheet: React.FC<Props> = ({
   const quantityText = (value: number) => String(Number(value.toFixed(6)));
   const changeMode = (mode: 'portions' | 'grams') => {
     if (mode === portionMode) return;
-    setQuantity(quantityText(mode === 'grams' ? Math.round(factor * baseGrams) : Math.round(factor * 2) / 2));
+    setQuantity(quantityText(mode === 'grams' ? Math.round(factor * baseGrams) : Math.round(factor * 4) / 4));
     setPortionMode(mode);
   };
   const outside = chosen ? recipeOutsideBands(chosen.totals, target) : [];
@@ -198,7 +200,7 @@ const MealRecipesSheet: React.FC<Props> = ({
                     const base = recipeDetailBase(rec, data.index);
                     const sides = recipeDetailSides(rec);
                     setDetail(base); setQuantity(String(initialRecipeQuantity(base, target, sides))); setPortionMode('portions');
-                    setSides(sides); setAdjustmentNote(null);
+                    setSides(sides); setAdjustmentNote(null); setTriedAdjust(false);
                   }}
                   aria-label={`Receita ${rec.fit.option.name}`}
                   data-testid={`recipe-${rec.meal.code}`}
@@ -259,7 +261,7 @@ const MealRecipesSheet: React.FC<Props> = ({
               <Button variant="outline" className="w-full" disabled={recipeKcalFactor(detail, target) === null} onClick={() => {
                 const adjusted = adjustRecipeToTarget(detail, target, data.foods, data.index, data.ctx, filters, sideItems.filter((i) => i.qtyGrams > 0), slots);
                 setQuantity(quantityText(portionMode === 'grams' ? Math.round(adjusted.factor * baseGrams) : adjusted.factor));
-                setSides(adjusted.sides); setAdjustmentNote(adjusted.explanation);
+                setSides(adjusted.sides); setAdjustmentNote(adjusted.explanation); setTriedAdjust(true);
               }}>Ajustar para bater</Button>
               {adjustmentNote && <p className="text-xs text-muted-foreground" role="status">{adjustmentNote}</p>}
               <p role="status" className={`text-xs ${chosen.ok ? 'text-primary' : 'text-muted-foreground'}`} data-testid="recipe-fit-status">
@@ -317,6 +319,16 @@ const MealRecipesSheet: React.FC<Props> = ({
             <Button className="mt-5 w-full" disabled={!chosen.ok} onClick={() => { if (chosen.ok) onSubstitute(chosen); }} data-testid="recipe-substitute">
               {chosen.ok ? `Substituir ${art} ${shownName} ${isToday ? 'de hoje' : `de ${dayLabel}`}` : 'Não bate com esta refeição'}
             </Button>
+            {!chosen.ok && triedAdjust && validAmount && chosen.fit.option.items.length > 0 && (
+              <>
+                <Button variant="outline" className="mt-2 w-full" onClick={() => onSubstitute(chosen)} data-testid="recipe-substitute-anyway">
+                  Usar mesmo assim
+                </Button>
+                <p className="mt-1 text-center text-[11px] text-muted-foreground" data-testid="recipe-anyway-note">
+                  Fica fora: {recipeShortfallText(chosen.totals, target)}.
+                </p>
+              </>
+            )}
             <p className="mt-2 text-center text-[11px] text-muted-foreground">
               {isToday ? 'Troca só hoje.' : `Troca só neste dia (${dayLabel}).`} A tua dieta continua igual nos outros dias.
             </p>

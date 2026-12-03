@@ -454,3 +454,8 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 - [x] Card e snapshot intactos; 14 modelos com tempo, X/Y exercícios e S T Q Q S S D usando os mesmos dados do Card.
 - [x] Logo sem moldura/fundo extra e com sombra no preview e nos PNGs; miniaturas, tamanho P/M/G e fundo transparente/vidro.
 - [x] Foto local, arraste, pinça 0,5–2,5, PNG transparente e story 1080×1920 conferidos no Chromium; 40 testes e build OK. Suíte: 2.587 aprovados; única falha é a verificação antiga do pacote officeCore, fora deste escopo. TABATA intacto.
+
+## Receitas — Ajustar para bater (Bianca Brand)
+- [x] Diagnóstico com dados reais (scripts/recipeAdjustDiagnostic.ts)
+- [x] Tolerância mínima para metas pequenas, passo 0,25, complementos de toda a ficha, reduzir acompanhamentos
+- [x] "Usar mesmo assim" com aviso do que ficou fora
