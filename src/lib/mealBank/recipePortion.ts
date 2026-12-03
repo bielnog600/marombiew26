@@ -1,15 +1,12 @@
 import { computeItemMacros, type EngineMacros, type FoodIndex, type FoodRecord } from '@/lib/nutritionEngine';
-import { fichaMatchScore, foodViolates, normText, portionRuleFor, sumOptionItems, type MealOptionItem, type MealSlot, type StudentMealContext } from './index';
+import { KCAL_OPTION_TOLERANCE, MACRO_OPTION_FLOOR, MACRO_OPTION_TOLERANCE, fichaMatchScore, foodViolates, normText, portionRuleFor, sumOptionItems, type MealOptionItem, type MealSlot, type StudentMealContext } from './index';
 import { foodHasEgg, foodHasLactose, type RecipeFilters, type StudentRecipe } from './studentRecipes';
 
-const BANDS = { kcal: 0.10, p: 0.25, c: 0.30, g: 0.40 } as const;
+const BANDS = { kcal: KCAL_OPTION_TOLERANCE, ...MACRO_OPTION_TOLERANCE } as const;
 const KEYS = Object.keys(BANDS) as Array<keyof EngineMacros>;
-/** Absolute floor for small targets: ±40 % of 0.5 g fat (or ±25 % of 6 g protein) cannot be hit with real food. */
-const FLOORS: Record<keyof EngineMacros, { upTo: number; grams: number }> = {
-  kcal: { upTo: 0, grams: 0 }, p: { upTo: 10, grams: 8 }, c: { upTo: 10, grams: 8 }, g: { upTo: 5, grams: 5 },
-};
+/** Exactly the list/Opção 2 rule: percentage bands with the same absolute gram floors at every target. */
 export const recipeTolerance = (key: keyof EngineMacros, target: number): number =>
-  Math.max(Math.abs(target) * BANDS[key], Math.abs(target) <= FLOORS[key].upTo ? FLOORS[key].grams : 0);
+  Math.max(Math.abs(target) * BANDS[key], key === 'kcal' ? 0 : MACRO_OPTION_FLOOR[key]);
 export const recipeOutsideBands = (totals: EngineMacros, target: EngineMacros): Array<keyof EngineMacros> =>
   KEYS.filter((key) =>
     !Number.isFinite(totals[key]) || Math.abs(totals[key] - target[key]) > recipeTolerance(key, target[key]) + 1e-8);

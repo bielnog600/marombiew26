@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { StudentRecipe } from '@/lib/mealBank/studentRecipes';
 import { buildFoodIndex } from '@/lib/nutritionEngine';
-import { buildStudentMealContext, fitBankMeal } from '@/lib/mealBank';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTotalGrams, recipeWithComplement, scaleRecipePortion, recipeDetailSides } from '@/lib/mealBank/recipePortion';
+import { buildStudentMealContext, fitBankMeal, optionFitIssues } from '@/lib/mealBank';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeTolerance, recipeTotalGrams, recipeWithComplement, scaleRecipePortion, recipeDetailSides } from '@/lib/mealBank/recipePortion';
 
 const recipe: StudentRecipe = {
   meal: { id: 'bolo', code: 'LT99', name: 'Bolo de aveia', slot: 'lanche_tarde', origin: 'BR', tags: [], prep: 'Assar.', active: true, items: [{ foodId: 'a', grams: 100, ordem: 0 }] },
@@ -26,15 +26,17 @@ afterEach(() => { cleanup(); listedRecipe = recipe; });
 describe('Quantidade da receita no detalhe', () => {
   for (const [key, band] of [['kcal', 0.10], ['p', 0.25], ['c', 0.30], ['g', 0.40]] as const) {
     it(`${key}: aceita a faixa ${band * 100}% inclusive e rejeita fora`, () => {
-      expect(recipeOutsideBands({ ...target, [key]: target[key] * (1 + band) }, target)).toEqual([]);
-      expect(recipeOutsideBands({ ...target, [key]: target[key] * (1 - band) }, target)).toEqual([]);
-      expect(recipeOutsideBands({ ...target, [key]: target[key] * (1 + band) + 0.01 }, target)).toEqual([key]);
-      expect(recipeOutsideBands({ ...target, [key]: target[key] * (1 - band) - 0.01 }, target)).toEqual([key]);
+      const t = key === 'g' ? { ...target, g: 20 } : target;
+      expect(recipeOutsideBands({ ...t, [key]: t[key] * (1 + band) }, t)).toEqual([]);
+      expect(recipeOutsideBands({ ...t, [key]: t[key] * (1 - band) }, t)).toEqual([]);
+      expect(recipeOutsideBands({ ...t, [key]: t[key] * (1 + band) + 0.01 }, t)).toEqual([key]);
+      expect(recipeOutsideBands({ ...t, [key]: t[key] * (1 - band) - 0.01 }, t)).toEqual([key]);
     });
   }
   it('lista somente nutrientes fora das faixas, inclusive quando a meta é zero', () => {
     expect(recipeOutsideBands({ kcal: 400, p: 14, c: 62, g: 10 }, { ...target, p: 35, c: 40 })).toEqual(['p', 'c']);
-    expect(recipeOutsideBands({ ...target, g: 6 }, { ...target, g: 0 })).toEqual(['g']);
+    expect(recipeOutsideBands({ ...target, g: 6 }, { ...target, g: 0 })).toEqual([]);
+    expect(recipeOutsideBands({ ...target, g: 6.01 }, { ...target, g: 0 })).toEqual(['g']);
     expect(recipeOutsideBands({ ...target, g: 1 }, { ...target, g: 0 })).toEqual([]);
   });
   it('escala proporcionalmente gramas/macros sem modificar a receita original', () => {
@@ -218,13 +220,27 @@ describe('RC277 croquete no almoço — receita + acompanhamentos', () => {
 });
 
 describe('Ajustar para bater — metas pequenas e último recurso', () => {
-  it('gordura 0,5 g aceita até 5 g (tolerância mínima absoluta); P/C ≤ 10 g aceitam ±8 g', () => {
+  it('aplica sempre as folgas mínimas da lista: P ±8 g, C ±10 g e G ±6 g', () => {
     const small = { kcal: 189, p: 17, c: 30, g: 0.5 };
-    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 5 }, small)).toEqual([]);
-    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 6 }, small)).toEqual(['g']);
-    expect(recipeOutsideBands({ kcal: 100, p: 14, c: 2, g: 3 }, { kcal: 100, p: 6, c: 8, g: 3 })).toEqual([]);
-    // Metas normais continuam percentuais: gordura 14 g → ±5,6 g.
-    expect(recipeOutsideBands({ kcal: 431, p: 34, c: 45, g: 20 }, rcTarget)).toEqual(['g']);
+    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 6.5 }, small)).toEqual([]);
+    expect(recipeOutsideBands({ kcal: 189, p: 17, c: 30, g: 6.51 }, small)).toEqual(['g']);
+    expect(recipeOutsideBands({ kcal: 100, p: 14, c: 18, g: 3 }, { kcal: 100, p: 6, c: 8, g: 3 })).toEqual([]);
+    expect(recipeOutsideBands({ kcal: 100, p: 14.01, c: 18, g: 3 }, { kcal: 100, p: 6, c: 8, g: 3 })).toEqual(['p']);
+    expect(recipeOutsideBands({ kcal: 100, p: 14, c: 18.01, g: 3 }, { kcal: 100, p: 6, c: 8, g: 3 })).toEqual(['c']);
+    // Gordura 14 g: a folga mínima de 6 g supera a faixa percentual de 5,6 g.
+    expect(recipeOutsideBands({ kcal: 431, p: 34, c: 45, g: 20 }, rcTarget)).toEqual([]);
+    expect(recipeOutsideBands({ kcal: 431, p: 34, c: 45, g: 20.01 }, rcTarget)).toEqual(['g']);
+    expect(recipeTolerance('p', 20)).toBe(8);
+    expect(recipeTolerance('c', 20)).toBe(10);
+    expect(recipeTolerance('g', 10)).toBe(6);
+  });
+
+  it('o detalhe devolve exatamente os mesmos nutrientes fora da faixa que a lista', () => {
+    const targets = [target, rcTarget, { kcal: 189, p: 17, c: 30, g: 0.5 }, { kcal: 100, p: 6, c: 8, g: 3 }];
+    const totals = [target, { kcal: 400, p: 48, c: 70, g: 16 }, { kcal: 189, p: 25, c: 40, g: 6.5 }, { kcal: 100, p: 14.01, c: 18.01, g: 9.01 }];
+    for (const t of targets) for (const m of totals) {
+      expect(recipeOutsideBands(m, t)).toEqual(optionFitIssues(m, t));
+    }
   });
 
   it('sem combinação possível devolve a mais próxima e diz o que ficou fora', () => {

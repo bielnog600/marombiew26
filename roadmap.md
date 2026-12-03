@@ -1,5 +1,9 @@
 # Roadmap
 
+## Receitas — regra "bate" unificada
+- [x] Detalhe importa as tolerâncias e folgas mínimas da lista; testes cobrem equivalência e limites (58 aprovados).
+- [x] Diagnóstico da Bianca repetido com dados reais, confirmando 373/373.
+
 ## Receitas — base original e acompanhamento
 - [x] Base original por fatia, escala uniforme, ajuste com proteína permitida e digitação decimal livre; lista/busca/ordem preservadas.
 - [x] 35 testes passaram e compilação OK; RC382 real conferida em leitura (116 g), ajuste com whey 30 g bate as quatro faixas. Folha real isolada em 390/360 px validou digitação, envio e remoção, sem gravações ou erros; iPhone físico não testado.
