@@ -198,7 +198,7 @@ const MealRecipesSheet: React.FC<Props> = ({
                   type="button"
                   onClick={() => {
                     const base = recipeDetailBase(rec, data.index);
-                    const sides = recipeDetailSides(rec);
+                    const sides = recipeDetailSides(rec, slots);
                     setDetail(base); setQuantity(String(initialRecipeQuantity(base, target, sides))); setPortionMode('portions');
                     setSides(sides); setAdjustmentNote(null); setTriedAdjust(false);
                   }}
@@ -298,7 +298,7 @@ const MealRecipesSheet: React.FC<Props> = ({
               ))}
               {sideRefs.map((ref, k) => (
                 <li key={`side-${ref.foodId ?? ref.name}`} className="flex items-center justify-between gap-2 border-b border-border/30 pb-1" data-testid="recipe-side">
-                  <span className="min-w-0 font-semibold text-foreground">+ {show(ref.name)}</span>
+                  <span className="min-w-0 font-semibold text-foreground">{detail.fit.option.items.some((i) => i.foodId && i.foodId === ref.foodId) ? `+ mais ${show(ref.name).toLowerCase()} na receita` : `+ ${show(ref.name)}`}</span>
                   <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
                     <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`Gramas de ${ref.name}`} className="h-9 w-16 px-2 text-right text-base md:text-base" value={sideText[k] ?? ''}
                       onChange={(event) => { const next = [...sideText]; next[k] = event.target.value; setSideText(next); setAdjustmentNote(null); }} />

@@ -1,3 +1,4 @@
+import { recipeLockedMealIndexes } from '@/lib/mealBank/recipeChoiceLock';
 import { getWeekRange, summarizeDietWeek } from '@/lib/localTrackingWeek';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
 import { resolveStudentDayTarget } from '@/lib/studentDietDayTarget';
@@ -703,6 +704,12 @@ const MinhasDietas = () => {
     [prescribedMeals, tracking.meals_completed, trackingDayIndex],
   );
 
+  // Receita trocada nesta data: fica exatamente como confirmada (nunca reescalada).
+  const recipeLocked = useMemo(
+    () => recipeLockedMealIndexes(optionChoices as any, activeGroupIndex, selectedDate, prescribedMeals.length),
+    [optionChoices, activeGroupIndex, selectedDate, prescribedMeals.length],
+  );
+
   // Overlay das edições do aluno sobre o plano prescrito.
   const editedMeals = useMemo(
     () =>
@@ -725,14 +732,14 @@ const MinhasDietas = () => {
         hasStudentEdits
           ? rebalanceFutureMeals({
               meals: editedMeals as any,
-              completedIndexes,
+              completedIndexes: Array.from(new Set([...completedIndexes, ...recipeLocked])),
               currentIndex: editedMealByGroup[activeGroupIndex] ?? -1,
               dailyTarget,
             }).meals
           : prescribedMeals,
         prescribedMeals as any,
       ),
-    [hasStudentEdits, editedMeals, completedIndexes, editedMealByGroup, activeGroupIndex, dailyTarget, prescribedMeals],
+    [hasStudentEdits, editedMeals, completedIndexes, recipeLocked, editedMealByGroup, activeGroupIndex, dailyTarget, prescribedMeals],
   );
 
   // Registro do dia: refeições pesadas mostram o consumido (o plano publicado não muda).
@@ -744,8 +751,8 @@ const MinhasDietas = () => {
   const weighedIndexes = weighOverlay.weighedIndexes;
   /** Concluídas + pesadas: nunca são reajustadas pelo rebalanceamento. */
   const lockedIndexes = useMemo(
-    () => Array.from(new Set([...completedIndexes, ...weighedIndexes])),
-    [completedIndexes, weighedIndexes],
+    () => Array.from(new Set([...completedIndexes, ...weighedIndexes, ...recipeLocked])),
+    [completedIndexes, weighedIndexes, recipeLocked],
   );
 
   // Rebalanceamento determinístico: apenas refeições FUTURAS absorvem a
@@ -1000,13 +1007,14 @@ const MinhasDietas = () => {
     const day = overlayDayWeighLogs(edited, date, latestLogs);
     const hasEdits = day.weighedIndexes.length > 0 || prescribed.some((_, i) => Boolean(substitutions[`${groupIndex}-${i}`]));
     const meals = hasEdits ? rebalanceFutureMeals({ meals: day.meals as any,
-      completedIndexes: Array.from(new Set([...done, ...day.weighedIndexes])),
+      completedIndexes: Array.from(new Set([...done, ...day.weighedIndexes,
+        ...recipeLockedMealIndexes(optionChoices as any, groupIndex, date, prescribed.length)])),
       currentIndex: editedMealByGroup[groupIndex] ?? -1, dailyTarget: target }).meals : prescribed;
     return { date, tracking: row, targetKcal: target.kcal,
       consumedKcal: sumMealMacros(meals.filter((_, i) => done.includes(i)) as any).kcal };
   }), trackingToday), [weekDates.join(','), weeklyTracking, displayGroups, allMeals, usesMealOptions,
     activeGroupIndex, isStructuredDiet, structuredGroups, publishedTargets, substitutions, editedMealByGroup, trackingToday, latestLogs,
-    structuredPlan, autoWeek, choiceResolver]);
+    structuredPlan, autoWeek, choiceResolver, optionChoices]);
 
   // Refeição sugerida pelo horário atual (última cujo horário já passou).
   const currentMealIndex = useMemo(() => {
@@ -1237,8 +1245,9 @@ const MinhasDietas = () => {
         return next;
       });
     }
+    // Descarta as edições antigas desta refeição (banco + cache local) antes de gravar a escolha.
     const key = `${activeGroupIndex}-${mi}`;
-    if (substitutions[key]) {
+    if (substitutions[key] || editedMealByGroup[activeGroupIndex] === mi) {
       const nextSubs = { ...substitutions };
       delete nextSubs[key];
       const nextMeta = { ...editedMealByGroup };

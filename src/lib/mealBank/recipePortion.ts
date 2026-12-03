@@ -73,10 +73,12 @@ export const recipeDetailBase = (recipe: StudentRecipe, index: FoodIndex): Stude
 };
 
 /** Sides fitBankMeal added to the list option, each kept with its own whole grams. */
-export const recipeDetailSides = (recipe: StudentRecipe): MealOptionItem[] => {
+export const recipeDetailSides = (recipe: StudentRecipe, slots: MealSlot[] = []): MealOptionItem[] => {
   const own = new Set(recipe.meal.items.map((item) => item.foodId));
+  // Lunch/dinner and savory dishes drop dairy sides (no "pizza + iogurte").
+  const noDairy = slots.some((s) => s === 'almoco' || s === 'jantar') || isSavoryPlate([recipe.meal?.name, recipe.fit.option.name].filter(Boolean).join(' '));
   return recipe.fit.option.items
-    .filter((item) => item.foodId && !own.has(item.foodId) && item.qtyGrams > 0)
+    .filter((item) => item.foodId && !own.has(item.foodId) && item.qtyGrams > 0 && !(noDairy && isDairyComplement(item.name)))
     .map((item) => resizeRecipeItem(item, item.qtyGrams));
 };
 
@@ -88,10 +90,30 @@ export const initialRecipeQuantity = (base: StudentRecipe, target: EngineMacros,
 
 export const recipeWithComplement = (base: StudentRecipe, factor: number, target: EngineMacros, extra: MealOptionItem | MealOptionItem[] | null): StudentRecipe => {
   const scaled = scaleRecipePortion(base, factor, target);
-  const sides = (Array.isArray(extra) ? extra : extra ? [extra] : []).filter((item) => item.qtyGrams > 0);
-  if (!sides.length) return scaled;
-  return finish(scaled, [...scaled.fit.option.items, ...sides], target, Number.isFinite(factor) && factor > 0, sides.map((item) => item.name));
+  const all = (Array.isArray(extra) ? extra : extra ? [extra] : []).filter((item) => item.qtyGrams > 0);
+  if (!all.length) return scaled;
+  // A side with a recipe ingredient's food is extra grams of that ingredient ("frango 80 → 140 g").
+  const own = new Set(scaled.fit.option.items.map((item) => item.foodId).filter(Boolean));
+  const boosts = all.filter((item) => item.foodId && own.has(item.foodId));
+  const sides = all.filter((item) => !boosts.includes(item));
+  const items = scaled.fit.option.items.map((item) => {
+    const add = boosts.filter((b) => b.foodId === item.foodId);
+    if (!add.length) return item;
+    const grams = item.qtyGrams + add.reduce((s, b) => s + b.qtyGrams, 0);
+    const m = KEYS.reduce((o, k) => ({ ...o, [k]: item.macros[k] + add.reduce((s, b) => s + b.macros[k], 0) }), {} as EngineMacros);
+    return { ...item, qtyGrams: grams, macros: m };
+  });
+  return finish(scaled, [...items, ...sides], target, Number.isFinite(factor) && factor > 0, sides.map((item) => item.name));
 };
+
+/** Dairy/shake proteins: never a complement on lunch/dinner, at most one per snack meal. */
+export const isDairyComplement = (name: string): boolean =>
+  /whey|proteina.*po|proteina vegana|caseina|albumina|skyr|iogurte|\bleite\b|queijo|requeijao|cottage|kefir|coalhada|mussarela|mucarela|parmesao|ricota/.test(normText(name));
+/** Savory plate recipes (pizza, wrap, omelete, sandwich…): proteins come from the dish, never dairy. */
+export const isSavoryPlate = (name: string): boolean =>
+  /pizza|wrap|rap ?10|omelete|omelet|sanduiche|sandes|tosta|hamburguer|burger|quesadilla|burrito|taco|crepioca|panqueca salgada|tapioca (de|com) (frango|carne|atum|ovo)|torta salgada|quiche|escondidinho/.test(normText(name));
+const PLATE_PROTEIN = /frango|carne|patinho|alcatra|file|peixe|tilapia|salmao|pescada|bacalhau|atum|sardinha|camarao|ovo|clara|peru|lombo|porco|carne moida|hamburguer caseiro/;
+const isPlateProtein = (name: string): boolean => PLATE_PROTEIN.test(normText(name)) && !isDairyComplement(name);
 
 export interface RecipeAdjustment {
   /** Recipe portions/slices, in 0.5 steps (0.25 only when 0.5 cannot fit). */
@@ -132,6 +154,15 @@ export const adjustRecipeToTarget = (
   base: StudentRecipe, target: EngineMacros, foods: FoodRecord[], index: FoodIndex, ctx: StudentMealContext,
   filters: RecipeFilters, sides: MealOptionItem[] = [], slots: MealSlot[] = [],
 ): RecipeAdjustment => {
+  {
+    const main = slots.some((s) => s === 'almoco' || s === 'jantar') || isSavoryPlate([base.meal?.name, base.fit.option.name].filter(Boolean).join(' '));
+    let dairy = base.fit.option.items.some((item) => isDairyComplement(item.name));
+    sides = sides.filter((item) => {
+      if (!isDairyComplement(item.name)) return true;
+      if (main || dairy) return false;
+      dairy = true; return true;
+    });
+  }
   const center = initialRecipeQuantity(base, target, sides);
   const maxPortions = base.totals.kcal > 0 ? Math.min(12, Math.max(1, Math.ceil((target.kcal * 1.1 / base.totals.kcal) * 2) / 2)) : 1;
   const amountsFor = (name: string): number[] => {
@@ -151,9 +182,9 @@ export const adjustRecipeToTarget = (
   const solve = (step: number) => {
     const portions: Array<{ p: number; m: EngineMacros }> = [];
     for (let p = step; p <= maxPortions + 1e-9; p += step) portions.push({ p: Math.round(p * 100) / 100, m: scaleRecipePortion(base, p, target).totals });
-    const search = (list: MealOptionItem[], optional: boolean[], width: number): Best | null => {
+    const search = (list: MealOptionItem[], optional: boolean[], width: number, grids: Array<number[] | null> = []): Best | null => {
       const fine = list.map((item, i) => {
-        const amounts = amountsFor(item.name);
+        const amounts = grids[i] ? [...grids[i]!] : amountsFor(item.name);
         if (item.qtyGrams > 0 && !amounts.includes(item.qtyGrams)) amounts.push(item.qtyGrams);
         amounts.sort((a, b) => a - b);
         return optional[i] ? [0, ...amounts] : amounts;
@@ -189,13 +220,17 @@ export const adjustRecipeToTarget = (
   };
 
   const mainMeal = slots.some((s) => s === 'almoco' || s === 'jantar');
+  const savory = isSavoryPlate([base.meal?.name, base.fit.option.name].filter(Boolean).join(' '));
+  // Lunch/dinner and savory dishes never get dairy/shake complements; snacks at most one dairy.
+  const noDairy = mainMeal || savory;
+  const dairyInRecipe = base.fit.option.items.some((item) => isDairyComplement(item.name));
   const present = new Set(sides.map((item) => item.foodId).concat(base.fit.option.items.map((item) => item.foodId)));
   const kindOf = (food: FoodRecord): Array<keyof EngineMacros> => {
     const n = normText(food.name);
     const kind = portionRuleFor(food.name).kind;
     const out: Array<keyof EngineMacros> = [];
-    if (kind === 'whey' || kind === 'eggWhite' || /proteina.*po|proteina vegana|skyr|iogurte.*(prote|grego|natural)|prote.*iogurte/.test(n)
-      || (kind === 'meat' && mainMeal)) out.push('p');
+    if (noDairy ? isPlateProtein(food.name) && (kind === 'meat' || kind === 'egg' || kind === 'eggWhite' || /ovo|clara/.test(n))
+      : kind === 'whey' || kind === 'eggWhite' || /proteina.*po|proteina vegana|skyr|iogurte.*(prote|grego|natural)|prote.*iogurte/.test(n)) out.push('p');
     // Snacks/shakes: fruit, bread, oats, tapioca, rice cakes — never rice/potato on the side.
     const snackCarb = (['fruit', 'bread', 'oat'] as string[]).includes(kind) || /tapioca|biscoito de arroz|bolacha de (arroz|milho)/.test(n);
     if (mainMeal ? kind === 'carb' || kind === 'legume' : snackCarb) out.push('c');
@@ -204,6 +239,7 @@ export const adjustRecipeToTarget = (
   };
   const priority = (food: FoodRecord): number => {
     const n = normText(food.name);
+    if (noDairy) return /frango|peito/.test(n) ? 0 : /carne|patinho|peixe|tilapia|atum/.test(n) ? 1 : /ovo|clara/.test(n) ? 2 : 3;
     if (/whey|proteina.*po|proteina vegana|caseina|albumina/.test(n)) return 0;
     if (/skyr|iogurte.*prote|prote.*iogurte/.test(n)) return 1;
     if (/claras?/.test(n)) return 2;
@@ -211,6 +247,7 @@ export const adjustRecipeToTarget = (
   };
   const allowed = (foods ?? []).filter((food) => {
     if (/\bcru[ao]?s?\b/.test(normText(food.name))) return false;
+    if (isDairyComplement(food.name) && (noDairy || dairyInRecipe)) return false;
     if (present.has(food.id) || !kindOf(food).length || fichaMatchScore([food.name], ctx.ficha) === 0) return false;
     // Explicit lactose-free products may pass lactose, but not any other restriction.
     const flags = new Set(ctx.restrictions);
@@ -241,29 +278,66 @@ export const adjustRecipeToTarget = (
   };
   const rank = (f: FoodRecord) => (kindOf(f).some((k) => missing.includes(k)) ? 0 : 1);
   const ordered = [...candidates].sort((a, b) => rank(a) - rank(b));
+  // The recipe's own ingredients first: extra grams outside the proportional block.
+  const dominant = (item: MealOptionItem): Array<keyof EngineMacros> => {
+    const kcal = item.macros.kcal;
+    if (!(kcal > 0) || !item.foodId) return [];
+    const out: Array<keyof EngineMacros> = [];
+    if ((item.macros.p * 4) / kcal >= 0.5 && (!noDairy || !isDairyComplement(item.name))) out.push('p');
+    if ((item.macros.c * 4) / kcal >= 0.6) out.push('c');
+    if ((item.macros.g * 9) / kcal >= 0.6) out.push('g');
+    return out;
+  };
+  const seenBoost = new Set<string>();
+  const boosts = base.fit.option.items
+    .filter((item) => dominant(item).some((k) => !missing.length || missing.includes(k)) && !seenBoost.has(item.foodId!) && seenBoost.add(item.foodId!))
+    .map((item) => resizeRecipeItem(item, 100));
+  const BOOST_GRID = Array.from({ length: 16 }, (_, i) => (i + 1) * 10);
 
   for (const step of [0.5, 0.25]) {
     const search = solve(step);
-    const tryWith = (extra: FoodRecord[], width: number): Found | null => {
-      const list = [...sides, ...extra.map(ref100)];
-      const best = search(list, [...sides.map(() => true), ...extra.map(() => false)], width);
-      return best ? keep({ best, list, extras: extra.length }) : null;
+    const tryWith = (boost: MealOptionItem[], extra: FoodRecord[], width: number): Found | null => {
+      const add = [...boost, ...extra.map(ref100)];
+      const list = [...sides, ...add];
+      const grids = [...sides.map(() => null), ...boost.map(() => BOOST_GRID), ...extra.map(() => null)];
+      const best = search(list, [...sides.map(() => true), ...add.map(() => false)], width, grids);
+      return best ? keep({ best, list, extras: add.length }) : null;
     };
-    const alone = tryWith([], 24);
+    const alone = tryWith([], [], 24);
     if (alone?.best.ok) return result(alone);
     let found: Found | null = null;
-    const singles: Array<{ food: FoodRecord; miss: number }> = [];
+    for (const b of boosts) {
+      const hit = tryWith([b], [], 16);
+      if (hit?.best.ok && better(hit.best, found?.best ?? null)) found = hit;
+    }
+    for (let i = 0; !found && i < boosts.length; i++) {
+      for (let j = i + 1; j < boosts.length; j++) {
+        const hit = tryWith([boosts[i], boosts[j]], [], 10);
+        if (hit?.best.ok && better(hit.best, found?.best ?? null)) found = hit;
+      }
+    }
+    if (found) return result(found);
+    const singles: Array<{ boost: MealOptionItem[]; food: FoodRecord[]; miss: number }> = [];
     for (const food of ordered) {
-      const hit = tryWith([food], 12);
+      const hit = tryWith([], [food], 12);
       if (!hit) continue;
-      singles.push({ food, miss: hit.best.miss });
+      singles.push({ boost: [], food: [food], miss: hit.best.miss });
       if (hit.best.ok && better(hit.best, found?.best ?? null)) found = hit;
     }
     if (found) return result(found);
-    const top = singles.sort((a, b) => a.miss - b.miss).slice(0, 6).map((s) => s.food);
+    // Pairs: own ingredient + one food, or two foods (never two dairies).
+    for (const b of boosts) {
+      for (const s1 of singles.sort((a, b2) => a.miss - b2.miss).slice(0, 6)) {
+        const hit = tryWith([b], s1.food, 8);
+        if (hit?.best.ok && better(hit.best, found?.best ?? null)) found = hit;
+      }
+    }
+    if (found) return result(found);
+    const top = singles.sort((a, b) => a.miss - b.miss).slice(0, 6).map((x) => x.food[0]);
     for (let i = 0; i < top.length; i++) {
       for (let j = i + 1; j < top.length; j++) {
-        const hit = tryWith([top[i], top[j]], 8);
+        if (isDairyComplement(top[i].name) && isDairyComplement(top[j].name)) continue;
+        const hit = tryWith([], [top[i], top[j]], 8);
         if (hit?.best.ok && better(hit.best, found?.best ?? null)) found = hit;
       }
     }
