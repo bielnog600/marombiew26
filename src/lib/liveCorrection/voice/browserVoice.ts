@@ -1,16 +1,14 @@
 /**
  * Saídas de voz no navegador para os áudios aprovados do personal.
- * - iPhone/iPad (modo 'audio'): toca por <audio> de mídia com o Blob URL do MP3 já baixado.
- *   O iOS deixa a Web Audio muda com a chave lateral no silencioso, mas o <audio> toca.
- *   Os elementos são criados ao abrir a tela e liberados no toque (`unlock()`); a Web Audio
- *   fica só como segunda opção (decodifica sob demanda).
- * - Outros aparelhos (modo 'webaudio'): Web Audio (decodificada antes, toca na hora e se
- *   mistura à música), com o <audio> como segunda opção.
- * - A voz do celular só entra quando nenhum dos dois tocar.
+ * - Sempre Web Audio (decodificada antes, toca por cima da música de outros apps) com a
+ *   sessão de áudio 'ambient' (Safari/iOS 16.4+). Não usa <audio> de mídia: ele tomaria a
+ *   sessão de áudio e pausaria o Spotify. No iPhone em modo silencioso a voz não toca.
+ * - A voz do celular só entra quando a Web Audio não tocar.
  * iPhone: `unlock()` roda síncrono no toque (botões e qualquer toque na tela da câmera);
  * o contexto pode ficar 'suspended'/'interrupted' depois da câmera, de uma ligação ou
  * de ir para segundo plano, então a Web Audio tenta `resume()` antes de desistir.
  */
+import { setAmbientAudioSession } from '@/lib/ambientAudio';
 import { supabase } from '@/integrations/supabase/client';
 import { VoiceQueue, type VoiceItem, type VoiceOutputs } from './queue';
 import { motivationClipFromRow, type MotivationClip } from './motivation';
@@ -19,8 +17,6 @@ import { INITIAL_COACH_VOICE_STATUS, type CoachVoicePlaybackMode, type CoachVoic
 
 export const COACH_VOICE_BUCKET = 'coach-voice';
 const LOG_PREFIX = '[coach-voice]';
-/** WAV mudo de 1 amostra, usado para liberar o <audio> no toque. */
-const SILENT_WAV = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQIAAAAAAA==';
 
 export interface ApprovedClipRow {
   phrase_key: string;
@@ -37,8 +33,6 @@ export interface LoadedClip {
   /** Já tentou decodificar (não tenta de novo a cada fala). */
   decodeTried: boolean;
 }
-/** Elementos <audio> pré-criados e liberados no toque (alternados a cada áudio). */
-const AUDIO_POOL_SIZE = 2;
 
 /** iPhone/iPad (inclui iPad que se apresenta como Mac). */
 export function isAppleMobile(): boolean {
@@ -76,6 +70,7 @@ function defaultContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const C = (window as any).AudioContext ?? (window as any).webkitAudioContext;
   if (!C) return null;
+  setAmbientAudioSession();
   try { sharedCtx = new C() as AudioContext; } catch (e) { console.warn(LOG_PREFIX, 'AudioContext não criado', e); sharedCtx = null; }
   return sharedCtx;
 }
@@ -116,7 +111,8 @@ export const defaultCoachVoiceDeps = (studentId?: string | null): CoachVoiceDeps
   cache: sharedCache,
   resumeTimeoutMs: 800,
   decodeTimeoutMs: 8000,
-  preferMediaElement: isAppleMobile(),
+  // Nunca <audio> de mídia: ele toma a sessão de áudio e pausa a música do aluno.
+  preferMediaElement: false,
 });
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -208,7 +204,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
   let motivationEnabled = false;
   let systemReady = 0;
   const pathByKey = new Map<string, string>();
-  const urlByKey = new Map<string, string>();
   let status: CoachVoiceStatus = { ...INITIAL_COACH_VOICE_STATUS, mode };
   const listeners = new Set<(s: CoachVoiceStatus) => void>();
   const update = (patch: Partial<CoachVoiceStatus>) => {
@@ -219,12 +214,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
   };
 
   let source: AudioBufferSourceNode | null = null;
-  /** Elementos <audio> pré-criados; cada um precisa ser liberado no toque (iOS). */
-  const pool: HTMLAudioElement[] = [];
-  const primed = new Set<HTMLAudioElement>();
-  let nextEl = 0;
-  /** Elemento tocando agora (o desbloqueio de um toque no meio da fala não troca o src dele). */
-  let currentEl: HTMLAudioElement | null = null;
   let speechPrimed = false;
   /** Sobe a cada stop(): áudio que ainda esperava o resume() não toca depois de parado. */
   let epoch = 0;
@@ -272,62 +261,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
     } catch (e) { reject(e); }
   });
 
-  /** Cria os elementos de uma vez (ao abrir a tela e no toque), sem duplicar. */
-  const ensurePool = () => {
-    while (pool.length < AUDIO_POOL_SIZE) {
-      const el = deps.createAudioElement();
-      if (!el) break;
-      pool.push(el);
-    }
-    return pool;
-  };
-  /** Próximo elemento, preferindo os já liberados no toque. */
-  const takeElement = (): HTMLAudioElement | null => {
-    const all = ensurePool();
-    if (!all.length) return null;
-    for (let n = 0; n < all.length; n++) {
-      const el = all[(nextEl + n) % all.length];
-      if (primed.has(el)) { nextEl = (all.indexOf(el) + 1) % all.length; return el; }
-    }
-    const el = all[nextEl % all.length];
-    nextEl = (nextEl + 1) % all.length;
-    return el;
-  };
-
-  const urlFor = (key: string, clip: LoadedClip) => {
-    let url = urlByKey.get(key);
-    if (!url) { url = deps.createObjectURL(clip.blob); urlByKey.set(key, url); }
-    return url;
-  };
-
-  const playElement = (key: string, clip: LoadedClip) => new Promise<void>((resolve, reject) => {
-    const el = takeElement();
-    if (!el) { reject(new Error('audio_element_unavailable')); return; }
-    const url = urlFor(key, clip);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cleanup = () => {
-      if (timer) clearTimeout(timer);
-      pending.delete(done);
-      el.onended = null; el.onerror = null;
-      if (currentEl === el) currentEl = null;
-    };
-    const done = () => { cleanup(); resolve(); };
-    const fail = (e: unknown) => { cleanup(); reject(e ?? new Error('audio_element_failed')); };
-    pending.add(done);
-    el.onended = done;
-    el.onerror = () => fail(el.error ?? new Error('audio_element_error'));
-    // Áudio que nunca avisa o fim não trava a fila.
-    timer = setTimeout(done, 15000);
-    currentEl = el;
-    try {
-      el.src = url;
-      try { el.currentTime = 0; } catch { /* alguns navegadores só depois de carregar */ }
-      const p = el.play();
-      if (p && typeof p.then === 'function') p.then(() => primed.add(el), fail);
-      else primed.add(el);
-    } catch (e) { fail(e); }
-  });
-
   /** Web Audio; decodifica na hora se ainda não tiver (modo 'audio' não decodifica antes). */
   const tryWebAudio = async (key: string, clip: LoadedClip, myEpoch: number): Promise<boolean> => {
     const ctx = context();
@@ -345,26 +278,17 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
     }
   };
 
-  const tryElement = async (key: string, clip: LoadedClip): Promise<boolean> => {
-    try {
-      await playElement(key, clip);
-      return true;
-    } catch (e) {
-      deps.log(`<audio> não tocou ${key}`, e);
-      return false;
-    }
-  };
-
   const outputs: VoiceOutputs = {
     hasClip: (key) => clips.has(key),
     playClip: async (key) => {
       const clip = clips.get(key);
       if (!clip) throw new Error('clip_unavailable');
       const myEpoch = epoch;
-      const order: CoachVoicePlaybackMode[] = mode === 'audio' ? ['audio', 'webaudio'] : ['webaudio', 'audio'];
+      // Só Web Audio (mixável com a música de outros apps); sem <audio> de mídia, que pausa o Spotify.
+      const order: CoachVoicePlaybackMode[] = ['webaudio'];
       for (const path of order) {
         if (myEpoch !== epoch) return;
-        const ok = path === 'audio' ? await tryElement(key, clip) : await tryWebAudio(key, clip, myEpoch);
+        const ok = await tryWebAudio(key, clip, myEpoch);
         if (myEpoch !== epoch) return;
         if (ok) { update({ lastPlayFailed: false, playedMode: path }); return; }
       }
@@ -395,7 +319,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
       epoch++;
       try { source?.stop(); } catch { /* já parou */ }
       source = null;
-      for (const el of pool) { try { el.pause(); } catch { /* ignore */ } }
       try { deps.speech()?.cancel(); } catch { /* ignore */ }
       settleAll();
     },
@@ -403,24 +326,10 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
   const queue = new VoiceQueue(outputs);
   let preloadJob: Promise<void> | null = null;
 
-  /** Libera cada <audio> no toque: tocar algo mudo dentro do gesto vale para os próximos áudios. */
-  const primeElements = () => {
-    for (const el of ensurePool()) {
-      if (primed.has(el) || el === currentEl) continue;
-      primed.add(el);
-      try {
-        el.src = SILENT_WAV;
-        const p = el.play();
-        if (p && typeof p.catch === 'function') p.catch((e) => { primed.delete(el); deps.log('desbloqueio do <audio> falhou', e); });
-      } catch (e) { primed.delete(el); deps.log('desbloqueio do <audio> falhou', e); }
-    }
-  };
-
   return {
     unlock() {
       update({ unlocked: true, lastPlayFailed: false });
-      // Modo 'audio': o <audio> é o caminho principal, liberado antes de tudo.
-      if (mode === 'audio') primeElements();
+      setAmbientAudioSession();
       const ctx = context();
       if (ctx) {
         try {
@@ -436,8 +345,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
         } catch (e) { deps.log('desbloqueio do Web Audio falhou', e); }
         update({ contextState: ctx.state });
       }
-      // Modo 'webaudio': <audio> liberado como segunda opção.
-      if (mode !== 'audio') primeElements();
       if (!speechPrimed) {
         try {
           const synth = deps.speech();
@@ -454,8 +361,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
       if (preloadJob) return preloadJob;
       preloadJob = (async () => {
         context();
-        // Elementos prontos antes do primeiro toque (o toque só precisa liberá-los).
-        ensurePool();
         let rows: ApprovedClipRow[];
         const motivationJob = deps.fetchMotivationEnabled().then(
           (v) => { motivationEnabled = v; },
@@ -494,8 +399,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
             if (clip) {
               clips.set(row.phrase_key, clip);
               pathByKey.set(row.phrase_key, row.file_path);
-              // Modo 'audio': o Blob URL já fica pronto, o toque só troca o src.
-              if (mode === 'audio') urlFor(row.phrase_key, clip);
               if (clip.buffer) decoded++;
               if (!motivationRows.has(row.phrase_key)) systemReady++;
               update({ ready: systemReady });

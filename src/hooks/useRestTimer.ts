@@ -1,3 +1,4 @@
+import { setAmbientAudioSession, vibrateCue } from '@/lib/ambientAudio';
 import { useState, useEffect, useCallback, useRef } from 'react';
 
 /**
@@ -23,6 +24,7 @@ export function useRestTimer() {
       if (!audioCtxRef.current) {
         const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
         if (!Ctx) return null;
+        setAmbientAudioSession();
         audioCtxRef.current = new Ctx();
       }
       const ctx = audioCtxRef.current;
@@ -125,6 +127,8 @@ export function useRestTimer() {
       const remaining = Math.ceil((restTimer.endTime - Date.now()) / 1000);
       setRestTimer(prev => {
         if (!prev || prev.remaining === remaining) return prev;
+        // Fim do descanso: vibra junto com o bipe (no silencioso o som 'ambient' não toca).
+        if (prev.remaining > 0 && remaining <= 0) vibrateCue([200, 80, 200]);
         return { ...prev, remaining };
       });
       if (remaining <= -60 && intervalRef.current) {

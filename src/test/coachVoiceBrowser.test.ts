@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 
-import { createCoachVoice, type CoachVoiceDeps } from '@/lib/liveCorrection/voice/browserVoice';
+import { createCoachVoice, defaultCoachVoiceDeps, type CoachVoiceDeps } from '@/lib/liveCorrection/voice/browserVoice';
 import { VoiceQueue } from '@/lib/liveCorrection/voice/queue';
 import { orderByPriority, voicePreloadPriority } from '@/lib/liveCorrection/voice/phrases';
 import { coachVoiceBadgeLabel, INITIAL_COACH_VOICE_STATUS, canSeeVoiceDiagnostic } from '@/lib/liveCorrection/voice/status';
@@ -68,28 +68,15 @@ describe('Voz da Correção ao vivo — tocar no iPhone', () => {
     expect(tts).not.toHaveBeenCalled();
   });
 
-  it('contexto interrompido que não volta: toca pelo <audio> em vez da voz do celular', async () => {
+  it('contexto interrompido que não volta: nunca usa <audio> de mídia (não pausa a música)', async () => {
     const { ctx, started } = fakeContext('interrupted', { canResume: false });
     const el = fakeElement();
     const voice = createCoachVoice(deps(ctx, el));
     await voice.preload();
-    await voice.outputs.playClip('desce_mais');
+    await expect(voice.outputs.playClip('desce_mais')).rejects.toThrow('clip_unavailable');
     expect(ctx.resume).toHaveBeenCalled();
     expect(started).toEqual([]);
-    expect(el.src).toBe('blob:clip-desce-mais');
-    expect(el.play).toHaveBeenCalledTimes(1);
-  });
-
-  it('decode do Safari falha: o áudio continua pronto e toca pelo <audio> (Blob URL)', async () => {
-    const { ctx, started } = fakeContext('running', { decodeFails: true });
-    const el = fakeElement();
-    const voice = createCoachVoice(deps(ctx, el));
-    await voice.preload();
-    expect(voice.readyCount).toBe(1);
-    await voice.outputs.playClip('desce_mais');
-    expect(started).toEqual([]);
-    expect(el.src).toBe('blob:clip-desce-mais');
-    expect(el.play).toHaveBeenCalledTimes(1);
+    expect(el.play).not.toHaveBeenCalled();
   });
 
   it('nenhum dos dois toca: rejeita (a fila cai na voz do celular) e o selo mostra "áudio bloqueado"', async () => {
@@ -112,13 +99,13 @@ describe('Voz da Correção ao vivo — tocar no iPhone', () => {
     expect(b1).not.toBe(b2);
   });
 
-  it('unlock é síncrono: resume() e <audio> liberados já dentro do toque', () => {
+  it('unlock é síncrono: resume() dentro do toque, sem tocar <audio> mudo', () => {
     const { ctx } = fakeContext('suspended');
     const el = fakeElement();
     const voice = createCoachVoice(deps(ctx, el));
     voice.unlock();
     expect(ctx.resume).toHaveBeenCalledTimes(1);
-    expect(el.play).toHaveBeenCalledTimes(1);
+    expect(el.play).not.toHaveBeenCalled();
     expect(voice.getStatus().unlocked).toBe(true);
   });
 
@@ -153,87 +140,32 @@ describe('Voz da Correção ao vivo — ordem do download e quem vê o selo', ()
   });
 });
 
-/** <audio> falso que registra o que tocou e quantos tocam ao mesmo tempo. */
-function trackedElements(log: { played: string[]; active: number; maxActive: number }) {
-  return () => {
-    const el: any = { src: '', pause: vi.fn(), setAttribute: vi.fn(), currentTime: 0 };
-    el.play = vi.fn(() => {
-      if (el.src.startsWith('data:')) return Promise.resolve();
-      log.played.push(el.src);
-      log.active++;
-      log.maxActive = Math.max(log.maxActive, log.active);
-      setTimeout(() => { log.active--; el.onended?.(); }, 5);
-      return Promise.resolve();
-    });
-    return el;
-  };
-}
-
-describe('Voz da Correção ao vivo — iPhone no silencioso (modo <audio>)', () => {
-  const rows = [
-    { phrase_key: 'numero_5', file_path: 'numero_5/1.mp3' },
-    { phrase_key: 'desce_mais', file_path: 'desce_mais/1.mp3' },
-  ];
-  const audioDeps = (ctx: any, createAudioElement: () => any): Partial<CoachVoiceDeps> => ({
-    ...deps(ctx, null, rows),
-    createAudioElement,
-    createObjectURL: (b: any) => `blob:${b.name}`,
-    download: async (path: string) => ({ name: path.split('/')[0], arrayBuffer: async () => new ArrayBuffer(8) }) as unknown as Blob,
-    preferMediaElement: true,
+describe('Voz da Correção ao vivo — mistura com a música', () => {
+  it('padrão nunca prefere <audio> de mídia', () => {
+    expect(defaultCoachVoiceDeps().preferMediaElement).toBe(false);
   });
 
-  it('fila toca o número e depois a correção pelo <audio>, sem sobrepor e sem Web Audio', async () => {
-    const { ctx, started } = fakeContext('running');
-    const log = { played: [] as string[], active: 0, maxActive: 0 };
-    const voice = createCoachVoice(audioDeps(ctx, trackedElements(log)));
-    await voice.preload();
-    voice.unlock();
-    const tts = vi.spyOn(voice.outputs, 'speakTts');
-    await new VoiceQueue(voice.outputs).say(['cinco', 'Desce mais']);
-    expect(log.played).toEqual(['blob:numero_5', 'blob:desce_mais']);
-    expect(log.maxActive).toBe(1);
-    expect(started).toEqual([]);
-    expect(ctx.decodeAudioData).not.toHaveBeenCalled();
-    expect(tts).not.toHaveBeenCalled();
-    expect(coachVoiceBadgeLabel(voice.getStatus(), 77)).toBe('Voz: Fabiew · audio (2/77)');
-  });
-
-  it('unlock libera os elementos <audio> pré-criados já dentro do toque', async () => {
+  it('unlock deixa a sessão de áudio em ambient quando o navegador suporta', () => {
+    const session: any = { type: 'auto' };
+    Object.defineProperty(navigator, 'audioSession', { value: session, configurable: true });
     const { ctx } = fakeContext('suspended');
-    const els: any[] = [];
-    const voice = createCoachVoice(audioDeps(ctx, () => { const el = fakeElement(); els.push(el); return el; }));
-    await voice.preload();
-    expect(els).toHaveLength(2);
-    expect(coachVoiceBadgeLabel(voice.getStatus(), 77)).toBe('Voz: celular · áudio bloqueado');
-    voice.unlock();
-    expect(els.every((el) => el.play.mock.calls.length === 1 && el.src.startsWith('data:audio/wav'))).toBe(true);
+    createCoachVoice(deps(ctx, fakeElement())).unlock();
+    expect(session.type).toBe('ambient');
+    delete (navigator as any).audioSession;
   });
 
-  it('<audio> falha: cai na Web Audio (decodifica na hora) e o selo mostra webaudio', async () => {
+  it('fila toca o número e depois a correção pela Web Audio, sem <audio>', async () => {
+    const rows = [
+      { phrase_key: 'numero_5', file_path: 'numero_5/1.mp3' },
+      { phrase_key: 'desce_mais', file_path: 'desce_mais/1.mp3' },
+    ];
     const { ctx, started } = fakeContext('running');
-    const voice = createCoachVoice(audioDeps(ctx, () => {
-      const el = fakeElement();
-      el.play = vi.fn(() => (el.src.startsWith('data:') ? Promise.resolve() : Promise.reject(new Error('NotSupportedError'))));
-      return el;
-    }));
+    const el = fakeElement();
+    const voice = createCoachVoice(deps(ctx, el, rows));
     await voice.preload();
     voice.unlock();
-    await voice.outputs.playClip('desce_mais');
-    expect(started).toEqual(['buffer']);
-    expect(coachVoiceBadgeLabel(voice.getStatus(), 77)).toBe('Voz: Fabiew · webaudio (2/77)');
-  });
-
-  it('nenhum toca: a fila cai na voz do celular', async () => {
-    const { ctx } = fakeContext('suspended', { canResume: false });
-    const voice = createCoachVoice(audioDeps(ctx, () => {
-      const el = fakeElement();
-      el.play = vi.fn(() => Promise.reject(new Error('NotAllowedError')));
-      return el;
-    }));
-    await voice.preload();
-    const spoken: string[] = [];
-    vi.spyOn(voice.outputs, 'speakTts').mockImplementation(async (t) => { spoken.push(t); });
-    await new VoiceQueue(voice.outputs).say(['Desce mais']);
-    expect(spoken).toEqual(['Desce mais']);
+    await new VoiceQueue(voice.outputs).say(['cinco', 'Desce mais']);
+    expect(started).toEqual(['buffer', 'buffer']);
+    expect(el.play).not.toHaveBeenCalled();
   });
 });

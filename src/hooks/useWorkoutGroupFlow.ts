@@ -1,3 +1,4 @@
+import { setAmbientAudioSession } from '@/lib/ambientAudio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ParsedExercise } from '@/lib/trainingResultParser';
 import type { MethodSetEntry } from '@/lib/workoutExecutionMethods';
@@ -80,7 +81,7 @@ export function useWorkoutGroupFlow(
     try {
       const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
       if (!Ctx) return;
-      if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+      if (!audioCtxRef.current) { setAmbientAudioSession(); audioCtxRef.current = new Ctx(); }
       const ctx = audioCtxRef.current;
       if (ctx.state === 'suspended') ctx.resume().catch(() => { /* noop */ });
       const beep = (at: number, freq: number, dur: number, vol: number) => {

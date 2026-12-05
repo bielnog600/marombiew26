@@ -7,9 +7,12 @@ import "./index.css";
 import { reloadOnceForChunkError } from "./lib/appUpdate/chunkReload";
 import { startPwaUpdates } from "./lib/appUpdate/pwaRegistration";
 import { installClientErrorLogging } from "./lib/clientErrorLog";
+import { setAmbientAudioSession } from "./lib/ambientAudio";
 import { useEffect } from "react";
 
 installClientErrorLogging();
+// Sons do app misturam com a música de outros apps (nunca pausam o Spotify).
+setAmbientAudioSession();
 
 /** Avisa o vigia do index.html que o React montou (senão ele mostra "Atualizar app"). */
 const BootMarker = () => {
