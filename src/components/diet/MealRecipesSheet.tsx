@@ -332,25 +332,52 @@ const MealRecipesSheet: React.FC<Props> = ({
             </table>
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Ingredientes</p>
             <ul className="mt-1 space-y-1 text-xs" data-testid="recipe-ingredients">
-              {chosen.fit.option.items.slice(0, recipeCount).map((i, k) => (
-                <li key={`${i.foodId ?? i.name}-${k}`} className="flex justify-between gap-2 border-b border-border/30 pb-1">
-                  <span className="min-w-0 text-foreground">{show(i.name)}</span>
-                  <span className="shrink-0 whitespace-nowrap text-muted-foreground">{r(i.qtyGrams)} g · {r(i.macros.kcal)} kcal</span>
-                </li>
-              ))}
-              {sideRefs.map((ref, k) => (
-                <li key={`side-${ref.foodId ?? ref.name}`} className="flex items-center justify-between gap-2 border-b border-border/30 pb-1" data-testid="recipe-side">
-                  <span className="min-w-0 font-semibold text-foreground">{detail.fit.option.items.some((i) => i.foodId && i.foodId === ref.foodId) ? `+ mais ${show(ref.name).toLowerCase()} na receita` : `+ ${show(ref.name)}`}</span>
-                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+              {(() => {
+                const isBoost = (ref: MealOptionItem) => !!ref.foodId && detail.fit.option.items.some((i) => i.foodId === ref.foodId);
+                const sideInput = (ref: MealOptionItem, k: number) => (
                     <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`Gramas de ${ref.name}`} className="h-9 w-16 px-2 text-right text-base md:text-base" value={sideText[k] ?? ''}
                       onChange={(event) => { const next = [...sideText]; next[k] = event.target.value; setSideText(next); setAdjustmentNote(null); }} />
-                    g · {r(sideItems[k]?.macros.kcal ?? 0)} kcal
+                );
+                const sideRemove = (ref: MealOptionItem, k: number) => (
                     <Button size="icon" variant="ghost" aria-label={`Remover ${ref.name}`} onClick={() => {
                       setSideRefs(sideRefs.filter((_, j) => j !== k)); setSideText(sideText.filter((_, j) => j !== k)); setAdjustmentNote(null);
                     }}><X className="h-4 w-4" /></Button>
-                  </span>
-                </li>
-              ))}
+                );
+                return (
+                  <>
+                    {chosen.fit.option.items.slice(0, recipeCount).map((i, k) => {
+                      const boostIdx = i.foodId ? sideRefs.findIndex((ref) => ref.foodId === i.foodId) : -1;
+                      const extra = boostIdx >= 0 ? (sideItems[boostIdx]?.qtyGrams ?? 0) : 0;
+                      return (
+                        <li key={`${i.foodId ?? i.name}-${k}`} className="border-b border-border/30 pb-1" data-testid={boostIdx >= 0 ? 'recipe-boost' : undefined}>
+                          <div className="flex justify-between gap-2">
+                            <span className="min-w-0 text-foreground">{show(i.name)}</span>
+                            <span className="shrink-0 whitespace-nowrap text-muted-foreground">{r(i.qtyGrams)} g · {r(i.macros.kcal)} kcal</span>
+                          </div>
+                          {boostIdx >= 0 && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                              <span>{r(Math.max(0, i.qtyGrams - extra))} g da receita +</span>
+                              {sideInput(sideRefs[boostIdx], boostIdx)}
+                              <span>g a mais para bater a meta</span>
+                              {sideRemove(sideRefs[boostIdx], boostIdx)}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                    {sideRefs.map((ref, k) => isBoost(ref) ? null : (
+                      <li key={`side-${ref.foodId ?? ref.name}`} className="flex items-center justify-between gap-2 border-b border-border/30 pb-1" data-testid="recipe-side">
+                        <span className="min-w-0 font-semibold text-foreground">+ {show(ref.name)}</span>
+                        <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-muted-foreground">
+                          {sideInput(ref, k)}
+                          g · {r(sideItems[k]?.macros.kcal ?? 0)} kcal
+                          {sideRemove(ref, k)}
+                        </span>
+                      </li>
+                    ))}
+                  </>
+                );
+              })()}
             </ul>
             {detail.fit.option.prep && (
               <>

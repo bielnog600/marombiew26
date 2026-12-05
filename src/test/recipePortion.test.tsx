@@ -169,6 +169,20 @@ describe('RC382 — receita original e complemento', () => {
     expect(screen.getByTestId('recipe-substitute')).toBeDisabled();
     expect(screen.getByTestId('recipe-ingredients')).not.toHaveTextContent('Whey');
   });
+  it('extra do próprio ingrediente aparece na linha dele: total, "da receita + a mais" e editar atualiza', () => {
+    listedRecipe = rcRecipe;
+    const first = rcBase.fit.option.items[0];
+    const items = rcBase.fit.option.items.map((i, k) => (k === 0 ? { ...i, qtyGrams: first.qtyGrams + 40 } : i));
+    render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche" dayLabel="hoje" isToday target={rcTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', foods: rcFoods, index: rcIndex } as any} onSubstitute={vi.fn()} editRecipe={{ code: 'RC382', items }} />);
+    const row = screen.getByTestId('recipe-boost');
+    expect(row).toHaveTextContent(`${first.qtyGrams + 40} g ·`);
+    expect(row).toHaveTextContent(`${first.qtyGrams} g da receita +`);
+    expect(row).toHaveTextContent('g a mais para bater a meta');
+    expect(screen.getByLabelText(`Gramas de ${first.name}`)).toHaveValue('40');
+    expect(screen.queryByText(/na receita/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(`Gramas de ${first.name}`), { target: { value: '10' } });
+    expect(screen.getByTestId('recipe-boost')).toHaveTextContent(`${first.qtyGrams + 10} g ·`);
+  });
   it('digitação livre aceita vazio, vírgula e ponto e recalcula a cada tecla', () => {
     listedRecipe = rcRecipe;
     render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche" dayLabel="hoje" isToday target={rcTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', index: rcIndex } as any} onSubstitute={vi.fn()} />);
