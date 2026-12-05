@@ -7,7 +7,7 @@ import { ArrowLeft, BookOpen, Check, Minus, Plus, Search, X } from 'lucide-react
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement, recipeEditState } from '@/lib/mealBank/recipePortion';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement, recipeEditState, mergeSidesByFood } from '@/lib/mealBank/recipePortion';
 import type { EngineMacros } from '@/lib/nutritionEngine';
 import type { MealOptionItem, MealSlot } from '@/lib/mealBank';
 import {
@@ -137,7 +137,7 @@ const MealRecipesSheet: React.FC<Props> = ({
   const sideItems = sideRefs.map((ref, i) => resizeRecipeItem(ref, Number((sideText[i] ?? '').replace(',', '.'))));
   const chosen = detail ? recipeWithComplement(detail, factor, activeTarget, sideItems) : null;
   const recipeCount = detail ? detail.fit.option.items.length : 0;
-  const setSides = (items: MealOptionItem[]) => { setSideRefs(items); setSideText(items.map((i) => String(i.qtyGrams))); };
+  const setSides = (raw: MealOptionItem[]) => { const items = mergeSidesByFood(raw); setSideRefs(items); setSideText(items.map((i) => String(i.qtyGrams))); };
   const portionLabel = detail ? recipePortionLabel(detail) : 'porções';
   const step = portionMode === 'grams' ? 5 : 0.5;
   const quantityText = (value: number) => String(Number(value.toFixed(6)));

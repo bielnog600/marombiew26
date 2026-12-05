@@ -69,3 +69,30 @@ describe('Substituir por receita: a refeição fica exatamente como confirmada',
     expect(out.meals[2].foods.map((f: any) => [f.food, f.qty])).toEqual(confirmed.map((f) => [f.food, f.qty]));
   });
 });
+
+describe('Extra do próprio ingrediente nunca entra duas vezes', () => {
+  const saved = items.map((i) => (i.foodId === 'frango' ? { ...i, qtyGrams: 120, macros: { kcal: 177.6, p: 34.8, c: 0, g: 4.44 } } : i));
+  it('reabrir com frango 80 → 120 dá um único extra de 40, e o ajuste não duplica o frango', async () => {
+    const { recipeEditState } = await import('@/lib/mealBank/recipePortion');
+    const base = recipeDetailBase(pizza, idx);
+    const st = recipeEditState(base, saved);
+    expect(st.factor).toBe(1);
+    const extras = st.sides.filter((s) => s.foodId === 'frango');
+    expect(extras.map((s) => s.qtyGrams)).toEqual([40]);
+    const reopened = recipeWithComplement(base, st.factor, jantar, st.sides);
+    expect(reopened.fit.option.items.find((i) => i.foodId === 'frango')!.qtyGrams).toBe(120);
+
+    const run = (sides: typeof st.sides) => adjustRecipeToTarget(base, jantar, foods, idx, ctx, filters, sides, ['jantar']);
+    const a1 = run(st.sides);
+    const ids = a1.sides.map((s) => s.foodId);
+    expect(new Set(ids).size).toBe(ids.length);
+    const c1 = recipeWithComplement(base, a1.factor, jantar, a1.sides);
+    const frango = c1.fit.option.items.find((i) => i.foodId === 'frango')!.qtyGrams;
+    const extra = a1.sides.find((s) => s.foodId === 'frango')?.qtyGrams ?? 0;
+    expect(frango).toBe(Math.max(1, Math.round(80 * a1.factor)) + extra);
+    expect(frango).toBeLessThan(160);
+    const a2 = run(a1.sides);
+    expect(a2.factor).toBe(a1.factor);
+    expect(a2.sides.map((s) => [s.foodId, s.qtyGrams])).toEqual(a1.sides.map((s) => [s.foodId, s.qtyGrams]));
+  });
+});

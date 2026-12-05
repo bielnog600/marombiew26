@@ -88,6 +88,18 @@ export const initialRecipeQuantity = (base: StudentRecipe, target: EngineMacros,
   return Math.max(0.5, Math.round(factor * 2) / 2);
 };
 
+/** One entry per foodId: same-food items are summed (grams and macros). */
+export const mergeSidesByFood = (items: MealOptionItem[]): MealOptionItem[] => {
+  const out: MealOptionItem[] = [];
+  for (const item of items) {
+    const at = item.foodId ? out.findIndex((o) => o.foodId === item.foodId) : -1;
+    if (at < 0) { out.push({ ...item, macros: { ...item.macros } }); continue; }
+    const o = out[at];
+    out[at] = { ...o, qtyGrams: o.qtyGrams + item.qtyGrams, macros: KEYS.reduce((m, k) => ({ ...m, [k]: o.macros[k] + item.macros[k] }), {} as EngineMacros) };
+  }
+  return out;
+};
+
 export const recipeWithComplement = (base: StudentRecipe, factor: number, target: EngineMacros, extra: MealOptionItem | MealOptionItem[] | null): StudentRecipe => {
   const scaled = scaleRecipePortion(base, factor, target);
   const all = (Array.isArray(extra) ? extra : extra ? [extra] : []).filter((item) => item.qtyGrams > 0);
@@ -155,6 +167,9 @@ export const adjustRecipeToTarget = (
   filters: RecipeFilters, sides: MealOptionItem[] = [], slots: MealSlot[] = [],
 ): RecipeAdjustment => {
   {
+    // Extras of the recipe's own ingredients are rebuilt by the boosts below; keeping them would count them twice.
+    const ownIds = new Set(base.fit.option.items.map((item) => item.foodId).filter(Boolean));
+    sides = mergeSidesByFood(sides.filter((item) => !(item.foodId && ownIds.has(item.foodId))));
     const main = slots.some((s) => s === 'almoco' || s === 'jantar') || isSavoryPlate([base.meal?.name, base.fit.option.name].filter(Boolean).join(' '));
     let dairy = base.fit.option.items.some((item) => isDairyComplement(item.name));
     sides = sides.filter((item) => {
@@ -274,7 +289,7 @@ export const adjustRecipeToTarget = (
   const result = (f: Found): RecipeAdjustment => {
     const built = f.list.map((item, i) => resizeRecipeItem(item, f.best.grams[i]));
     const extra = f.extras ? built[built.length - f.extras] : null;
-    return { factor: f.best.p, sides: built.filter((item) => item.qtyGrams > 0), side: extra && extra.qtyGrams > 0 ? extra : null, explanation: null, closest: false };
+    return { factor: f.best.p, sides: mergeSidesByFood(built.filter((item) => item.qtyGrams > 0)), side: extra && extra.qtyGrams > 0 ? extra : null, explanation: null, closest: false };
   };
   const rank = (f: FoodRecord) => (kindOf(f).some((k) => missing.includes(k)) ? 0 : 1);
   const ordered = [...candidates].sort((a, b) => rank(a) - rank(b));
@@ -374,12 +389,16 @@ export const recipeEditState = (base: StudentRecipe, saved: MealOptionItem[]): {
   const raw = ratios.length ? Math.min(...ratios) : baseGrams > 0 ? savedGrams / baseGrams : 1;
   const factor = Math.max(0.25, Math.round(raw * 4) / 4);
   const sides: MealOptionItem[] = [];
+  const done = new Set<string>();
   for (const item of own) {
+    if (!item.foodId || done.has(item.foodId)) continue;
+    done.add(item.foodId);
+    const recipeGrams = own.filter((o) => o.foodId === item.foodId).reduce((sum, o) => sum + Math.max(1, Math.round(o.qtyGrams * factor)), 0);
     const grams = savedOwn.filter((s) => s.foodId === item.foodId).reduce((sum, s) => sum + s.qtyGrams, 0);
-    const extra = Math.round(grams - Math.max(1, Math.round(item.qtyGrams * factor)));
+    const extra = Math.max(0, Math.round(grams - recipeGrams));
     const ref = savedOwn.find((s) => s.foodId === item.foodId);
     if (ref && extra >= 3) sides.push(resizeRecipeItem(ref, extra));
   }
   for (const item of saved) if (!(item.foodId && ownIds.has(item.foodId)) && item.qtyGrams > 0) sides.push(resizeRecipeItem(item, item.qtyGrams));
-  return { factor, sides };
+  return { factor, sides: mergeSidesByFood(sides) };
 };
