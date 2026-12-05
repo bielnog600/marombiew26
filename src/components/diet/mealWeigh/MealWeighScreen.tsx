@@ -25,6 +25,7 @@ import {
   type PendingPlanFood, type ScanWeighResolution, type UnweighedChoice, type WeighAiResult, type WeighFood, type WeighedItem,
   type WeighLogRecord,
 } from '@/lib/mealWeigh';
+import { allPlanFoodsDecided, applyPlanDecisions, suggestPlanDecisions, type PlanFoodDecision } from '@/lib/mealWeigh/planFoodDecisions';
 import { editWeighedItem, finishPhase, removeWeighedItem, replaceWeighedItemWithCombination, startFromWeighLog, type WeighItemChange } from '@/lib/mealWeigh/editItems';
 import { SCALE_DISPLAY_HINT, readAutoCapturePref, writeAutoCapturePref } from '@/lib/mealWeigh/autoCapture';
 import WeighItemEditSheet, { MacroLine } from './WeighItemEditSheet';
@@ -84,7 +85,7 @@ interface Props {
   onChangeMeal?: (mealIndex: number) => void;
 }
 
-type Phase = 'camera' | 'analyzing' | 'item' | 'plate' | 'product' | 'list' | 'review' | 'summary';
+type Phase = 'camera' | 'analyzing' | 'item' | 'plate' | 'product' | 'list' | 'review' | 'plan_foods' | 'summary';
 /** 'auto'/'label' = scanner único (IA decide / código e rótulo); 'scan' e 'plan' ficam no chip Balança. */
 type Mode = 'plan' | 'scan' | 'plate' | 'auto' | 'label';
 
@@ -215,6 +216,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
   const [confirmExit, setConfirmExit] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<string | null>(null);
   /** Escolha para cada alimento do plano não pesado (padrão: comi sem pesar). */
+  const [planDecisions, setPlanDecisions] = useState<Record<number, PlanFoodDecision>>({});
   const [unweighedChoices, setUnweighedChoices] = useState<Record<number, UnweighedChoice>>(() => editStart?.choices ?? {});
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -267,8 +269,16 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
       choicesRef.current = r.choices;
       setItems(r.items);
       setPhotos(r.photos);
-      setUnweighedChoices(r.choices);
       setDirty(true);
+      // Os alimentos do plano não identificados esperam a escolha do aluno (nunca "Não comi" sozinho).
+      if (pendingPlanFoods(planned, r.items).length > 0) {
+        choicesRef.current = {};
+        setUnweighedChoices({});
+        setPlanDecisions(suggestPlanDecisions(planned, r.items));
+        setPhase('plan_foods');
+        return;
+      }
+      setUnweighedChoices(r.choices);
       setPhase('summary');
       return;
     }
@@ -1400,6 +1410,66 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
           </div>
         </div>
       )}
+
+      {phase === 'plan_foods' && (() => {
+        const applied = applyPlanDecisions(planned, items, planDecisions);
+        const extras = outOfPlan;
+        const usedBy = (ii: number) => Object.entries(planDecisions).find(([, d]) => d.kind === 'troquei' && d.itemIndex === ii)?.[0];
+        const decide = (index: number, d: PlanFoodDecision) => setPlanDecisions((prev) => ({ ...prev, [index]: d }));
+        const ready = allPlanFoodsDecided(planned, items, planDecisions);
+        return (
+          <div className="flex-1 min-h-0 flex flex-col">
+            {header('E os alimentos do plano?')}
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3" data-testid="meal-weigh-plan-foods">
+              <p className="text-sm text-muted-foreground">Estes alimentos do plano não apareceram na foto. O que aconteceu com cada um?</p>
+              <ul className="space-y-2">
+                {pending.map((p) => {
+                  const d = planDecisions[p.index];
+                  const amount = p.food.gramas != null ? `${Math.round(p.food.gramas)} g` : p.food.qty || '—';
+                  return (
+                    <li key={p.index} className="rounded-xl border border-border/60 bg-background/40 p-2.5 space-y-2" data-testid="meal-weigh-plan-food-row">
+                      <p className="text-sm font-semibold">{p.food.alimento} <span className="font-normal text-muted-foreground">· plano {amount}</span></p>
+                      <div className="grid grid-cols-2 gap-2" role="group" aria-label={`O que aconteceu com ${p.food.alimento}`}>
+                        <Button size="sm" variant={d?.kind === 'comi' ? 'default' : 'outline'} aria-pressed={d?.kind === 'comi'} onClick={() => decide(p.index, { kind: 'comi' })}>Comi</Button>
+                        <Button size="sm" variant={d?.kind === 'nao_comi' ? 'default' : 'outline'} aria-pressed={d?.kind === 'nao_comi'} onClick={() => decide(p.index, { kind: 'nao_comi' })}>Não comi</Button>
+                      </div>
+                      {extras.length > 0 && (
+                        <div className="space-y-1">
+                          <p className="text-xs text-muted-foreground">Troquei por…</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {extras.map((ii) => {
+                              const active = d?.kind === 'troquei' && d.itemIndex === ii;
+                              const owner = usedBy(ii);
+                              return (
+                                <Button key={ii} size="sm" variant={active ? 'default' : 'outline'} aria-pressed={active}
+                                  disabled={!active && owner != null && Number(owner) !== p.index}
+                                  onClick={() => decide(p.index, { kind: 'troquei', itemIndex: ii })}>{items[ii]?.alimento}</Button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="rounded-xl border border-border bg-secondary/30 p-3 text-sm tabular-nums" data-testid="meal-weigh-plan-foods-total">
+                Total da refeição: <strong>{applied.totals.kcal} kcal</strong> · P {applied.totals.p} · C {applied.totals.c} · G {applied.totals.g}
+              </p>
+            </div>
+            <div className="border-t border-border px-4 pt-3 flex gap-2" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}>
+              <Button variant="outline" onClick={() => setPhase('list')}>Voltar</Button>
+              <Button className="flex-1 font-semibold" disabled={!ready} onClick={() => {
+                itemsRef.current = applied.items;
+                choicesRef.current = applied.choices;
+                setItems(applied.items);
+                setUnweighedChoices(applied.choices);
+                setPhase('summary');
+              }}>Ver resumo <ChevronRight className="h-4 w-4" /></Button>
+            </div>
+          </div>
+        );
+      })()}
 
       {phase === 'summary' && (
         <div className="flex-1 min-h-0 flex flex-col">

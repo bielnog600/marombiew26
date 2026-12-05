@@ -2,7 +2,7 @@ import { parseDietPlanLoose } from '@/lib/dietSchema';
 import { parseSections } from '@/lib/dietResultParser';
 import { canonicalDayToStudentMeals, getStructuredDietDay, isStructuredPublishedDiet, normalizeWeekdayKey, STUDENT_WEEKDAY_KEYS } from '@/lib/studentStructuredDiet';
 import { resolveDayTarget } from '@/lib/dietDayTargets';
-import { sumMeals, type OverrideMeal, type Totals } from '@/lib/studentDietOverrideDiff';
+import { diffMealFoods, sumMeals, type OverrideMeal, type Totals } from '@/lib/studentDietOverrideDiff';
 
 /** Read-only projection: persisted snapshots win; never recalculates food data. */
 export function buildActivityDiet(plan: any, override?: any) {
@@ -55,4 +55,21 @@ export function resolveActivityMeals(diet: ReturnType<typeof buildActivityDiet>,
     day: selected.day, ordered: [selected.meal, ...done.filter(i => i !== selected.meal).reverse()],
     doneCount: entries.size, consumed, target: diet.targets[selected.day] ?? sumMeals(diet.prescribed[selected.day] ?? []),
   };
+}
+/** Item do registro marcado "não comeu" (pesagem/estimativa). */
+export const isNotEatenFood = (f: any): boolean => f?.weigh?.status === 'nao_comeu';
+
+/**
+ * Leitura do registro para o admin: linhas "não comeu" ficam riscadas (sem
+ * macros), mudanças ignoram essas linhas e a refeição trocada (mais da metade
+ * do plano "não comeu" + extras estimados) ganha aviso.
+ */
+export function adminMealLogView(prescribedFoods: any[] = [], foods: any[] = []) {
+  const rows = foods.map((f) => ({ food: f, notEaten: isNotEatenFood(f) }));
+  const planRows = foods.filter((f) => f?.weigh && f.weigh.planIndex != null);
+  const notEaten = planRows.filter(isNotEatenFood).length;
+  const estimatedExtras = foods.some((f) => f?.weigh?.status === 'fora_do_plano' && f.weigh.estimado);
+  const swapped = planRows.length > 0 && notEaten > planRows.length / 2 && estimatedExtras;
+  const changes = diffMealFoods(prescribedFoods, foods).filter((c) => !(c.after && isNotEatenFood(c.after)));
+  return { rows, changes, swapped };
 }

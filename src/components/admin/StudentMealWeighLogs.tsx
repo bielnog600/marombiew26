@@ -1,3 +1,4 @@
+import { isSwappedWeighLog } from '@/lib/mealWeigh/planFoodDecisions';
 import React, { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Card, CardContent } from '@/components/ui/card';
@@ -110,6 +111,7 @@ export default function StudentMealWeighLogs({ studentId }: { studentId: string 
                       <p className="text-xs text-muted-foreground">
                         {fmtDate(r.log_date)} · {(r.items ?? []).length} itens
                         {superseded.has(r.id) && <span className="ml-1 rounded-full bg-secondary px-1.5 py-0.5 text-[10px]">{isClearedWeighLog(r as any) ? 'apagada' : 'substituída por nova pesagem'}</span>}
+                        {isSwappedWeighLog(r as any) && <span className="ml-1 rounded-full border border-primary/50 bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">Refeição trocada — conferir com o aluno</span>}
                         {isClearedWeighLog(r as any) && <span className="ml-1 rounded-full border border-primary/40 px-1.5 py-0.5 text-[10px] text-primary">Pesagem apagada (trocou para a Opção {Number((planned as any).opcao) || 1})</span>}
                       </p>
                     </div>
@@ -179,7 +181,9 @@ export default function StudentMealWeighLogs({ studentId }: { studentId: string 
                       )}
                       {(r.unweighed ?? []).length > 0 && (
                         <div className="text-muted-foreground space-y-0.5">
-                          {(r.unweighed ?? []).map((u) => <p key={u.indice_plano}>{formatUnweighedLine(u)}</p>)}
+                          {(r.unweighed ?? []).map((u) => u.escolha === 'nao_comeu'
+                            ? <p key={u.indice_plano} className="text-muted-foreground/60"><span className="line-through">{u.alimento}</span> <span className="italic">não comeu</span></p>
+                            : <p key={u.indice_plano}>{formatUnweighedLine(u)}</p>)}
                         </div>
                       )}
                     </div>

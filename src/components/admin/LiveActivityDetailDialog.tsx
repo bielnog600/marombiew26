@@ -11,14 +11,15 @@ import { getSafeWorkoutDays } from '@/lib/planMigrationUtils';
 import { isSameWorkoutDay } from '@/lib/activeWorkoutSession';
 import { findBestExerciseMatch } from '@/lib/exerciseMatcher';
 import { safeVideoSrc } from '@/lib/exerciseVideoSrc';
-import { buildActivityDiet, resolveActivityMeals } from '@/lib/adminActivityMeals';
+import { adminMealLogView, buildActivityDiet, resolveActivityMeals } from '@/lib/adminActivityMeals';
+import { latestWeighLogs, overlayDayWeighLogs, type WeighLogRecord } from '@/lib/mealWeigh';
 import { activitySetDisplay, activityRepLabel } from '@/lib/adminActivitySets';
 import { exerciseProgress, type ActivityHistoryLog } from '@/lib/adminExerciseProgress';
 import { buildActivityExercises, type ActivitySet, type ActivityExercise } from '@/lib/adminActivityExercises';
 import { createWorkoutLogTransition } from '@/lib/adminWorkoutLogTransition';
 import { liveAgo, liveCurrent, liveFreshness, nextLastSet, type LiveSetRef } from '@/lib/liveWorkoutProgress';
 import { ExerciseProgressSummary, type ExerciseProgressData } from './ExerciseProgressSummary';
-import { diffMealFoods, foodName, sumMeals, type OverrideMeal } from '@/lib/studentDietOverrideDiff';
+import { foodName, sumMeals, type OverrideMeal } from '@/lib/studentDietOverrideDiff';
 import { fetchLatestWeightKg } from '@/lib/latestWeight';
 import { WATER_STEP_ML, waterGoalMlFor, DEFAULT_WATER_GOAL_GLASSES } from '@/hooks/useDailyTracking';
 
@@ -78,6 +79,13 @@ const useStudentDay = (studentId: string, date: string) => {
       ]);
       const { data: ov } = dieta ? await supabase.from('student_diet_overrides').select('groups, substitutions').eq('plan_id', dieta.id).maybeSingle() : { data: null };
       const diet = buildActivityDiet(dieta, ov);
+      // O registro do dia (pesagem/estimativa) é a linha mais nova de meal_weigh_logs.
+      const { data: logs } = await supabase.from('meal_weigh_logs').select('id, log_date, meal_index, items, unweighed, planned, created_at')
+        .eq('student_id', studentId).eq('log_date', date);
+      if (logs?.length) {
+        const wd = (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
+        diet.student[wd] = overlayDayWeighLogs(diet.student[wd] ?? [], date, latestWeighLogs(logs as unknown as WeighLogRecord[])).meals;
+      }
       if (alive) setData({ tracking, ...diet, weightKg, trainedToday: (sess ?? []).length > 0 });
     };
     void load();
@@ -121,7 +129,7 @@ const MealView: React.FC<{ a: ActivityRef }> = ({ a }) => {
         const meal = dayStudent[mi];
         if (!meal) return null;
         const pres = dayPrescribed[mi];
-        const changes = diffMealFoods(pres?.foods ?? [], meal.foods ?? []);
+        const { rows, changes, swapped } = adminMealLogView(pres?.foods ?? [], meal.foods ?? []);
         const mt = sumMeals([meal]);
         const pt = sumMeals(pres ? [pres] : []);
         const diff = mt.kcal - pt.kcal;
@@ -131,8 +139,14 @@ const MealView: React.FC<{ a: ActivityRef }> = ({ a }) => {
               <p className="text-sm font-semibold">{meal.time ? `${meal.time} · ` : ''}{meal.name || `Refeição ${mi + 1}`}</p>
               {pos === 0 && <Badge className="text-[9px]">Último registro · {hhmm(a.at)}</Badge>}
             </div>
+            {swapped && <p className="rounded-lg border border-primary/50 bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">Refeição trocada — conferir com o aluno</p>}
             <ul className="space-y-1">
-              {(meal.foods ?? []).map((f, fi) => (
+              {rows.map(({ food: f, notEaten }, fi) => notEaten ? (
+                <li key={fi} className="text-xs flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-muted-foreground/60" data-testid="activity-food-not-eaten">
+                  <span className="min-w-0 break-words line-through">{foodName(f) || 'Alimento'}</span>
+                  <span className="shrink-0 italic">não comeu</span>
+                </li>
+              ) : (
                 <li key={fi} className="text-xs flex flex-wrap justify-between gap-x-2 gap-y-0.5">
                   <span className="min-w-0 break-words">{foodName(f) || 'Alimento'} <span className="text-muted-foreground">· {f.qty || '—'}</span></span>
                   <MacroLine className="text-muted-foreground shrink-0" t={{ kcal: num(f.kcal), p: num(f.p), c: num(f.c), g: num(f.g) }} />

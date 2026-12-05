@@ -231,6 +231,7 @@ describe('Concluir o scan na tela de pesagem', () => {
     await act(async () => { fireEvent.click(within(choice).getByRole('button', { name: 'Continuar' })); });
     expect(localStorage.getItem(SCAN_APPLY_PREF_KEY)).toBe('replace');
 
+    await answerPlanFoodsNotEaten();
     await screen.findByTestId('meal-weigh-summary');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Salvar' })); });
     const row = weighInserts()[0];
@@ -315,3 +316,10 @@ describe('Card da refeição registrada', () => {
     expect(buildWeighLogRow(ate.planned, ate.items, ate.choices).total_kcal).toBe(194 + 184 + 10 + 121 + 107);
   });
 });
+
+/** Etapa "E os alimentos do plano?": marca "Não comi" em todos e segue. */
+async function answerPlanFoodsNotEaten() {
+  const step = await screen.findByTestId('meal-weigh-plan-foods');
+  for (const row of within(step).getAllByTestId('meal-weigh-plan-food-row')) fireEvent.click(within(row).getByRole('button', { name: 'Não comi' }));
+  fireEvent.click(screen.getByRole('button', { name: /Ver resumo/ }));
+}

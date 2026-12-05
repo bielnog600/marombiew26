@@ -156,6 +156,7 @@ describe('Scanner único — tela', () => {
     await screen.findByTestId('meal-weigh-plate-review');
     fireEvent.click(await screen.findByRole('button', { name: /Confirmar prato/ }));
     await answerScanApply(/Substituir/);
+    await answerPlanFoodsNotEaten();
     await screen.findByTestId('meal-weigh-summary');
     expect(within(screen.getByTestId('scan-item-row')).getByTestId('scan-item-chips')).toHaveTextContent('novo · criado pela IA');
     expect(within(screen.getByTestId('scan-item-row')).getByTestId('scan-score')).toHaveTextContent('—');
@@ -334,3 +335,10 @@ describe('food-scanner — produto escaneado entra sozinho no banco', () => {
     expect(autoAddDecision({ name: 'Bolacha', brand: 'Maria', barcode: null, nutriments: { 'energy-kcal_100g': 900, proteins_100g: 1, carbohydrates_100g: 1, fat_100g: 1 }, servingQuantity: 30, source: 'openfoodfacts' }, [], false).reason).toBe('macros_suspeitos');
   });
 });
+
+/** Etapa "E os alimentos do plano?": marca "Não comi" em todos e segue. */
+async function answerPlanFoodsNotEaten() {
+  const step = await screen.findByTestId('meal-weigh-plan-foods');
+  for (const row of within(step).getAllByTestId('meal-weigh-plan-food-row')) fireEvent.click(within(row).getByRole('button', { name: 'Não comi' }));
+  fireEvent.click(screen.getByRole('button', { name: /Ver resumo/ }));
+}
