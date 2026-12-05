@@ -42,7 +42,6 @@ import { cancelWorkoutSession } from '@/lib/workoutSessionResolution';
 import CancelWorkoutDialog from '@/components/training/CancelWorkoutDialog';
 import { findBestExerciseMatch } from '@/lib/exerciseMatcher';
 import { fetchWithCache } from '@/lib/offlineCache';
-import WorkoutCheckinDialog from '@/components/consultoria/WorkoutCheckinDialog';
 import { Bell, Phone, Sparkles, Zap, Clock } from 'lucide-react';
 
 
@@ -52,8 +51,6 @@ const MinhaArea = () => {
   const { snapshot: activeTabata, discard: discardActiveTabata } = useActiveTabataSession(user?.id);
   const { snapshot: activeCardio, discard: discardActiveCardio } = useActiveCardioSession(user?.id);
   const [profile, setProfile] = useState<any>(null);
-  const [pendingWorkoutCheckin, setPendingWorkoutCheckin] = useState<any>(null);
-  const [showCheckinModal, setShowCheckinModal] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
 
   const [minLoadingDone, setMinLoadingDone] = useState(false);
@@ -132,8 +129,7 @@ const MinhaArea = () => {
         treinoRes,
         dietaRes,
         tabataRes,
-        cardioRes,
-        checkinRes
+        cardioRes
       ] = await Promise.all([
         fetchWithCache(`profile:${user!.id}`, async () => {
           return (await supabase.from('profiles').select('nome').eq('user_id', user!.id).maybeSingle()).data;
@@ -154,10 +150,7 @@ const MinhaArea = () => {
         }),
         fetchWithCache(`plan:cardio:${user!.id}`, async () => {
           return (await supabase.from('ai_plans').select('id, conteudo').eq('student_id', user!.id).eq('tipo', 'cardio').order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
-        }),
-        fetchWithCache(`workout:pending-checkin:${user!.id}`, async () =>
-          (await supabase.from('ai_plans').select('*').eq('student_id', user!.id).eq('tipo', 'treino').eq('pending_checkin', true).order('created_at', { ascending: false }).limit(1).maybeSingle()).data
-        )
+        })
       ]);
 
       const prof = profRes.data;
@@ -170,16 +163,6 @@ const MinhaArea = () => {
       setProfile(prof);
       setAssessmentCount(avals?.length ?? 0);
 
-      if (checkinRes?.data) {
-        setPendingWorkoutCheckin(checkinRes.data);
-        const dismissedId = (() => {
-          try { return localStorage.getItem(`workout_checkin_dismissed:${user!.id}`); } catch { return null; }
-        })();
-        if (dismissedId !== checkinRes.data.id) {
-          setShowCheckinModal(true);
-        }
-      }
-      
       if (treino) {
         setTrainingTitle(treino.titulo);
         // JSON-first: preserva grupo_id/método (o markdown não carrega esses campos).
@@ -400,25 +383,6 @@ const MinhaArea = () => {
   return (
     <AppLayout>
       <div className="space-y-5 animate-fade-in">
-        {pendingWorkoutCheckin && (
-          <WorkoutCheckinDialog
-            open={showCheckinModal}
-            onOpenChange={(next) => {
-              setShowCheckinModal(next);
-              if (!next && pendingWorkoutCheckin?.id) {
-                try {
-                  localStorage.setItem(`workout_checkin_dismissed:${user!.id}`, pendingWorkoutCheckin.id);
-                } catch {}
-              }
-            }}
-            studentId={user!.id}
-            studentName={profile?.nome || ''}
-            workoutPlanId={pendingWorkoutCheckin.id}
-            mode="aluno"
-            onSuccess={() => setPendingWorkoutCheckin(null)}
-          />
-        )}
-
         {/* Welcome Header */}
 
         <div className="flex items-center gap-3">
