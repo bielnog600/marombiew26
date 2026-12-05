@@ -5,10 +5,26 @@
  *
  * - Cada alimento corrige o macro em que é dominante (P, C ou G).
  * - Ordem: proteína > kcal > gordura > carbo (o carbo absorve as kcal).
- * - Limites: 50%–200% da porção atual; gramas/ml de 5 em 5; unidades inteiras.
+ * - Limites: 50% da porção atual até 1,5× e o teto de porção (portionRuleFor); ~0 kcal não muda; gramas/ml de 5 em 5; unidades inteiras.
  */
 import type { ParsedFood, ParsedMeal } from './dietResultParser';
-import { foodMacros, sumMealMacros, type Macros } from './dailyDietRebalance';
+import { foodMacros, sumMealMacros, rebalanceGrowthCap, type Macros } from './dailyDietRebalance';
+
+/** Alimentos com menos de 10 kcal/100 g (café, chá, água, adoçante, temperos) ficam como estão. */
+export const isNearZeroKcal = (f: ParsedFood): boolean => {
+  const q = parseQty(f.qty);
+  const kcal = foodMacros(f).kcal;
+  if (q?.grams && q.n > 0) return (kcal / q.n) * 100 < 10;
+  return kcal < 1;
+};
+
+/** Mostra gramas/ml sempre inteiras ("164.2 g" → "164 g"). */
+export const integerQtyLabel = (qty: string): string => {
+  const q = parseQty(qty);
+  if (!q || !q.grams) return qty;
+  const n = Math.round(q.n);
+  return q.unit ? `${n} ${q.unit}` : String(n);
+};
 
 export const PORTION_MIN = 0.5;
 export const PORTION_MAX = 2;
@@ -34,10 +50,10 @@ export const parseQty = (qty: string): ParsedQty | null => {
   return { n, unit, grams };
 };
 
-const roundQty = (q: ParsedQty, factor: number): number => {
+const roundQty = (q: ParsedQty, factor: number, maxFactor = PORTION_MAX): number => {
   const raw = q.n * factor;
   const minN = q.n * PORTION_MIN;
-  const maxN = q.n * PORTION_MAX;
+  const maxN = q.n * Math.max(1, Math.min(PORTION_MAX, maxFactor));
   if (q.grams) {
     let v = Math.round(raw / 5) * 5;
     if (v < minN) v = Math.ceil(minN / 5) * 5;
@@ -55,7 +71,7 @@ const fmt = (n: number) => String(n >= 10 ? Math.round(n) : Math.round(n * 10) /
 const applyFactor = (food: ParsedFood, base: ParsedFood, factor: number): ParsedFood => {
   const q = parseQty(base.qty);
   if (!q) return food;
-  const n = roundQty(q, factor);
+  const n = roundQty(q, factor, rebalanceGrowthCap(base));
   const real = n / q.n;
   const m = foodMacros(base);
   return {
@@ -111,7 +127,7 @@ export const adjustStudentPortions = (input: {
     if (locked.has(mi)) return;
     (m.foods ?? []).forEach((f, fi) => {
       const key = dominant(f);
-      if (!key || !parseQty(f.qty)) return;
+      if (!key || !parseQty(f.qty) || isNearZeroKcal(f)) return;
       adjustable.push({ mi, fi, food: f, key });
       factors.set(`${mi}-${fi}`, 1);
     });
@@ -141,7 +157,8 @@ export const adjustStudentPortions = (input: {
       const ratio = (contrib + delta) / contrib;
       group.forEach((a) => {
         const id = `${a.mi}-${a.fi}`;
-        const next = Math.min(PORTION_MAX, Math.max(PORTION_MIN, (factors.get(id) ?? 1) * ratio));
+        const cap = Math.min(PORTION_MAX, rebalanceGrowthCap(a.food));
+        const next = Math.min(cap, Math.max(PORTION_MIN, (factors.get(id) ?? 1) * ratio));
         factors.set(id, next);
       });
     }
@@ -161,7 +178,7 @@ export const adjustStudentPortions = (input: {
     (m.foods ?? []).forEach((f, fi) => {
       const prev = meals[mi]?.foods?.[fi];
       if (prev && prev.qty !== f.qty) {
-        changes.push({ mealIndex: mi, mealName: m.name, foodName: f.food, before: prev.qty, after: f.qty });
+        changes.push({ mealIndex: mi, mealName: m.name, foodName: f.food, before: integerQtyLabel(prev.qty), after: integerQtyLabel(f.qty) });
         changedMealIndexes.add(mi);
       }
     }),

@@ -1487,7 +1487,7 @@ const MinhasDietas = () => {
             )}
             {hasStudentEdits && (
               <Button variant="ghost" size="sm" onClick={() => setConfirmReset(true)} className="w-full text-xs text-muted-foreground">
-                Voltar à dieta do treinador
+                Voltar à dieta original
               </Button>
             )}
           </div>
@@ -1553,7 +1553,7 @@ const MinhasDietas = () => {
         <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Voltar à dieta do treinador?</AlertDialogTitle>
+              <AlertDialogTitle>Voltar à dieta original?</AlertDialogTitle>
               <AlertDialogDescription>
                 Todas as trocas e porções que você alterou neste dia serão descartadas.
               </AlertDialogDescription>

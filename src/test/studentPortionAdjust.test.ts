@@ -36,3 +36,38 @@ describe('sanidade do ciclo de carbo', () => {
     expect(carbDayTargetSanityIssues({ kcal: 3203, p: 176, c: 132, g: 219 }, 88, 3310).join()).toMatch(/Gordura/);
   });
 });
+
+describe('Ajustar Dieta — limites de porção', () => {
+  const meal = (name: string, foods: Array<[string, string, number, number, number, number]>) => ({
+    name, foods: foods.map(([food, qty, kcal, p, c, g]) => ({ food, qty, kcal: String(kcal), p: String(p), c: String(c), g: String(g) })),
+  }) as any;
+  const meals = [
+    meal('Café', [
+      ['Whey Protein Isolado', '30 g', 114, 27, 1, 0.5],
+      ['Ovos mexidos', '164.2 g', 245, 20, 2, 17],
+      ['Café', '150 g', 3, 0.2, 0, 0],
+      ['Bebida de aveia', '300 ml', 135, 1, 22, 4],
+    ]),
+  ];
+
+  it('nunca passa de 1,5× nem do teto (whey 40 g) e não mexe no café', () => {
+    const r = adjustStudentPortions({ meals, lockedMealIndexes: [], target: { kcal: 1200, p: 120, c: 80, g: 40 } });
+    const q = (n: string) => Number(String(r.meals[0].foods.find((f: any) => f.food === n)!.qty).match(/[\d.]+/)![0]);
+    expect(q('Whey Protein Isolado')).toBeLessThanOrEqual(40);
+    expect(q('Bebida de aveia')).toBeLessThanOrEqual(450);
+    expect(q('Ovos mexidos')).toBeLessThanOrEqual(164.2 * 1.5);
+    expect(r.meals[0].foods[2].qty).toBe('150 g');
+    expect(r.changes.some((c) => c.foodName === 'Café')).toBe(false);
+  });
+
+  it('whey já acima do teto pode reduzir, nunca aumentar', () => {
+    const m = [meal('Lanche', [['Whey Protein Isolado', '73 g', 277, 66, 2, 1]])];
+    const r = adjustStudentPortions({ meals: m, lockedMealIndexes: [], target: { kcal: 600, p: 140, c: 5, g: 2 } });
+    expect(Number(String(r.meals[0].foods[0].qty).match(/[\d.]+/)![0])).toBeLessThanOrEqual(73);
+  });
+
+  it('preview com gramas inteiras', () => {
+    const r = adjustStudentPortions({ meals, lockedMealIndexes: [], target: { kcal: 400, p: 40, c: 20, g: 10 } });
+    r.changes.forEach((c) => { expect(c.before).not.toMatch(/\d\.\d/); expect(c.after).not.toMatch(/\d\.\d/); });
+  });
+});
