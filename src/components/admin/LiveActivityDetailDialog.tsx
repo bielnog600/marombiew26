@@ -332,7 +332,7 @@ const ExerciseSlide: React.FC<{ ex: ExView; index: number; total: number; isCurr
         </div>
         {Array.from({ length: Math.max(ex.planned, ex.sets.length) }).map((_, si) => {
           const s = ex.sets[si];
-          const row = activitySetDisplay(s, p.reps);
+          const row = activitySetDisplay(s, p.reps, ex.name);
           const done = row.done;
           return (
             <div key={si} className={cn('px-2 py-1.5 text-sm border-t border-border/50', !done && 'text-muted-foreground/60')}>
@@ -343,6 +343,7 @@ const ExerciseSlide: React.FC<{ ex: ExView; index: number; total: number; isCurr
                 <span className="text-right text-xs">{row.effort}</span>
               </div>
               {row.target && <p className="pl-8 text-[10px] text-muted-foreground">meta {row.target}</p>}
+              {row.filled && <p className="pl-8 text-[10px] font-medium text-primary">preenchida, falta ✓</p>}
               {done && (s?.subRecords?.length ?? 0) > 1 && (
                 <p className="text-[10px] text-muted-foreground pl-8">
                   {s?.subRecords?.map((x, i) => `${x.label || (i === 0 ? 'Principal' : `Parte ${i}`)} ${x.weight ?? '—'}kg×${x.reps ?? '—'}`).join(' · ')}

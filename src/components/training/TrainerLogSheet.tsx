@@ -1,3 +1,4 @@
+import { isFilledUnconfirmed } from '@/lib/filledSetAutoConfirm';
 import { optionalRirValue } from '@/lib/finalWorkingSetRir';
 import React, { useEffect, useState } from 'react';
 import { useInlineWorkoutRest } from '@/hooks/useInlineWorkoutRest';
@@ -1114,6 +1115,16 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
     if (!session.startedAt || !active) return;
     setFinishing(true);
     try {
+      // Séries preenchidas sem ✓ contam como feitas e são gravadas junto.
+      const autoDone = new Set<number>();
+      for (const [k, ex] of Object.entries(state)) {
+        const exIdx = Number(k);
+        for (let i = 0; i < ex.sets.length; i++) {
+          if (!isFilledUnconfirmed(ex.sets[i], ex.exerciseName || currentExercises[exIdx]?.exercise || '', ex.plan[i]?.targetReps)) continue;
+          await saveMethodSet(exIdx, i, { ...ex.sets[i], completed: true });
+          autoDone.add(exIdx);
+        }
+      }
       // Persistir edições feitas na sessão de volta ao plano (admin e aluno veem depois)
       if (effectivePlanId && day) {
         try {
@@ -1136,7 +1147,7 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
           toast.error('Treino finalizado, mas as edições não foram salvas no plano');
         }
       }
-      const exercisesCompleted = Object.values(state).filter(ex => ex.savedSets > 0).length;
+      const exercisesCompleted = Object.entries(state).filter(([k, ex]) => ex.savedSets > 0 || autoDone.has(Number(k))).length;
       inlineRest.cancel();
       await finish({
         [studentId]: {
@@ -1360,7 +1371,7 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
               Adicionar exercício
             </Button>
             <div className="pt-6 pb-8">
-              <Button className="w-full h-12 text-base font-bold" onClick={handleFinishSession} disabled={finishing || Object.values(state).every(ex => ex.savedSets === 0)}>
+              <Button className="w-full h-12 text-base font-bold" onClick={handleFinishSession} disabled={finishing || Object.values(state).every(ex => ex.savedSets === 0 && !ex.sets.some((set, i) => isFilledUnconfirmed(set, ex.exerciseName, ex.plan[i]?.targetReps)))}>
                 {finishing ? <Loader2 className="animate-spin mr-2" /> : <Check className="mr-2" />}
                 Finalizar Sessão
               </Button>

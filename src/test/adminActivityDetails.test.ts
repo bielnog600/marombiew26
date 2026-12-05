@@ -37,10 +37,13 @@ describe('admin activity meal read model', () => {
   });
 });
 describe('admin activity performed sets', () => {
-  it('never presents prescribed reps or draft input as performed in an incomplete set', () => {
-    expect(activitySetDisplay({ completed: false, weight: 30, reps: 12, rpe: 7 }, '12-15')).toEqual({ done: false, weight: '—', reps: '—', target: '12-15', effort: '' });
+  it('never presents prescribed reps or a load-only draft as performed in an incomplete set', () => {
+    expect(activitySetDisplay({ completed: false, weight: 30, reps: '', rpe: 7 }, '12-15')).toEqual({ done: false, filled: false, weight: '—', reps: '—', target: '12-15', effort: '' });
+  });
+  it('shows a filled set without ✓ as filled, not done', () => {
+    expect(activitySetDisplay({ completed: false, weight: 30, reps: 12, rpe: 7 }, '12-15')).toEqual({ done: false, filled: true, weight: '30 kg', reps: '12', target: null, effort: '' });
   });
   it('shows only the real reps and load for a completed set', () => {
-    expect(activitySetDisplay({ completed: true, weight: 32.5, reps: 11, rir: 2 }, '12-15')).toEqual({ done: true, weight: '32,5 kg', reps: '11', target: null, effort: 'RIR 2' });
+    expect(activitySetDisplay({ completed: true, weight: 32.5, reps: 11, rir: 2 }, '12-15')).toEqual({ done: true, filled: false, weight: '32,5 kg', reps: '11', target: null, effort: 'RIR 2' });
   });
 });

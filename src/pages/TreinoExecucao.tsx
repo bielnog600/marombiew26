@@ -1,3 +1,4 @@
+import { autoConfirmFilledSets, autoConfirmToast } from '@/lib/filledSetAutoConfirm';
 import { applyWorkoutVisibleHeight } from '@/lib/workoutViewport';
 import { FinalSetRir } from '@/components/training/FinalSetRir';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
@@ -1183,9 +1184,13 @@ const TreinoExecucaoInner = () => {
       return;
     }
     const assumed = completing ? assumedSetValues(setIndex) : null;
+    // Avançar para esta série contabiliza as anteriores preenchidas sem ✓.
+    const earlier = completing ? autoConfirmFilledSets(sets[currentIndex] ?? [], selectedExerciseName, (i) => setPlan[i]?.reps || exercise?.reps || '', setIndex) : null;
+    if (earlier?.confirmed.length) toast.success(autoConfirmToast(earlier.confirmed));
 
     setSets((prev) => {
-      const current = [...(prev[currentIndex] || [])];
+      const base = completing ? autoConfirmFilledSets(prev[currentIndex] ?? [], selectedExerciseName, (i) => setPlan[i]?.reps || exercise?.reps || '', setIndex).sets : (prev[currentIndex] || []);
+      const current = [...base];
       const row = current[setIndex] ?? { weight: '', reps: '', completed: false };
       current[setIndex] = {
         ...row,
@@ -1223,6 +1228,32 @@ const TreinoExecucaoInner = () => {
         if (nextPending >= 0) setWeightRefs.current[nextPending]?.focus();
       }, 50);
     }
+  };
+
+  /** Sair do exercício contabiliza as séries preenchidas sem ✓. */
+  const confirmFilledOnLeave = (exIdx: number) => {
+    const ex = exercises[exIdx];
+    if (!ex) return;
+    const plan = buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme);
+    const res = autoConfirmFilledSets(sets[exIdx] ?? [], effectiveNameFor(ex), (i) => plan[i]?.reps || ex.reps || '');
+    if (!res.confirmed.length) return;
+    toast.success(autoConfirmToast(res.confirmed));
+    const next = { ...sets, [exIdx]: res.sets };
+    setSets(next); syncLocalActiveSession(next, currentIndex);
+    if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
+  };
+
+  const finalizeFilledSets = (all: typeof sets): typeof sets => {
+    let changed = false;
+    const out: typeof sets = { ...all };
+    Object.entries(all).forEach(([k, arr]) => {
+      const ex = exercises[Number(k)];
+      if (!ex || !arr) return;
+      const plan = buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme);
+      const res = autoConfirmFilledSets(arr, effectiveNameFor(ex), (i) => plan[i]?.reps || ex.reps || '');
+      if (res.confirmed.length) { out[Number(k)] = res.sets; changed = true; }
+    });
+    return changed ? out : all;
   };
 
   /** Botões rápidos ±: carga em passos de 2,5 kg (arredonda em 0,5), reps em 1. */
@@ -1881,14 +1912,14 @@ const TreinoExecucaoInner = () => {
       </Dialog>
 
       <div className="student-workout-footer relative shrink-0 z-50 bg-background/95 backdrop-blur border-t border-border px-3 pt-2" data-testid="workout-footer">
-        <RestOffscreenIndicator rest={inlineRest.rest} footer onReveal={() => { if (inlineRest.rest) setCurrentIndex(inlineRest.rest.exIdx); }} />
+        <RestOffscreenIndicator rest={inlineRest.rest} footer onReveal={() => { if (inlineRest.rest) { confirmFilledOnLeave(currentIndex); setCurrentIndex(inlineRest.rest.exIdx); } }} />
         <div className="flex items-center justify-between gap-2">
-          <Button variant="outline" className="flex-1 h-11 whitespace-nowrap" onClick={() => { const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.max(0, i - 1)].indices[0]); }} disabled={exerciseBlocks(exercises)[0]?.indices.includes(currentIndex)}>
+          <Button variant="outline" className="flex-1 h-11 whitespace-nowrap" onClick={() => { confirmFilledOnLeave(currentIndex); const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.max(0, i - 1)].indices[0]); }} disabled={exerciseBlocks(exercises)[0]?.indices.includes(currentIndex)}>
             <ChevronLeft className="h-4 w-4 mr-1 shrink-0" />
             Anterior
           </Button>
           {!exerciseBlocks(exercises).at(-1)?.indices.includes(currentIndex) ? (
-            <Button className={`flex-[2] h-11 min-w-0 ${inlineRest.completion?.exIdx === currentIndex && currentSets.every(s => s.completed) && !inlineRest.rest ? 'workout-rest-pulse ring-2 ring-primary/50' : ''}`} onClick={() => { const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.min(blocks.length - 1, i + 1)].indices[0]); }}>
+            <Button className={`flex-[2] h-11 min-w-0 ${inlineRest.completion?.exIdx === currentIndex && currentSets.every(s => s.completed) && !inlineRest.rest ? 'workout-rest-pulse ring-2 ring-primary/50' : ''}`} onClick={() => { confirmFilledOnLeave(currentIndex); const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.min(blocks.length - 1, i + 1)].indices[0]); }}>
               <span className="flex items-center min-w-0 gap-0.5">
                 <span className="shrink-0">Próximo:</span>
                 <span className="truncate font-normal opacity-90">{(() => {
@@ -1933,14 +1964,17 @@ const TreinoExecucaoInner = () => {
 
           const totalSec = Math.floor((Date.now() - sessionStartAt) / 1000);
           const durationMinutes = Math.max(1, Math.round(totalSec / 60));
-          const exercisesCompleted = Object.values(sets).filter(arr => arr?.some(s => s.completed)).length;
+          // Séries preenchidas sem ✓ contam como feitas ao finalizar.
+          const finalSets = finalizeFilledSets(sets);
+          if (finalSets !== sets) setSets(finalSets);
+          const exercisesCompleted = Object.values(finalSets).filter(arr => arr?.some(s => s.completed)).length;
 
           let totalVolumeKg = 0;
           let totalSets = 0;
           const setLogRows: any[] = [];
 
           if (user) {
-            Object.entries(sets).forEach(([exIdxStr, arr]) => {
+            Object.entries(finalSets).forEach(([exIdxStr, arr]) => {
               const exIdx = Number(exIdxStr);
               const ex = exercises[exIdx];
               if (!ex) return;

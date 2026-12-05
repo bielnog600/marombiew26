@@ -1,3 +1,4 @@
+import { isFilledUnconfirmed } from '@/lib/filledSetAutoConfirm';
 import { MethodExerciseCard } from './MethodExerciseCard';
 import { optionalRirValue } from '@/lib/finalWorkingSetRir';
 import { useInlineWorkoutRest } from '@/hooks/useInlineWorkoutRest';
@@ -740,11 +741,20 @@ export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studen
     try {
       const totals: Record<string, { exercisesCompleted: number; totalExercises: number }> = {};
       const cleanup: Array<() => void> = [];
-      for (const st of [studentA, studentB]) {
+      for (const [slot, st] of [['A', studentA], ['B', studentB]] as const) {
         if (!st) continue;
         const day = st.days[st.activeDayIdx];
+        // Séries preenchidas sem ✓ contam como feitas e são gravadas junto.
+        const autoDone = new Set<number>();
+        for (const [k, ex] of Object.entries(st.state) as Array<[string, any]>) {
+          for (let i = 0; i < (ex.sets?.length ?? 0); i++) {
+            if (!isFilledUnconfirmed(ex.sets[i], ex.exerciseName || day?.exercises[Number(k)]?.exercise || '', ex.plan?.[i]?.targetReps)) continue;
+            await saveMethodSet(slot, Number(k), i, { ...ex.sets[i], completed: true });
+            autoDone.add(Number(k));
+          }
+        }
         totals[st.studentId] = {
-          exercisesCompleted: Object.values(st.state).filter((ex: any) => ex.savedSets > 0).length,
+          exercisesCompleted: Object.entries(st.state).filter(([k, ex]: [string, any]) => ex.savedSets > 0 || autoDone.has(Number(k))).length,
           totalExercises: day?.exercises.length || 0,
         };
         if (day) {
