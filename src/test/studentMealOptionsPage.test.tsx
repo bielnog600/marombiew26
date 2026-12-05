@@ -11,6 +11,7 @@ const mock = vi.hoisted(() => ({
   write: vi.fn().mockResolvedValue(undefined), cache: vi.fn(), weighRows: [] as any[], plan: null as any,
   nextLog: null as any, user: { id: 'aluno-pesa' }, inserts: [] as any[], upserts: [] as any[],
   bank: [] as any[], foods: [] as any[], toast: vi.fn(),
+  override: null as any, overrideRead: null as null | Promise<any>,
 }));
 vi.mock('sonner', () => ({ toast: Object.assign(mock.toast, { success: mock.toast, error: vi.fn(), info: vi.fn(), warning: vi.fn() }), Toaster: () => null }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mock.user }) }));
@@ -26,7 +27,7 @@ vi.mock('@/lib/offlineCache', () => ({ setCache: mock.cache, fetchWithCache: asy
 }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   from: (table: string) => ({
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }),
+    select: () => ({ eq: () => ({ maybeSingle: async () => table === 'student_diet_overrides' ? (mock.overrideRead ?? { data: mock.override }) : { data: null } }) }),
     upsert: (row: any) => { mock.upserts.push({ table, row }); return Promise.resolve({ error: null }); },
     insert: (row: any) => {
       mock.inserts.push({ table, row });
@@ -103,6 +104,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 30, 9)); // sexta, 09:00
   localStorage.clear(); mock.write.mockClear(); mock.toast.mockClear(); mock.weighRows = []; mock.inserts = []; mock.upserts = [];
+  mock.override = null; mock.overrideRead = null;
   const lanche = { kcal: 206, p: 5, c: 43, g: 2.3 };
   const jantar = { kcal: 260, p: 5, c: 57, g: 0.6 };
   const target = { kcal: 466, p: 10, c: 100, g: 2.9 };
@@ -141,6 +143,41 @@ const weighedLanche = {
 };
 
 describe('Dieta do aluno — 3 opções por refeição', () => {
+  it('aguarda a edição salva e a comparação da receita usa as mesmas kcal atuais do card', async () => {
+    let finish: ((data: any) => void) | undefined;
+    mock.overrideRead = new Promise(resolve => { finish = resolve; });
+    render(<MinhasDietas />);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+    expect(screen.queryByText('Lanche')).toBeNull();
+    await act(async () => { finish?.({ data: { substitutions: { '4-0': [
+      { food: 'Mamão', qty: '150 g', kcal: '69', p: '1', c: '17.4', g: '0' },
+      { food: 'Aveia', qty: '30 g', kcal: '117', p: '4', c: '20', g: '2' },
+    ] }, edited_meta: { 4: 0 } } }); });
+    await screen.findByText('Lanche');
+    const card = lancheCard();
+    expect(card).toHaveTextContent('186 kcal');
+    expect(within(card).getByText('Mamão')).toBeInTheDocument();
+    fireEvent.click(await within(card).findByTestId('meal-recipes-card'));
+    const sheet = await screen.findByTestId('recipes-sheet');
+    expect(within(sheet).getByTestId('recipes-target-now')).toHaveTextContent('186 kcal');
+  });
+
+  it('sem edição não mostra comparação atual; o card recebe todos os cinco alimentos do café', async () => {
+    const breakfast = mock.plan.conteudo_json.days[0].meals[0];
+    breakfast.items = [item('Ovo', 150, { kcal: 233, p: 19, c: 1, g: 15 }),
+      item('Clara', 50, { kcal: 26, p: 6, c: 0, g: 0 }),
+      item('Mamão', 150, { kcal: 69, p: 1, c: 17.4, g: 0 }),
+      item('Morango', 60, { kcal: 19, p: 0.5, c: 4, g: 0 }),
+      item('Chia', 15, { kcal: 73, p: 2.5, c: 7.6, g: 7 })];
+    breakfast.totals = { kcal: 420, p: 29, c: 30, g: 22 };
+    mock.plan.conteudo = dietPlanToMarkdown(mock.plan.conteudo_json);
+    render(<MinhasDietas />);
+    await screen.findByText('Lanche');
+    expect(lancheCard()).toHaveTextContent('420 kcal');
+    fireEvent.click(await within(lancheCard()).findByTestId('meal-recipes-card'));
+    expect(within(await screen.findByTestId('recipes-sheet')).queryByTestId('recipes-target-now')).toBeNull();
+  });
+
   it('trocar para a Opção 2 troca os alimentos da refeição, sem pergunta', async () => {
     render(<MinhasDietas />);
     await screen.findByText('Lanche');

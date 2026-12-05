@@ -1,5 +1,10 @@
 # Roadmap
 
+## Dieta do aluno — resumos e totais atuais
+- [x] Mesma fonte dos cards para comparação de receitas e diferença diária; comparação só em edição/pesagem com diferença >1 kcal.
+- [x] Resumo pelos alimentos atuais, números arredondados e gramas inteiras nas novas edições.
+- [x] 99 testes: quatro pontos, carregamento sem valores antigos e regressão lista/detalhe; card real em 390/1280 px com alimentos salvos da Carone, sem gravação. Login na conta dela indisponível; café salvo tem quatro itens (351 kcal, sem mamão), preservado.
+
 ## Receitas — detalhe igual à lista
 - [x] Abrir itens ajustados com correções positivas/negativas por ingrediente, sem alterar lista ou ajuste automático.
 - [x] Igualdade de gramas/macros/status, reabertura e edição: 71 testes; folha real em 390 px com dados do sábado lidos sem gravação, 62/62 cards Bate abrem Bate.

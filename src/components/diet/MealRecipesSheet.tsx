@@ -81,7 +81,7 @@ const MealRecipesSheet: React.FC<Props> = ({
   /** Meta usada para "bate": a do plano (padrão) ou o que o aluno tem agora. */
   const [targetMode, setTargetMode] = useState<'plan' | 'now'>('plan');
   const planTarget = target;
-  const nowTarget = currentMacros && currentMacros.kcal > 0 ? currentMacros : null;
+  const nowTarget = currentMacros && Math.abs(currentMacros.kcal - target.kcal) > 1 ? currentMacros : null;
   const activeTarget = useMemo(
     () => (targetMode === 'now' && nowTarget ? nowTarget : planTarget),
     // eslint-disable-next-line react-hooks/exhaustive-deps

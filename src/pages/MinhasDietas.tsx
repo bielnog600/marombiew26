@@ -2,6 +2,7 @@ import { recipeLockedMealIndexes } from '@/lib/mealBank/recipeChoiceLock';
 import { getWeekRange, summarizeDietWeek } from '@/lib/localTrackingWeek';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
 import { resolveStudentDayTarget } from '@/lib/studentDietDayTarget';
+import { displayedDayMacros, displayedDayDifference, integerFoodGrams, recipeCurrentMacros } from '@/lib/studentMealDisplay';
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,7 +20,6 @@ import DailyCaloriesCard from '@/components/diet/DailyCaloriesCard';
 import HydrationCard from '@/components/diet/HydrationCard';
 import {
   rebalanceFutureMeals,
-  mealMacros,
   sumMealMacros,
   type Macros,
 } from '@/lib/dailyDietRebalance';
@@ -210,6 +210,7 @@ const MinhasDietas = () => {
   const remoteGroupsRef = React.useRef<Record<string, any>>({});
   const dirtyRef = React.useRef(false);
   const [overrideTick, setOverrideTick] = useState(0);
+  const [overridesReadyKey, setOverridesReadyKey] = useState('');
 
   // Key local substitutions per plan version so admin edits invalidate stale subs
   const subsStorageKey = user && planVersion ? `diet-subs-${user.id}-${planVersion}` : '';
@@ -245,6 +246,7 @@ const MinhasDietas = () => {
     if (!planId || !subsStorageKey) return;
     let cancelled = false;
     (async () => {
+      try {
       const { data } = await supabase
         .from('student_diet_overrides')
         .select('substitutions, edited_meta, groups')
@@ -267,6 +269,11 @@ const MinhasDietas = () => {
       } else if (Object.keys(substitutions).length > 0) {
         // Alterações antigas só locais: envia ao banco na próxima sincronização.
         dirtyRef.current = true;
+      }
+      } catch (error) {
+        console.error('[MinhasDietas] falha ao carregar alterações', error);
+      } finally {
+        if (!cancelled) setOverridesReadyKey(subsStorageKey);
       }
     })();
     return () => { cancelled = true; };
@@ -494,6 +501,7 @@ const MinhasDietas = () => {
   }, [mealGroups, usesMealOptions, dietMarkdown, structuredGroups]);
 
   const persistFoodsChange = useCallback((groupIdx: number, mealIdx: number, foods: any[]) => {
+    foods = foods.map(integerFoodGrams);
     dirtyRef.current = true;
     setSubstitutions((prev) => {
       const next = { ...prev, [`${groupIdx}-${mealIdx}`]: foods };
@@ -554,6 +562,7 @@ const MinhasDietas = () => {
   const selectedDate = weekRange.dates[selectedWeekday];
   // Pesagens da semana ("Pesar refeição"): a mais recente de cada refeição/dia é o registro do dia.
   const [weighLogs, setWeighLogs] = useState<WeighLogRecord[]>([]);
+  const [weighReadyKey, setWeighReadyKey] = useState('');
   const weighCacheKey = user ? `meal-weigh:${user.id}:${weekRange.start}` : '';
   useEffect(() => {
     if (!user || !weighCacheKey) return;
@@ -574,6 +583,8 @@ const MinhasDietas = () => {
         if (!cancelled) setWeighLogs(Array.isArray(data) ? (data as unknown as WeighLogRecord[]) : []);
       } catch (error) {
         console.error('[MinhasDietas] falha ao carregar pesagens', error);
+      } finally {
+        if (!cancelled) setWeighReadyKey(weighCacheKey);
       }
     })();
     return () => { cancelled = true; };
@@ -846,6 +857,8 @@ const MinhasDietas = () => {
   }, [currentMeals, lockedIndexes, dailyTarget]);
 
   const writeSubs = useCallback((subs: Record<string, any[]>, meta: Record<number, number>) => {
+    subs = Object.fromEntries(Object.entries(subs).map(([key, foods]) => [key,
+      foods === substitutions[key] ? foods : foods.map(integerFoodGrams)]));
     dirtyRef.current = true;
     setSubstitutions(subs);
     setEditedMealByGroup(meta);
@@ -853,7 +866,7 @@ const MinhasDietas = () => {
       localStorage.setItem(subsStorageKey, JSON.stringify(subs));
       localStorage.setItem(`${subsStorageKey}-meta`, JSON.stringify(meta));
     } catch { /* ignore */ }
-  }, [subsStorageKey]);
+  }, [subsStorageKey, substitutions]);
 
   const applyPortionAdjust = useCallback(() => {
     if (!portionPreview) return;
@@ -877,20 +890,8 @@ const MinhasDietas = () => {
     setUndoSnapshot(null);
   }, [undoSnapshot, writeSubs]);
 
-  // Sum directly from foods so totals reflect any carb-cycle scaling or
-  // student substitutions instead of the cached meal totals from the parser.
-  const sumFoods = (key: 'kcal' | 'p' | 'c' | 'g') =>
-    currentMeals.reduce((s, m) => s + (m.foods?.reduce((fs: number, f: any) => fs + parseNum(f[key]), 0) ?? 0), 0);
-  const totalKcal = sumFoods('kcal');
-  const totalP = sumFoods('p');
-  const totalC = sumFoods('c');
-  const totalG = sumFoods('g');
-
-  // Always show the REAL sum of foods on the table — never the theoretical
-  // "calorias alvo" written by the AI in the preamble, because the two often
-  // diverge (ex: meta 1455 kcal mas alimentos somam 1830 kcal). The student
-  // must see what they will actually eat, matching what the admin sees.
-  void totalP; void totalC; void totalG;
+  // The daily difference uses exactly the rounded totals shown on each current meal card.
+  const dayDifference = displayedDayDifference(currentMeals as any, dailyTarget.kcal);
 
   // ── Guarda da meta: refeição editada sem futuras + aviso ao registrar ──
   const [mealRebalance, setMealRebalance] = useState<{
@@ -977,17 +978,7 @@ const MinhasDietas = () => {
 
   // Consumo real do dia: soma apenas das refeições registradas pelo aluno.
   const consumed = useMemo(() => {
-    const acc = { kcal: 0, p: 0, c: 0, g: 0 };
-    currentMeals.forEach((m, i) => {
-      if (!tracking.meals_completed.includes(trackingDayIndex * 1000 + i)) return;
-      (m.foods ?? []).forEach((f: any) => {
-        acc.kcal += parseNum(f.kcal);
-        acc.p += parseNum(f.p);
-        acc.c += parseNum(f.c);
-        acc.g += parseNum(f.g);
-      });
-    });
-    return acc;
+    return displayedDayMacros(currentMeals.filter((_, i) => tracking.meals_completed.includes(trackingDayIndex * 1000 + i)) as any);
   }, [currentMeals, tracking.meals_completed, trackingDayIndex]);
 
   const weekSummary = useMemo(() => summarizeDietWeek(weekDates.map((date, dayIndex) => {
@@ -1014,7 +1005,7 @@ const MinhasDietas = () => {
         ...recipeLockedMealIndexes(optionChoices as any, groupIndex, date, prescribed.length)])),
       currentIndex: editedMealByGroup[groupIndex] ?? -1, dailyTarget: target }).meals : prescribed;
     return { date, tracking: row, targetKcal: target.kcal,
-      consumedKcal: sumMealMacros(meals.filter((_, i) => done.includes(i)) as any).kcal };
+      consumedKcal: displayedDayMacros(meals.filter((_, i) => done.includes(i)) as any).kcal };
   }), trackingToday), [weekDates.join(','), weeklyTracking, displayGroups, allMeals, usesMealOptions,
     activeGroupIndex, isStructuredDiet, structuredGroups, publishedTargets, substitutions, editedMealByGroup, trackingToday, latestLogs,
     structuredPlan, autoWeek, choiceResolver, optionChoices]);
@@ -1295,7 +1286,7 @@ const MinhasDietas = () => {
   const waterMl = waterCurrentMl;
   const waterGoalMl = waterTargetMl;
 
-  if (loading || trackingLoading) {
+  if (loading || trackingLoading || (planId && overridesReadyKey !== subsStorageKey) || (user && weighReadyKey !== weighCacheKey)) {
     return (
       <AppLayout title="Plano Alimentar">
         <div className="space-y-4">
@@ -1479,11 +1470,11 @@ const MinhasDietas = () => {
               <strong>{formatValue(dailyTarget.kcal, ' kcal')}</strong> · P {formatValue(dailyTarget.p, 'g')} · C{' '}
               {formatValue(dailyTarget.c, 'g')} · G {formatValue(dailyTarget.g, 'g')}
             </p>
-            <p className="text-[10px] text-muted-foreground">
-              {Math.abs(totalKcal - dailyTarget.kcal) <= 50
-                ? 'Ajuste estimado dentro da tolerância — refeições futuras rebalanceadas automaticamente.'
-                : `Diferença atual: ${formatSignedKcalDiff(totalKcal - dailyTarget.kcal)}.`}
-            </p>
+            {dayDifference !== null && (
+              <p className="text-[10px] text-muted-foreground">
+                Diferença atual: {formatSignedKcalDiff(dayDifference)}.
+              </p>
+            )}
             {hasStudentEdits && (
               <Button variant="default" size="sm" onClick={openPortionPreview} className="w-full text-xs font-semibold">
                 Ajustar Dieta
@@ -1702,7 +1693,7 @@ const MinhasDietas = () => {
             currentCode={(prescribedMeals[recipesMeal] as any)?.recipe?.bankCode ?? null}
             displayText={displayDictionary ? displayText : undefined}
             onSubstitute={(rec) => requestRecipeChange(recipesMeal, rec)}
-            currentMacros={optionEditedAt(recipesMeal) && currentMeals[recipesMeal] ? mealMacros(currentMeals[recipesMeal] as any) : null}
+            currentMacros={currentMeals[recipesMeal] ? recipeCurrentMacros(currentMeals[recipesMeal] as any, recipeInfo[recipesMeal].target, optionEditedAt(recipesMeal)) : null}
             editRecipe={recipesEdit ? todayRecipeChoice(recipesMeal) : null}
           />
         )}

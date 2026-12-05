@@ -16,12 +16,7 @@ import { formatDayWeighLabel, type DayFoodWeigh } from '@/lib/mealWeigh';
 import { groupDayMealFoods } from '@/lib/mealWeigh/dayEdit';
 import FoodSubstitutionDialog from './FoodSubstitutionDialog';
 import type { StudentMealOption } from '@/lib/studentStructuredDiet';
-
-const parseNum = (v?: string) => {
-  if (!v) return 0;
-  const n = Number(String(v).replace(/[^\d.,]/g, '').replace(',', '.'));
-  return Number.isFinite(n) ? n : 0;
-};
+import { displayedMealMacros, displayedGrams, mealSummaryFoods } from '@/lib/studentMealDisplay';
 
 const round = (n: number) => Math.round(Number.isFinite(n) ? n : 0);
 
@@ -173,7 +168,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
   const registered = foods.map(foodWeigh).filter((w): w is DayFoodWeigh => !!w && (w.status === 'pesado' || w.status === 'fora_do_plano'));
   const mealBadge = registered.length > 0 && registered.every((w) => w.escaneado) ? 'Escaneado'
     : registered.length > 0 && registered.every((w) => w.estimado) ? 'Estimado' : 'Pesado';
-  const totalKcal = foods.reduce((s, f) => s + parseNum(f.kcal), 0);
+  const totalKcal = displayedMealMacros(meal).kcal;
 
   const handleRemove = useCallback(
     (foodIndex: number) => {
@@ -194,7 +189,8 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
   const commitQty = (foodIndex: number) => {
     const raw = draftQty[foodIndex];
     if (raw === undefined) return;
-    const target = Number(String(raw).replace(',', '.'));
+    const entered = Number(String(raw).replace(',', '.'));
+    const target = /\b(g|gr|gramas?)\b/i.test(foods[foodIndex]?.qty ?? '') ? Math.round(entered) : entered;
     const original = parseNumeric(foods[foodIndex]?.qty);
     setDraftQty((prev) => {
       const next = { ...prev };
@@ -268,12 +264,12 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
               aria-label={`Quantidade de ${food.food}`}
             />
           ) : (
-            <span className="text-muted-foreground">{food.qty || '—'}</span>
+            <span className="text-muted-foreground">{displayedGrams(food.qty) || '—'}</span>
           )}
-          <span className="font-semibold text-primary">{food.kcal ? `${food.kcal} kcal` : '—'}</span>
-          <span className="text-chart-2">P {food.p || '0'}</span>
-          <span className="text-chart-3">C {food.c || '0'}</span>
-          <span className="text-chart-5">G {food.g || '0'}</span>
+          <span className="font-semibold text-primary">{food.kcal ? `${round(parseNumeric(food.kcal))} kcal` : '—'}</span>
+          <span className="text-chart-2">P {Math.round(parseNumeric(food.p) * 10) / 10}</span>
+          <span className="text-chart-3">C {Math.round(parseNumeric(food.c) * 10) / 10}</span>
+          <span className="text-chart-5">G {Math.round(parseNumeric(food.g) * 10) / 10}</span>
         </div>
       </div>
       {(!locked || canWeighFood || canMoveWeighed || canRemoveWeighed) && <div className="flex shrink-0 items-center gap-1">
@@ -366,7 +362,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
             <p className="mt-0.5 text-[11px] text-muted-foreground">
               {totalKcal > 0 ? `Aprox. ${round(totalKcal)} kcal` : 'Sem calorias registradas'}
               {foods.length > 0 ? ` · ${foods.length} ${foods.length === 1 ? 'item' : 'itens'}` : ''}
-              {currentOption ? ` · ${show(currentOption.name)}` : ''}
+              {foods.length > 0 ? ` · ${mealSummaryFoods(meal).map(show).join(', ')}` : ''}
             </p>
           </div>
           <ChevronDown
@@ -549,12 +545,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
           dietPhase={dietPhase}
           mealName={meal.name}
           mealTime={meal.time}
-          mealTotals={{
-            kcal: foods.reduce((s, f) => s + parseNum(f.kcal), 0),
-            p: foods.reduce((s, f) => s + parseNum(f.p), 0),
-            c: foods.reduce((s, f) => s + parseNum(f.c), 0),
-            g: foods.reduce((s, f) => s + parseNum(f.g), 0),
-          }}
+          mealTotals={displayedMealMacros(meal)}
           onSubstitute={(newFood) => {
             const idx = subIndex;
             setSubIndex(null);
