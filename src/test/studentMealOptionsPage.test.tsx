@@ -302,7 +302,7 @@ describe('Dieta do aluno — 3 opções por refeição', () => {
     await waitFor(() => expect(within(lancheCard()).getByTestId('meal-option-badge')).toHaveTextContent('Receita'));
     fireEvent.click(within(lancheCard()).getByRole('button', { name: 'Ajustar' }));
     const detail = await screen.findByTestId('recipe-detail');
-    expect(screen.getByLabelText('Quantidade em porções')).toHaveValue('1');
+    expect(screen.getByLabelText('Quantidade em porções')).toHaveValue('0.75');
     fireEvent.change(screen.getByLabelText('Quantidade em porções'), { target: { value: '1,05' } });
     const update = within(detail).getByRole('button', { name: 'Atualizar receita de hoje' });
     expect(screen.queryByRole('alertdialog')).toBeNull();

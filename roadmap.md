@@ -1,5 +1,9 @@
 # Roadmap
 
+## Receitas — detalhe igual à lista
+- [x] Abrir itens ajustados com correções positivas/negativas por ingrediente, sem alterar lista ou ajuste automático.
+- [x] Igualdade de gramas/macros/status, reabertura e edição: 71 testes; folha real em 390 px com dados do sábado lidos sem gravação, 62/62 cards Bate abrem Bate.
+
 ## Receitas — regra "bate" unificada
 - [x] Detalhe importa as tolerâncias e folgas mínimas da lista; testes cobrem equivalência e limites (58 aprovados).
 - [x] Diagnóstico da Bianca repetido com dados reais, confirmando 373/373.

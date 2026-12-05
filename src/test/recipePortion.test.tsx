@@ -65,7 +65,7 @@ describe('Quantidade da receita no detalhe', () => {
     const onSubstitute = vi.fn();
     render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche" dayLabel="hoje" isToday target={target} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', index } as any} onSubstitute={onSubstitute} />);
     fireEvent.click(screen.getByRole('button', { name: 'Receita Bolo de aveia' }));
-    expect(screen.getByLabelText('Quantidade em fatias')).toHaveValue('2');
+    expect(screen.getByLabelText('Quantidade em fatias')).toHaveValue('1');
     fireEvent.change(screen.getByLabelText('Quantidade em fatias'), { target: { value: '1' } });
     expect(screen.getByTestId('recipe-substitute')).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Aumentar quantidade' }));
@@ -152,7 +152,7 @@ describe('RC382 — receita original e complemento', () => {
     expect(scaleRecipePortion(rcBase, result.factor, rcTarget).ok).toBe(false);
   });
   it('no detalhe, ajuste inclui whey no envio e remover recalcula aprovação/gramas', () => {
-    listedRecipe = rcRecipe;
+    listedRecipe = scaleRecipePortion(rcBase, 2.5, rcTarget);
     const substitute = vi.fn();
     render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche da Tarde" dayLabel="hoje" isToday target={rcTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', foods: rcFoods, index: rcIndex, ctx: buildStudentMealContext({ alimentos: ['Whey', 'Pasta de amendoim'] }) } as any} onSubstitute={substitute} />);
     fireEvent.click(screen.getByTestId('recipe-RC382'));
@@ -182,6 +182,24 @@ describe('RC382 — receita original e complemento', () => {
     expect(screen.queryByText(/na receita/)).toBeNull();
     fireEvent.change(screen.getByLabelText(`Gramas de ${first.name}`), { target: { value: '10' } });
     expect(screen.getByTestId('recipe-boost')).toHaveTextContent(`${first.qtyGrams + 10} g ·`);
+  });
+  it('abre as gramas da lista inclusive redução de ingrediente e acompanhamento, sem mudar o Bate', () => {
+    const scaled = scaleRecipePortion(rcBase, 2, rcTarget);
+    const fitted = scaled.fit.option.items.map((i, k) => k === 0 ? { ...i, qtyGrams: 48, macros: { kcal: i.macros.kcal * 48 / 50, p: i.macros.p * 48 / 50, c: i.macros.c * 48 / 50, g: i.macros.g * 48 / 50 } } : i);
+    listedRecipe = { ...scaled, fit: { ...scaled.fit, option: { ...scaled.fit.option, items: fitted } } };
+    const fittedTarget = fitted.reduce((s, i) => ({ kcal: s.kcal + i.macros.kcal, p: s.p + i.macros.p, c: s.c + i.macros.c, g: s.g + i.macros.g }), { kcal: 0, p: 0, c: 0, g: 0 });
+    listedRecipe = { ...listedRecipe, ok: true, totals: fittedTarget };
+    const substitute = vi.fn();
+    render(<MealRecipesSheet open onOpenChange={vi.fn()} mealName="Lanche" dayLabel="hoje" isToday target={fittedTarget} slots={['lanche_tarde']} excludeCodes={[]} data={{ country: 'BR', index: rcIndex } as any} onSubstitute={substitute} />);
+    fireEvent.click(screen.getByTestId('recipe-RC382'));
+    expect(screen.getByTestId('recipe-substitute')).toBeEnabled();
+    expect(screen.getByLabelText('Gramas de Ovo')).toHaveValue('2');
+    fireEvent.click(screen.getByTestId('recipe-substitute'));
+    expect(substitute.mock.calls[0][0].fit.option.items.map((i: any) => i.qtyGrams)).toEqual(fitted.map(i => i.qtyGrams));
+    expect(substitute.mock.calls[0][0].totals).toEqual(fittedTarget);
+    fireEvent.change(screen.getByLabelText('Gramas de Ovo'), { target: { value: '5' } });
+    fireEvent.click(screen.getByTestId('recipe-substitute'));
+    expect(substitute.mock.calls[1][0].fit.option.items[0].qtyGrams).toBe(45);
   });
   it('digitação livre aceita vazio, vírgula e ponto e recalcula a cada tecla', () => {
     listedRecipe = rcRecipe;

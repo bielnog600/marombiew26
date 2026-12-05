@@ -1,0 +1,503 @@
+{
+  "bank": [
+    {
+      "id": "RC031",
+      "code": "RC031",
+      "slot": "jantar",
+      "name": "Pizza de Rap10",
+      "origin": "BR/PT",
+      "tags": [
+        "receita",
+        "salgados",
+        "air fryer"
+      ],
+      "prep": "1. Montar e levar à air fryer 180 °C 5 min.\nTempo: 10 min. Equipamento: Air fryer.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "b8da7246-8c66-448e-9be3-dd0a34adc156",
+          "grams": 40,
+          "ordem": 0
+        },
+        {
+          "foodId": "0c576f0a-e28d-4a6a-8a28-3f1792098d33",
+          "grams": 40,
+          "ordem": 1
+        },
+        {
+          "foodId": "4ab5fe2a-bdb1-44d5-8eef-6276235555e0",
+          "grams": 80,
+          "ordem": 2
+        },
+        {
+          "foodId": "c9d995af-b6c7-4dcc-a530-31de576d76c3",
+          "grams": 25,
+          "ordem": 3
+        },
+        {
+          "foodId": "d0c13df4-3d60-4906-8ea9-532d9db313a0",
+          "grams": 40,
+          "ordem": 4
+        }
+      ]
+    },
+    {
+      "id": "RC047",
+      "code": "RC047",
+      "slot": "lanche_tarde",
+      "name": "Shake de pasta de amendoim e banana",
+      "origin": "BR/PT",
+      "tags": [
+        "receita",
+        "shakes e bebidas",
+        "liquidificador"
+      ],
+      "prep": "1. Bater tudo.\nTempo: 3 min. Equipamento: Liquidificador.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "fcb8e0ab-6701-465d-b025-6476fde4ccb8",
+          "grams": 100,
+          "ordem": 0
+        },
+        {
+          "foodId": "cbe75274-4e19-4769-9704-47601d8a6fd4",
+          "grams": 20,
+          "ordem": 1
+        },
+        {
+          "foodId": "cc0039ee-ac0d-49ba-976c-b4e59accb855",
+          "grams": 30,
+          "ordem": 2
+        },
+        {
+          "foodId": "a2a9cdf6-55a9-45b3-95e0-d21a4d1edd80",
+          "grams": 250,
+          "ordem": 3
+        },
+        {
+          "foodId": "72427e49-8e8c-4e9a-8526-4a27e326c6a6",
+          "grams": 20,
+          "ordem": 4
+        }
+      ]
+    },
+    {
+      "id": "RC277",
+      "code": "RC277",
+      "slot": "almoco",
+      "name": "Croquete de atum e cenoura",
+      "origin": "PT",
+      "tags": [
+        "receita",
+        "salgados",
+        "air fryer"
+      ],
+      "prep": "1. Misture atum, cenoura ralada, ovo, aveia, salsa e sal.\n2. Modele 8 croquetes.\n3. Air fryer 180 °C por 10–12 min, virando no minuto 6.\nRende 2 porções (os gramas aqui são de 1 porção). Tempo: 20 min. Equipamento: Air fryer.\nDica: Um borrifo de azeite antes de assar ajuda a dourar.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "7a257255-4711-42d2-8551-294fa7262825",
+          "grams": 80,
+          "ordem": 0
+        },
+        {
+          "foodId": "37b79a45-794b-4d73-a08a-eea95d6d27be",
+          "grams": 50,
+          "ordem": 1
+        },
+        {
+          "foodId": "7c5dec5f-2dec-44e4-b7a8-89f46046ac43",
+          "grams": 25,
+          "ordem": 2
+        },
+        {
+          "foodId": "d189dc32-a68b-4944-88d7-a1950f62c0e8",
+          "grams": 15,
+          "ordem": 3
+        }
+      ]
+    },
+    {
+      "id": "RC277-JA",
+      "code": "RC277-JA",
+      "slot": "jantar",
+      "name": "Croquete de atum e cenoura",
+      "origin": "PT",
+      "tags": [
+        "receita",
+        "salgados",
+        "air fryer"
+      ],
+      "prep": "1. Misture atum, cenoura ralada, ovo, aveia, salsa e sal.\n2. Modele 8 croquetes.\n3. Air fryer 180 °C por 10–12 min, virando no minuto 6.\nRende 2 porções (os gramas aqui são de 1 porção). Tempo: 20 min. Equipamento: Air fryer.\nDica: Um borrifo de azeite antes de assar ajuda a dourar.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "7a257255-4711-42d2-8551-294fa7262825",
+          "grams": 80,
+          "ordem": 0
+        },
+        {
+          "foodId": "37b79a45-794b-4d73-a08a-eea95d6d27be",
+          "grams": 50,
+          "ordem": 1
+        },
+        {
+          "foodId": "7c5dec5f-2dec-44e4-b7a8-89f46046ac43",
+          "grams": 25,
+          "ordem": 2
+        },
+        {
+          "foodId": "d189dc32-a68b-4944-88d7-a1950f62c0e8",
+          "grams": 15,
+          "ordem": 3
+        }
+      ]
+    },
+    {
+      "id": "RC316",
+      "code": "RC316",
+      "slot": "cafe_manha",
+      "name": "Overnight oats proteico de banana",
+      "origin": "BR/PT",
+      "tags": [
+        "receita",
+        "café da manhã",
+        "pote com tampa, geladeira"
+      ],
+      "prep": "1. Misture aveia, leite e whey no pote.\n2. Cubra com banana fatiada e canela.\n3. Feche e deixe na geladeira de um dia para o outro.\nRende 1 porção. Tempo: 5 min + 1 noite. Equipamento: Pote com tampa, geladeira.\nDica: Em Portugal dá pra usar leite meio-gordo; soma ~20 kcal.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "72427e49-8e8c-4e9a-8526-4a27e326c6a6",
+          "grams": 40,
+          "ordem": 1
+        },
+        {
+          "foodId": "a2a9cdf6-55a9-45b3-95e0-d21a4d1edd80",
+          "grams": 150,
+          "ordem": 2
+        },
+        {
+          "foodId": "cc0039ee-ac0d-49ba-976c-b4e59accb855",
+          "grams": 25,
+          "ordem": 3
+        },
+        {
+          "foodId": "fcb8e0ab-6701-465d-b025-6476fde4ccb8",
+          "grams": 60,
+          "ordem": 4
+        },
+        {
+          "foodId": "14e68996-b05d-4e07-b8b1-24f5e6cea38f",
+          "grams": 1,
+          "ordem": 5
+        }
+      ]
+    },
+    {
+      "id": "RC328",
+      "code": "RC328",
+      "slot": "almoco",
+      "name": "Almôndegas de patinho ao sugo",
+      "origin": "BR/PT",
+      "tags": [
+        "receita",
+        "pratos",
+        "panela, forno"
+      ],
+      "prep": "1. Misture patinho, aveia, ovo e temperos; faça as bolinhas.\n2. Asse a 200 °C por 15 min.\n3. Refogue alho e cebola no azeite, junte o tomate picado e cozinhe até virar molho.\n4. Coloque as almôndegas no molho por 5 min.\nRende 4 porções (os gramas aqui são de 1 porção). Tempo: 40 min. Equipamento: Panela, forno.\nDica: Cálculo feito com a carne já pronta: pese depois de assar/refogar. Com arroz ou batata vira almoço completo.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "10f2e8a7-0e33-4290-9878-4a209edc7f22",
+          "grams": 100,
+          "ordem": 1
+        },
+        {
+          "foodId": "72427e49-8e8c-4e9a-8526-4a27e326c6a6",
+          "grams": 5,
+          "ordem": 2
+        },
+        {
+          "foodId": "7c5dec5f-2dec-44e4-b7a8-89f46046ac43",
+          "grams": 12,
+          "ordem": 3
+        },
+        {
+          "foodId": "d0c13df4-3d60-4906-8ea9-532d9db313a0",
+          "grams": 75,
+          "ordem": 4
+        },
+        {
+          "foodId": "f12297b0-2a31-4acd-a0b3-ae84b8a64f24",
+          "grams": 12,
+          "ordem": 5
+        },
+        {
+          "foodId": "4f732fb4-3223-4c57-927c-04b934f1770e",
+          "grams": 2,
+          "ordem": 6
+        },
+        {
+          "foodId": "5b168f23-140d-4b01-8684-15361dfb906d",
+          "grams": 1,
+          "ordem": 7
+        }
+      ]
+    },
+    {
+      "id": "CM11",
+      "code": "CM11",
+      "slot": "cafe_manha",
+      "name": "Skyr com aveia, maçã e canela",
+      "origin": "PT",
+      "tags": [
+        "doce",
+        "prático"
+      ],
+      "prep": "Maçã picada com canela, aveia e nozes por cima do skyr.",
+      "active": true,
+      "items": [
+        {
+          "foodId": "3331d18c-eb7e-489f-9971-29e4626e56b4",
+          "grams": 170,
+          "ordem": 0
+        },
+        {
+          "foodId": "72427e49-8e8c-4e9a-8526-4a27e326c6a6",
+          "grams": 30,
+          "ordem": 1
+        },
+        {
+          "foodId": "2797e51a-1881-4110-98cd-0440706cacce",
+          "grams": 130,
+          "ordem": 2
+        },
+        {
+          "foodId": "6731d9bf-bee3-4563-84be-4a600c568d74",
+          "grams": 10,
+          "ordem": 3
+        }
+      ]
+    }
+  ],
+  "foods": [
+    {
+      "id": "f12297b0-2a31-4acd-a0b3-ae84b8a64f24",
+      "name": "Cebola",
+      "calories": "40",
+      "protein": "1.1",
+      "carbs": "9.3",
+      "fats": "0.1"
+    },
+    {
+      "id": "2797e51a-1881-4110-98cd-0440706cacce",
+      "name": "Maçã",
+      "calories": "52",
+      "protein": "0.26",
+      "carbs": "13.81",
+      "fats": "0.17"
+    },
+    {
+      "id": "37b79a45-794b-4d73-a08a-eea95d6d27be",
+      "name": "Cenoura",
+      "calories": "41",
+      "protein": "0.93",
+      "carbs": "9.58",
+      "fats": "0.24"
+    },
+    {
+      "id": "4ab5fe2a-bdb1-44d5-8eef-6276235555e0",
+      "name": "Frango desfiado",
+      "calories": "148",
+      "protein": "29.00",
+      "carbs": "0.00",
+      "fats": "3.70"
+    },
+    {
+      "id": "5b168f23-140d-4b01-8684-15361dfb906d",
+      "name": "Azeite de oliva",
+      "calories": "884",
+      "protein": "0.00",
+      "carbs": "0.00",
+      "fats": "100.00"
+    },
+    {
+      "id": "7a257255-4711-42d2-8551-294fa7262825",
+      "name": "Atum em água",
+      "calories": "104",
+      "protein": "25.00",
+      "carbs": "0.00",
+      "fats": "0.50"
+    },
+    {
+      "id": "7c5dec5f-2dec-44e4-b7a8-89f46046ac43",
+      "name": "Ovo",
+      "calories": "143",
+      "protein": "12.00",
+      "carbs": "1.00",
+      "fats": "9.00"
+    },
+    {
+      "id": "88bd413f-f833-4654-9dcb-d74fbbfefb53",
+      "name": "Abacate",
+      "calories": "160",
+      "protein": "2.00",
+      "carbs": "8.50",
+      "fats": "14.70"
+    },
+    {
+      "id": "5473bbdc-5fea-4257-aefc-9fe25ab313e3",
+      "name": "Arroz branco cozido",
+      "calories": "130",
+      "protein": "2.69",
+      "carbs": "28.17",
+      "fats": "0.28"
+    },
+    {
+      "id": "b8da7246-8c66-448e-9be3-dd0a34adc156",
+      "name": "Tortilha integral",
+      "calories": "263",
+      "protein": "9.61",
+      "carbs": "55.82",
+      "fats": "1.30"
+    },
+    {
+      "id": "c2949048-156a-4e2e-b8ea-d7583209bacf",
+      "name": "Pão integral",
+      "calories": "260",
+      "protein": "9.10",
+      "carbs": "47.20",
+      "fats": "4.10"
+    },
+    {
+      "id": "cbe75274-4e19-4769-9704-47601d8a6fd4",
+      "name": "Pasta de amendoim",
+      "calories": "588",
+      "protein": "24.47",
+      "carbs": "19.97",
+      "fats": "49.84"
+    },
+    {
+      "id": "d0c13df4-3d60-4906-8ea9-532d9db313a0",
+      "name": "Tomate",
+      "calories": "18",
+      "protein": "0.88",
+      "carbs": "3.92",
+      "fats": "0.20"
+    },
+    {
+      "id": "fcb8e0ab-6701-465d-b025-6476fde4ccb8",
+      "name": "Banana",
+      "calories": "89",
+      "protein": "1.10",
+      "carbs": "23.00",
+      "fats": "0.30"
+    },
+    {
+      "id": "c3b73d5b-fc40-46b3-9fa4-b6f5fdfb4415",
+      "name": "Batata-doce cozida",
+      "calories": "77",
+      "protein": "0.6",
+      "carbs": "18.4",
+      "fats": "0.1"
+    },
+    {
+      "id": "b0c717a0-511b-44bb-bc8f-08ebcbfdaa26",
+      "name": "Batata inglesa cozida",
+      "calories": "52",
+      "protein": "1.2",
+      "carbs": "11.9",
+      "fats": "0"
+    },
+    {
+      "id": "72427e49-8e8c-4e9a-8526-4a27e326c6a6",
+      "name": "Aveia em flocos",
+      "calories": "352",
+      "protein": "14.53",
+      "carbs": "57.01",
+      "fats": "7.87"
+    },
+    {
+      "id": "a2a9cdf6-55a9-45b3-95e0-d21a4d1edd80",
+      "name": "Leite desnatado",
+      "calories": "35",
+      "protein": "3.4",
+      "carbs": "4.9",
+      "fats": "0.1"
+    },
+    {
+      "id": "10f2e8a7-0e33-4290-9878-4a209edc7f22",
+      "name": "Carne moída magra cozida",
+      "calories": "170",
+      "protein": "26",
+      "carbs": "0",
+      "fats": "7"
+    },
+    {
+      "id": "cc0039ee-ac0d-49ba-976c-b4e59accb855",
+      "name": "Whey Protein Concentrado",
+      "calories": "400",
+      "protein": "75",
+      "carbs": "10",
+      "fats": "6"
+    },
+    {
+      "id": "c9d995af-b6c7-4dcc-a530-31de576d76c3",
+      "name": "Mussarela",
+      "calories": "330",
+      "protein": "22.6",
+      "carbs": "3",
+      "fats": "25.2"
+    },
+    {
+      "id": "4f732fb4-3223-4c57-927c-04b934f1770e",
+      "name": "Alho",
+      "calories": "149",
+      "protein": "6.4",
+      "carbs": "33.1",
+      "fats": "0.5"
+    },
+    {
+      "id": "0c576f0a-e28d-4a6a-8a28-3f1792098d33",
+      "name": "Molho de tomate caseiro",
+      "calories": "40",
+      "protein": "1.5",
+      "carbs": "7",
+      "fats": "0.8"
+    },
+    {
+      "id": "d189dc32-a68b-4944-88d7-a1950f62c0e8",
+      "name": "Farinha de aveia",
+      "calories": "380",
+      "protein": "13.5",
+      "carbs": "65",
+      "fats": "7.5"
+    },
+    {
+      "id": "14e68996-b05d-4e07-b8b1-24f5e6cea38f",
+      "name": "Canela em pó",
+      "calories": "261",
+      "protein": "4",
+      "carbs": "80",
+      "fats": "1"
+    },
+    {
+      "id": "6731d9bf-bee3-4563-84be-4a600c568d74",
+      "name": "Nozes",
+      "calories": "680",
+      "protein": "16.70",
+      "carbs": "10.50",
+      "fats": "62.30"
+    },
+    {
+      "id": "3331d18c-eb7e-489f-9971-29e4626e56b4",
+      "name": "Iogurte Skyr Natural",
+      "calories": "59",
+      "protein": "10",
+      "carbs": "4",
+      "fats": "0.2"
+    }
+  ]
+}

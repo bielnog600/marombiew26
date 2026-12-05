@@ -7,8 +7,8 @@ import { ArrowLeft, BookOpen, Check, Minus, Plus, Search, X } from 'lucide-react
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement, recipeEditState, mergeSidesByFood } from '@/lib/mealBank/recipePortion';
-import type { EngineMacros } from '@/lib/nutritionEngine';
+import { adjustRecipeToTarget, recipeDetailBase, resizeRecipeItem, resizeRecipeCorrection, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement, recipeEditState, mergeSidesByFood } from '@/lib/mealBank/recipePortion';
+import { computeItemMacros, type EngineMacros } from '@/lib/nutritionEngine';
 import type { MealOptionItem, MealSlot } from '@/lib/mealBank';
 import {
   defaultRecipeFilters,
@@ -66,6 +66,8 @@ const MealRecipesSheet: React.FC<Props> = ({
   const show = displayText ?? ((t: string) => t);
   const [filters, setFilters] = useState<RecipeFilters>(() => defaultRecipeFilters(data.country));
   const [detail, setDetail] = useState<StudentRecipe | null>(null);
+  /** The list's authoritative fit uses unrounded food macros; retain it until an edit. */
+  const [openingFit, setOpeningFit] = useState<{ target: EngineMacros; ok: boolean } | null>(null);
   const [portionMode, setPortionMode] = useState<'portions' | 'grams'>('portions');
   const [quantity, setQuantity] = useState('1');
   /** Acompanhamentos com gramas próprias: referência + texto digitado. */
@@ -87,13 +89,13 @@ const MealRecipesSheet: React.FC<Props> = ({
   );
   const openDetail = (rec: StudentRecipe, saved?: MealOptionItem[]) => {
     const base = recipeDetailBase(rec, data.index);
-    if (saved?.length) {
-      const st = recipeEditState(base, saved);
-      setDetail(base); setQuantity(String(st.factor)); setSides(st.sides);
-    } else {
-      const sides = recipeDetailSides(rec, slots);
-      setDetail(base); setQuantity(String(initialRecipeQuantity(base, activeTarget, sides))); setSides(sides);
-    }
+    const st = recipeEditState(base, saved ?? rec.fit.option.items);
+    setDetail(base); setQuantity(String(st.factor)); setSides(st.sides);
+    const savedTotals = saved?.reduce((totals, item) => {
+      const macros = computeItemMacros(item, data.index, 'draft', 'strict_id').macros;
+      return { kcal: totals.kcal + macros.kcal, p: totals.p + macros.p, c: totals.c + macros.c, g: totals.g + macros.g };
+    }, { kcal: 0, p: 0, c: 0, g: 0 });
+    setOpeningFit({ target: activeTarget, ok: savedTotals ? recipeOutsideBands(savedTotals, activeTarget).length === 0 : rec.ok });
     setPortionMode('portions'); setAdjustmentNote(null); setTriedAdjust(false);
   };
   useEffect(() => {
@@ -134,13 +136,23 @@ const MealRecipesSheet: React.FC<Props> = ({
   const amount = Number(quantity.replace(',', '.'));
   const validAmount = quantity.trim() !== '' && Number.isFinite(amount) && amount > 0;
   const factor = validAmount ? (portionMode === 'grams' ? (baseGrams > 0 ? amount / baseGrams : 0) : amount) : 0;
-  const sideItems = sideRefs.map((ref, i) => resizeRecipeItem(ref, Number((sideText[i] ?? '').replace(',', '.'))));
-  const chosen = detail ? recipeWithComplement(detail, factor, activeTarget, sideItems) : null;
+  const sideItems = sideRefs.map((ref, i) => {
+    const grams = Number((sideText[i] ?? '').replace(',', '.'));
+    return ref.qtyGrams < 0 ? resizeRecipeCorrection(ref, -Math.abs(grams)) : resizeRecipeItem(ref, grams);
+  });
+  const computed = detail ? recipeWithComplement(detail, factor, activeTarget, sideItems) : null;
+  const retainListFit = openingFit && (['kcal', 'p', 'c', 'g'] as const).every(key => openingFit.target[key] === activeTarget[key]);
+  const chosen = computed && retainListFit ? { ...computed, ok: openingFit.ok, fit: { ...computed.fit, ok: openingFit.ok } } : computed;
   const recipeCount = detail ? detail.fit.option.items.length : 0;
-  const setSides = (raw: MealOptionItem[]) => { const items = mergeSidesByFood(raw); setSideRefs(items); setSideText(items.map((i) => String(i.qtyGrams))); };
+  const setSides = (raw: MealOptionItem[]) => { const items = mergeSidesByFood(raw); setSideRefs(items); setSideText(items.map((i) => String(Math.abs(i.qtyGrams)))); };
   const portionLabel = detail ? recipePortionLabel(detail) : 'porções';
   const step = portionMode === 'grams' ? 5 : 0.5;
   const quantityText = (value: number) => String(Number(value.toFixed(6)));
+  const changeQuantity = (value: string) => {
+    // After a manual quantity change return to block scaling, retaining only independent sides.
+    setSides(sideItems.filter((item) => !detail?.fit.option.items.some((own) => own.foodId && own.foodId === item.foodId)));
+    setQuantity(value); setAdjustmentNote(null); setOpeningFit(null);
+  };
   const changeMode = (mode: 'portions' | 'grams') => {
     if (mode === portionMode) return;
     setQuantity(quantityText(mode === 'grams' ? Math.round(factor * baseGrams) : Math.round(factor * 4) / 4));
@@ -295,15 +307,16 @@ const MealRecipesSheet: React.FC<Props> = ({
               </div>
               <label htmlFor="recipe-quantity" className="block text-xs font-semibold">Quantidade em {portionMode === 'grams' ? 'gramas' : portionLabel}</label>
               <div className="flex items-center gap-2">
-                <Button size="icon" variant="outline" aria-label="Diminuir quantidade" disabled={!validAmount || amount <= step} onClick={() => setQuantity(quantityText(Math.max(step, amount - step)))}><Minus className="h-4 w-4" /></Button>
-                <Input id="recipe-quantity" type="text" inputMode="decimal" className="min-w-0 flex-1 text-base md:text-base" value={quantity} onChange={(event) => { setQuantity(event.target.value); setAdjustmentNote(null); }} />
-                <Button size="icon" variant="outline" aria-label="Aumentar quantidade" onClick={() => setQuantity(quantityText((validAmount ? amount : 0) + step))}><Plus className="h-4 w-4" /></Button>
+                <Button size="icon" variant="outline" aria-label="Diminuir quantidade" disabled={!validAmount || amount <= step} onClick={() => changeQuantity(quantityText(Math.max(step, amount - step)))}><Minus className="h-4 w-4" /></Button>
+                <Input id="recipe-quantity" type="text" inputMode="decimal" className="min-w-0 flex-1 text-base md:text-base" value={quantity} onChange={(event) => changeQuantity(event.target.value)} />
+                <Button size="icon" variant="outline" aria-label="Aumentar quantidade" onClick={() => changeQuantity(quantityText((validAmount ? amount : 0) + step))}><Plus className="h-4 w-4" /></Button>
               </div>
               <p className="text-[11px] text-muted-foreground">1 {portionLabel === 'fatias' ? 'fatia' : 'porção'} = {r(baseGrams)} g · Receita: {r(chosen.fit.option.items.slice(0, recipeCount).reduce((sum, i) => sum + i.qtyGrams, 0))} g{sideRefs.length ? ' + acompanhamentos' : ''}</p>
               <Button variant="outline" className="w-full" disabled={recipeKcalFactor(detail, activeTarget) === null} onClick={() => {
                 const adjusted = adjustRecipeToTarget(detail, activeTarget, data.foods, data.index, data.ctx, filters, sideItems.filter((i) => i.qtyGrams > 0), slots);
                 setQuantity(quantityText(portionMode === 'grams' ? Math.round(adjusted.factor * baseGrams) : adjusted.factor));
                 setSides(adjusted.sides); setAdjustmentNote(adjusted.explanation); setTriedAdjust(true);
+                setOpeningFit(null);
               }}>Ajustar para bater</Button>
               {adjustmentNote && <p className="text-xs text-muted-foreground" role="status">{adjustmentNote}</p>}
               <p role="status" className={`text-xs ${chosen.ok ? 'text-primary' : 'text-muted-foreground'}`} data-testid="recipe-fit-status">
@@ -336,11 +349,11 @@ const MealRecipesSheet: React.FC<Props> = ({
                 const isBoost = (ref: MealOptionItem) => !!ref.foodId && detail.fit.option.items.some((i) => i.foodId === ref.foodId);
                 const sideInput = (ref: MealOptionItem, k: number) => (
                     <Input type="text" inputMode="numeric" pattern="[0-9]*" aria-label={`Gramas de ${ref.name}`} className="h-9 w-16 px-2 text-right text-base md:text-base" value={sideText[k] ?? ''}
-                      onChange={(event) => { const next = [...sideText]; next[k] = event.target.value; setSideText(next); setAdjustmentNote(null); }} />
+                      onChange={(event) => { const next = [...sideText]; next[k] = event.target.value; setSideText(next); setAdjustmentNote(null); setOpeningFit(null); }} />
                 );
                 const sideRemove = (ref: MealOptionItem, k: number) => (
                     <Button size="icon" variant="ghost" aria-label={`Remover ${ref.name}`} onClick={() => {
-                      setSideRefs(sideRefs.filter((_, j) => j !== k)); setSideText(sideText.filter((_, j) => j !== k)); setAdjustmentNote(null);
+                      setSideRefs(sideRefs.filter((_, j) => j !== k)); setSideText(sideText.filter((_, j) => j !== k)); setAdjustmentNote(null); setOpeningFit(null);
                     }}><X className="h-4 w-4" /></Button>
                 );
                 return (
@@ -356,9 +369,9 @@ const MealRecipesSheet: React.FC<Props> = ({
                           </div>
                           {boostIdx >= 0 && (
                             <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
-                              <span>{r(Math.max(0, i.qtyGrams - extra))} g da receita +</span>
+                              <span>{r(Math.max(0, i.qtyGrams - extra))} g da receita {extra < 0 ? '−' : '+'}</span>
                               {sideInput(sideRefs[boostIdx], boostIdx)}
-                              <span>g a mais para bater a meta</span>
+                              <span>{sideRefs[boostIdx].qtyGrams < 0 ? 'g a menos' : 'g a mais para bater a meta'}</span>
                               {sideRemove(sideRefs[boostIdx], boostIdx)}
                             </div>
                           )}

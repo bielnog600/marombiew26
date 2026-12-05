@@ -27,6 +27,13 @@ export const resizeRecipeItem = (item: MealOptionItem, grams: number, minOne = f
   return { ...item, qtyGrams: g, macros: { kcal: item.macros.kcal * k, p: item.macros.p * k, c: item.macros.c * k, g: item.macros.g * k } };
 };
 
+/** Signed ingredient correction; ordinary sides and persisted items remain nonnegative. */
+export const resizeRecipeCorrection = (item: MealOptionItem, grams: number): MealOptionItem => {
+  const g = Number.isFinite(grams) ? Math.round(grams) : 0;
+  const k = item.qtyGrams !== 0 ? g / item.qtyGrams : 0;
+  return { ...item, qtyGrams: g, macros: KEYS.reduce((m, key) => ({ ...m, [key]: item.macros[key] * k }), {} as EngineMacros) };
+};
+
 /** Saved name follows the sides actually kept, like fitBankMeal's "Receita + arroz e azeite". */
 const optionName = (recipe: StudentRecipe, sides: string[]) => {
   const own = recipe.meal?.name ?? recipe.fit.option.name;
@@ -47,7 +54,7 @@ const finish = (recipe: StudentRecipe, items: MealOptionItem[], target: EngineMa
 /** Detail-only block scaling: every recipe ingredient uses one factor, rounded to whole grams. */
 export const scaleRecipePortion = (recipe: StudentRecipe, factor: number, target: EngineMacros): StudentRecipe => {
   const scale = Number.isFinite(factor) && factor > 0 ? factor : 0;
-  const items = recipe.fit.option.items.map((item) => resizeRecipeItem(item, item.qtyGrams * scale, true));
+  const items = mergeSidesByFood(recipe.fit.option.items).map((item) => resizeRecipeItem(item, item.qtyGrams * scale, true));
   return finish(recipe, items, target, scale > 0, []);
 };
 
@@ -69,7 +76,8 @@ export const recipeDetailBase = (recipe: StudentRecipe, index: FoodIndex): Stude
       };
     })
     : recipe.fit.option.items.filter((item) => !item.foodId || own.has(item.foodId));
-  return { ...recipe, totals: sumOptionItems(items), fit: { ...recipe.fit, sides: [], option: { ...recipe.fit.option, items, prep: recipe.meal.prep ?? recipe.fit.option.prep } } };
+  const merged = mergeSidesByFood(items);
+  return { ...recipe, totals: sumOptionItems(merged), fit: { ...recipe.fit, sides: [], option: { ...recipe.fit.option, items: merged, prep: recipe.meal.prep ?? recipe.fit.option.prep } } };
 };
 
 /** Sides fitBankMeal added to the list option, each kept with its own whole grams. */
@@ -102,7 +110,9 @@ export const mergeSidesByFood = (items: MealOptionItem[]): MealOptionItem[] => {
 
 export const recipeWithComplement = (base: StudentRecipe, factor: number, target: EngineMacros, extra: MealOptionItem | MealOptionItem[] | null): StudentRecipe => {
   const scaled = scaleRecipePortion(base, factor, target);
-  const all = (Array.isArray(extra) ? extra : extra ? [extra] : []).filter((item) => item.qtyGrams > 0);
+  const ownIds = new Set(scaled.fit.option.items.map((item) => item.foodId).filter(Boolean));
+  const all = mergeSidesByFood(Array.isArray(extra) ? extra : extra ? [extra] : [])
+    .filter((item) => item.qtyGrams > 0 || (item.qtyGrams < 0 && item.foodId && ownIds.has(item.foodId)));
   if (!all.length) return scaled;
   // A side with a recipe ingredient's food is extra grams of that ingredient ("frango 80 → 140 g").
   const own = new Set(scaled.fit.option.items.map((item) => item.foodId).filter(Boolean));
@@ -113,7 +123,7 @@ export const recipeWithComplement = (base: StudentRecipe, factor: number, target
     if (!add.length) return item;
     const grams = item.qtyGrams + add.reduce((s, b) => s + b.qtyGrams, 0);
     const m = KEYS.reduce((o, k) => ({ ...o, [k]: item.macros[k] + add.reduce((s, b) => s + b.macros[k], 0) }), {} as EngineMacros);
-    return { ...item, qtyGrams: grams, macros: m };
+    return grams > 0 ? { ...item, qtyGrams: grams, macros: m } : resizeRecipeItem(item, 0);
   });
   return finish(scaled, [...items, ...sides], target, Number.isFinite(factor) && factor > 0, sides.map((item) => item.name));
 };
@@ -369,12 +379,12 @@ export const adjustRecipeToTarget = (
 };
 
 /**
- * Reopen a recipe already swapped in for the day: portions from the saved recipe
- * grams over the registered serving (0.25 steps), and everything else as sides —
- * extra grams of a recipe ingredient stay a "+ mais X" side, so nothing saved is lost.
+ * Open fitted or saved items exactly: nearest quarter portion plus signed ingredient
+ * corrections and independent sides. Keep the bank serving immutable.
  */
 export const recipeEditState = (base: StudentRecipe, saved: MealOptionItem[]): { factor: number; sides: MealOptionItem[] } => {
-  const own = base.fit.option.items;
+  const own = mergeSidesByFood(base.fit.option.items);
+  saved = mergeSidesByFood(saved);
   const ownIds = new Set(own.map((item) => item.foodId).filter(Boolean));
   const savedOwn = saved.filter((item) => item.foodId && ownIds.has(item.foodId));
   const ratios = own
@@ -393,11 +403,12 @@ export const recipeEditState = (base: StudentRecipe, saved: MealOptionItem[]): {
   for (const item of own) {
     if (!item.foodId || done.has(item.foodId)) continue;
     done.add(item.foodId);
-    const recipeGrams = own.filter((o) => o.foodId === item.foodId).reduce((sum, o) => sum + Math.max(1, Math.round(o.qtyGrams * factor)), 0);
+    const scaled = resizeRecipeItem(item, item.qtyGrams * factor, true);
+    const recipeGrams = scaled.qtyGrams;
     const grams = savedOwn.filter((s) => s.foodId === item.foodId).reduce((sum, s) => sum + s.qtyGrams, 0);
-    const extra = Math.max(0, Math.round(grams - recipeGrams));
+    const extra = Math.round(grams - recipeGrams);
     const ref = savedOwn.find((s) => s.foodId === item.foodId);
-    if (ref && extra >= 3) sides.push(resizeRecipeItem(ref, extra));
+    if (extra !== 0) sides.push({ ...item, qtyGrams: extra, macros: KEYS.reduce((m, key) => ({ ...m, [key]: (ref?.macros[key] ?? 0) - scaled.macros[key] }), {} as EngineMacros) });
   }
   for (const item of saved) if (!(item.foodId && ownIds.has(item.foodId)) && item.qtyGrams > 0) sides.push(resizeRecipeItem(item, item.qtyGrams));
   return { factor, sides: mergeSidesByFood(sides) };
