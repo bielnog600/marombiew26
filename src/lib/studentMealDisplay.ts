@@ -42,3 +42,12 @@ export const integerFoodGrams = (food: ParsedFood): ParsedFood => {
     kcal: String(parseNumeric(food.kcal) * ratio), p: String(parseNumeric(food.p) * ratio),
     c: String(parseNumeric(food.c) * ratio), g: String(parseNumeric(food.g) * ratio) };
 };
+const normFoodName = (n: unknown) => String(n ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** "Como preparar" só vale quando os alimentos atuais são os da opção/receita (gramas podem mudar). */
+export function prepMatchesFoods(optionFoods: Array<{ name?: unknown }> | null | undefined, currentFoods: Array<{ name?: unknown }> | null | undefined): boolean {
+  const opt = new Set((optionFoods ?? []).map((f) => normFoodName(f?.name)).filter(Boolean));
+  const cur = (currentFoods ?? []).map((f) => normFoodName(f?.name)).filter(Boolean);
+  if (!opt.size || !cur.length) return true;
+  return cur.every((n) => opt.has(n));
+}

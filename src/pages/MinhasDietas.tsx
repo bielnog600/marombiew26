@@ -2,7 +2,7 @@ import { recipeLockedMealIndexes } from '@/lib/mealBank/recipeChoiceLock';
 import { getWeekRange, summarizeDietWeek } from '@/lib/localTrackingWeek';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
 import { resolveStudentDayTarget } from '@/lib/studentDietDayTarget';
-import { displayedDayMacros, displayedDayDifference, integerFoodGrams, recipeCurrentMacros } from '@/lib/studentMealDisplay';
+import { displayedDayMacros, displayedDayDifference, integerFoodGrams, recipeCurrentMacros, prepMatchesFoods } from '@/lib/studentMealDisplay';
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -1749,7 +1749,7 @@ const MinhasDietas = () => {
                   selectedOption={(prescribedMeals[i] as any)?.selectedOption ?? 0}
                   onSelectOption={(n) => requestOptionChange(i, n)}
                   optionEdited={optionEditedAt(i)}
-                  prep={(prescribedMeals[i] as any)?.prep ?? null}
+                  prep={prepMatchesFoods((prescribedMeals[i] as any)?.foods, meal.foods) ? ((prescribedMeals[i] as any)?.prep ?? null) : null}
                   recipe={(prescribedMeals[i] as any)?.recipe ?? null}
                   recipeCount={recipeInfo[i]?.count ?? 0}
                   onOpenRecipes={recipeInfo[i] ? () => { setRecipesEdit(false); setRecipesMeal(i); } : undefined}

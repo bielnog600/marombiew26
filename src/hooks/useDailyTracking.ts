@@ -10,10 +10,18 @@ import { localDateKey, getWeekRange, emptyDailyTracking, normalizeDailyTracking,
 // Single source of truth for water units
 export const WATER_STEP_ML = 250;
 export const DEFAULT_WATER_GOAL_GLASSES = 8;
-// Fórmula da avaliação física (Relatório):
-// 50 ml/kg em dia sem treino; em dia de treino acrescenta 40% (média de 30–50%)
-export const ML_PER_KG_REST = 50;
-export const TRAINING_DAY_MULTIPLIER = 1.4;
+// Meta diária: 35 ml/kg; em dia de treino +500 ml; múltiplo de 250 ml; entre 2 L e 4,5 L.
+export const ML_PER_KG_REST = 35;
+export const TRAINING_DAY_EXTRA_ML = 500;
+export const WATER_GOAL_MIN_ML = 2000;
+export const WATER_GOAL_MAX_ML = 4500;
+
+/** Meta de água em ml (múltiplo de 250 ml, 2–4,5 L). */
+export function waterGoalMlFor(weightKg: number, isTrainingDay: boolean): number {
+  const raw = weightKg * ML_PER_KG_REST + (isTrainingDay ? TRAINING_DAY_EXTRA_ML : 0);
+  const rounded = Math.round(raw / WATER_STEP_ML) * WATER_STEP_ML;
+  return Math.min(WATER_GOAL_MAX_ML, Math.max(WATER_GOAL_MIN_ML, rounded));
+}
 
 export function useDailyTracking(opts?: { isTrainingDay?: boolean; date?: string }) {
   const isTrainingDay = opts?.isTrainingDay ?? false;
@@ -96,14 +104,10 @@ export function useDailyTracking(opts?: { isTrainingDay?: boolean; date?: string
     return false;
   }, [selectedDate]);
 
-  // Meta de água derivada: 35ml/kg sem treino, 50ml/kg em dia de treino
-  const waterGoalGlasses = (() => {
-    if (!weightKg) return DEFAULT_WATER_GOAL_GLASSES;
-    const baseMl = weightKg * ML_PER_KG_REST;
-    const totalMl = isTrainingDay ? baseMl * TRAINING_DAY_MULTIPLIER : baseMl;
-    const glasses = Math.round(totalMl / WATER_STEP_ML);
-    return Math.max(glasses, 6);
-  })();
+  // Meta de água derivada: 35 ml/kg (+500 ml em dia de treino), 2–4,5 L
+  const waterGoalGlasses = weightKg
+    ? waterGoalMlFor(weightKg, isTrainingDay) / WATER_STEP_ML
+    : DEFAULT_WATER_GOAL_GLASSES;
 
   const upsert = useCallback(async (updates: Partial<DailyTracking>) => {
     if (!user || loading || !ensureCanRegister()) return;

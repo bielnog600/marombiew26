@@ -19,7 +19,7 @@ import { createWorkoutLogTransition } from '@/lib/adminWorkoutLogTransition';
 import { liveAgo, liveCurrent, liveFreshness, nextLastSet, type LiveSetRef } from '@/lib/liveWorkoutProgress';
 import { ExerciseProgressSummary, type ExerciseProgressData } from './ExerciseProgressSummary';
 import { diffMealFoods, foodName, sumMeals, type OverrideMeal } from '@/lib/studentDietOverrideDiff';
-import { WATER_STEP_ML, ML_PER_KG_REST, TRAINING_DAY_MULTIPLIER, DEFAULT_WATER_GOAL_GLASSES } from '@/hooks/useDailyTracking';
+import { WATER_STEP_ML, waterGoalMlFor, DEFAULT_WATER_GOAL_GLASSES } from '@/hooks/useDailyTracking';
 
 export type ActivityKind = 'workout_start' | 'workout_end' | 'water' | 'meal' | 'workout_done' | 'student_today';
 
@@ -174,7 +174,7 @@ const WaterView: React.FC<{ a: ActivityRef; addedGlasses?: number }> = ({ a, add
   if (!d) return <Skeleton className="h-24 w-full" />;
   const glasses = d.tracking?.water_glasses ?? 0;
   const goalGlasses = d.weightKg
-    ? Math.max(6, Math.round((d.weightKg * ML_PER_KG_REST * (d.trainedToday ? TRAINING_DAY_MULTIPLIER : 1)) / WATER_STEP_ML))
+    ? waterGoalMlFor(d.weightKg, !!d.trainedToday) / WATER_STEP_ML
     : DEFAULT_WATER_GOAL_GLASSES;
   const ml = d.tracking?.water_ml ?? glasses * WATER_STEP_ML;
   const goal = goalGlasses * WATER_STEP_ML;
