@@ -7,7 +7,7 @@ import { ArrowLeft, BookOpen, Check, Minus, Plus, Search, X } from 'lucide-react
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement } from '@/lib/mealBank/recipePortion';
+import { adjustRecipeToTarget, initialRecipeQuantity, recipeDetailBase, recipeDetailSides, resizeRecipeItem, recipeKcalFactor, recipeOutsideBands, recipePortionLabel, recipeShortfallText, recipeTotalGrams, recipeWithComplement, recipeEditState } from '@/lib/mealBank/recipePortion';
 import type { EngineMacros } from '@/lib/nutritionEngine';
 import type { MealOptionItem, MealSlot } from '@/lib/mealBank';
 import {
@@ -37,6 +37,10 @@ interface Props {
   currentCode?: string | null;
   displayText?: (text: string) => string;
   onSubstitute: (recipe: StudentRecipe) => void;
+  /** Refeição pesada/alterada: o que o aluno tem agora (permite bater com isso em vez do plano). */
+  currentMacros?: EngineMacros | null;
+  /** Receita já trocada hoje: abre direto no detalhe com a quantidade e acompanhamentos salvos. */
+  editRecipe?: { code: string; items: MealOptionItem[] } | null;
 }
 
 const r = (n: number) => Math.round(Number.isFinite(n) ? n : 0);
@@ -57,7 +61,7 @@ const Chip: React.FC<{ active: boolean; onClick: () => void; children: React.Rea
 );
 
 const MealRecipesSheet: React.FC<Props> = ({
-  open, onOpenChange, mealName, dayLabel, isToday, target, slots, excludeCodes, data, currentCode, displayText, onSubstitute,
+  open, onOpenChange, mealName, dayLabel, isToday, target, slots, excludeCodes, data, currentCode, displayText, onSubstitute, currentMacros, editRecipe,
 }) => {
   const show = displayText ?? ((t: string) => t);
   const [filters, setFilters] = useState<RecipeFilters>(() => defaultRecipeFilters(data.country));
@@ -72,13 +76,42 @@ const MealRecipesSheet: React.FC<Props> = ({
   const [triedAdjust, setTriedAdjust] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<RecipeSort>('default');
+  /** Meta usada para "bate": a do plano (padrão) ou o que o aluno tem agora. */
+  const [targetMode, setTargetMode] = useState<'plan' | 'now'>('plan');
+  const planTarget = target;
+  const nowTarget = currentMacros && currentMacros.kcal > 0 ? currentMacros : null;
+  const activeTarget = useMemo(
+    () => (targetMode === 'now' && nowTarget ? nowTarget : planTarget),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targetMode, nowTarget?.kcal, nowTarget?.p, nowTarget?.c, nowTarget?.g, planTarget],
+  );
+  const openDetail = (rec: StudentRecipe, saved?: MealOptionItem[]) => {
+    const base = recipeDetailBase(rec, data.index);
+    if (saved?.length) {
+      const st = recipeEditState(base, saved);
+      setDetail(base); setQuantity(String(st.factor)); setSides(st.sides);
+    } else {
+      const sides = recipeDetailSides(rec, slots);
+      setDetail(base); setQuantity(String(initialRecipeQuantity(base, activeTarget, sides))); setSides(sides);
+    }
+    setPortionMode('portions'); setAdjustmentNote(null); setTriedAdjust(false);
+  };
   useEffect(() => {
-    if (open) { setDetail(null); setFilters(defaultRecipeFilters(data.country)); setQuery(''); setSort('default'); }
+    if (!open) return;
+    setDetail(null); setFilters(defaultRecipeFilters(data.country)); setQuery(''); setSort('default'); setTargetMode('plan');
+    if (editRecipe?.code) {
+      const rec = studentRecipesFor({
+        bank: data.bank, index: data.index, ctx: data.ctx, slots, target,
+        filters: { ...defaultRecipeFilters(data.country), countries: [] }, excludeCodes: [],
+      }).find((x) => x.meal.code === editRecipe.code);
+      if (rec) openDetail(rec, editRecipe.items);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, data.country]);
 
   const recipes = useMemo(
-    () => (open ? studentRecipesFor({ bank: data.bank, index: data.index, ctx: data.ctx, slots, target, filters, excludeCodes }) : []),
-    [open, data, slots, target, filters, excludeCodes],
+    () => (open ? studentRecipesFor({ bank: data.bank, index: data.index, ctx: data.ctx, slots, target: activeTarget, filters, excludeCodes }) : []),
+    [open, data, slots, activeTarget, filters, excludeCodes],
   );
   const okCount = recipes.filter((x) => x.ok).length;
   /** O que a lista mostra: busca pelo nome + ordenação, sem tocar em quais receitas batem. */
@@ -102,7 +135,7 @@ const MealRecipesSheet: React.FC<Props> = ({
   const validAmount = quantity.trim() !== '' && Number.isFinite(amount) && amount > 0;
   const factor = validAmount ? (portionMode === 'grams' ? (baseGrams > 0 ? amount / baseGrams : 0) : amount) : 0;
   const sideItems = sideRefs.map((ref, i) => resizeRecipeItem(ref, Number((sideText[i] ?? '').replace(',', '.'))));
-  const chosen = detail ? recipeWithComplement(detail, factor, target, sideItems) : null;
+  const chosen = detail ? recipeWithComplement(detail, factor, activeTarget, sideItems) : null;
   const recipeCount = detail ? detail.fit.option.items.length : 0;
   const setSides = (items: MealOptionItem[]) => { setSideRefs(items); setSideText(items.map((i) => String(i.qtyGrams))); };
   const portionLabel = detail ? recipePortionLabel(detail) : 'porções';
@@ -113,7 +146,14 @@ const MealRecipesSheet: React.FC<Props> = ({
     setQuantity(quantityText(mode === 'grams' ? Math.round(factor * baseGrams) : Math.round(factor * 4) / 4));
     setPortionMode(mode);
   };
-  const outside = chosen ? recipeOutsideBands(chosen.totals, target) : [];
+  const outside = chosen ? recipeOutsideBands(chosen.totals, activeTarget) : [];
+  const targetChips = nowTarget ? (
+    <div className="mt-2 flex gap-2" role="group" aria-label="Bater com">
+      <Chip active={targetMode === 'plan'} onClick={() => setTargetMode('plan')}>Bater com o plano</Chip>
+      <Chip active={targetMode === 'now'} onClick={() => setTargetMode('now')}>Bater com o que tenho agora</Chip>
+    </div>
+  ) : null;
+  const editing = !!(detail && editRecipe?.code && detail.meal.code === editRecipe.code);
   const macroNames = { kcal: 'kcal', p: 'proteína', c: 'carbo', g: 'gordura' };
 
   return (
@@ -131,8 +171,14 @@ const MealRecipesSheet: React.FC<Props> = ({
             </SheetHeader>
             <div className="mt-3 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2" data-testid="recipes-target">
               <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Meta da refeição</p>
-              <p className="text-sm font-bold text-foreground">{macroRow(target)}</p>
+              {nowTarget ? (
+                <>
+                  <p className="text-xs text-foreground" data-testid="recipes-target-plan">Meta do plano: <strong>{macroRow(planTarget)}</strong></p>
+                  <p className="text-xs text-foreground" data-testid="recipes-target-now">O que você tem agora: <strong>{macroRow(nowTarget)}</strong></p>
+                </>
+              ) : <p className="text-sm font-bold text-foreground">{macroRow(activeTarget)}</p>}
             </div>
+            {nowTarget && targetChips}
             <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1" data-testid="recipes-filters">
               <Chip active={filters.semOvo} onClick={() => toggle('semOvo')}>Sem ovo</Chip>
               <Chip active={filters.semLactose} onClick={() => toggle('semLactose')}>Sem lactose</Chip>
@@ -196,12 +242,7 @@ const MealRecipesSheet: React.FC<Props> = ({
                 <button
                   key={rec.meal.code}
                   type="button"
-                  onClick={() => {
-                    const base = recipeDetailBase(rec, data.index);
-                    const sides = recipeDetailSides(rec, slots);
-                    setDetail(base); setQuantity(String(initialRecipeQuantity(base, target, sides))); setPortionMode('portions');
-                    setSides(sides); setAdjustmentNote(null); setTriedAdjust(false);
-                  }}
+                  onClick={() => openDetail(rec)}
                   aria-label={`Receita ${rec.fit.option.name}`}
                   data-testid={`recipe-${rec.meal.code}`}
                   className={`w-full rounded-xl border p-3 text-left transition-colors ${
@@ -246,6 +287,7 @@ const MealRecipesSheet: React.FC<Props> = ({
                 {ORIGIN_FLAG[detail.meal.origin] ?? ''} Gramas ajustadas para {art} {shownName}.
               </SheetDescription>
             </SheetHeader>
+            {targetChips}
             <div className="mt-3 space-y-2">
               <div className="flex gap-2" aria-label="Unidade da quantidade">
                 <Button size="sm" variant={portionMode === 'portions' ? 'default' : 'outline'} aria-pressed={portionMode === 'portions'} onClick={() => changeMode('portions')}>{portionLabel === 'fatias' ? 'Fatias' : 'Porções'}</Button>
@@ -258,21 +300,21 @@ const MealRecipesSheet: React.FC<Props> = ({
                 <Button size="icon" variant="outline" aria-label="Aumentar quantidade" onClick={() => setQuantity(quantityText((validAmount ? amount : 0) + step))}><Plus className="h-4 w-4" /></Button>
               </div>
               <p className="text-[11px] text-muted-foreground">1 {portionLabel === 'fatias' ? 'fatia' : 'porção'} = {r(baseGrams)} g · Receita: {r(chosen.fit.option.items.slice(0, recipeCount).reduce((sum, i) => sum + i.qtyGrams, 0))} g{sideRefs.length ? ' + acompanhamentos' : ''}</p>
-              <Button variant="outline" className="w-full" disabled={recipeKcalFactor(detail, target) === null} onClick={() => {
-                const adjusted = adjustRecipeToTarget(detail, target, data.foods, data.index, data.ctx, filters, sideItems.filter((i) => i.qtyGrams > 0), slots);
+              <Button variant="outline" className="w-full" disabled={recipeKcalFactor(detail, activeTarget) === null} onClick={() => {
+                const adjusted = adjustRecipeToTarget(detail, activeTarget, data.foods, data.index, data.ctx, filters, sideItems.filter((i) => i.qtyGrams > 0), slots);
                 setQuantity(quantityText(portionMode === 'grams' ? Math.round(adjusted.factor * baseGrams) : adjusted.factor));
                 setSides(adjusted.sides); setAdjustmentNote(adjusted.explanation); setTriedAdjust(true);
               }}>Ajustar para bater</Button>
               {adjustmentNote && <p className="text-xs text-muted-foreground" role="status">{adjustmentNote}</p>}
               <p role="status" className={`text-xs ${chosen.ok ? 'text-primary' : 'text-muted-foreground'}`} data-testid="recipe-fit-status">
-                {!validAmount ? 'Escolhe uma quantidade maior que zero.' : chosen.ok ? 'Bate com esta refeição nesta quantidade.' : `Não bate: ${outside.map((key) => `${macroNames[key]} ${r(chosen.totals[key])}${key === 'kcal' ? ' kcal' : ' g'} (refeição ${r(target[key])}${key === 'kcal' ? ' kcal' : ' g'})`).join(' · ')}`}
+                {!validAmount ? 'Escolhe uma quantidade maior que zero.' : chosen.ok ? 'Bate com esta refeição nesta quantidade.' : `Não bate: ${outside.map((key) => `${macroNames[key]} ${r(chosen.totals[key])}${key === 'kcal' ? ' kcal' : ' g'} (refeição ${r(activeTarget[key])}${key === 'kcal' ? ' kcal' : ' g'})`).join(' · ')}`}
               </p>
             </div>
             <table className="mt-3 w-full text-xs" data-testid="recipe-compare">
               <thead>
                 <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
                   <th className="py-1 text-left font-semibold" />
-                  <th className="py-1 text-right font-semibold">Refeição atual</th>
+                  <th className="py-1 text-right font-semibold">Meta</th>
                   <th className="py-1 text-right font-semibold">Esta receita</th>
                   <th className="py-1 text-right font-semibold">Diferença</th>
                 </tr>
@@ -281,9 +323,9 @@ const MealRecipesSheet: React.FC<Props> = ({
                 {([['kcal', 'Kcal', ''], ['p', 'Proteína', ' g'], ['c', 'Carbo', ' g'], ['g', 'Gordura', ' g']] as const).map(([k, label, unit]) => (
                   <tr key={k} className="border-t border-border/40">
                     <td className="py-1.5 font-semibold text-foreground">{label}</td>
-                    <td className="py-1.5 text-right text-muted-foreground">{r(target[k])}{unit}</td>
+                    <td className="py-1.5 text-right text-muted-foreground">{r(activeTarget[k])}{unit}</td>
                     <td className="py-1.5 text-right font-semibold text-foreground">{r(chosen.totals[k])}{unit}</td>
-                    <td className="py-1.5 text-right text-muted-foreground">{signed(chosen.totals[k] - target[k], unit)}</td>
+                    <td className="py-1.5 text-right text-muted-foreground">{signed(chosen.totals[k] - activeTarget[k], unit)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -317,7 +359,9 @@ const MealRecipesSheet: React.FC<Props> = ({
               </>
             )}
             <Button className="mt-5 w-full" disabled={!chosen.ok} onClick={() => { if (chosen.ok) onSubstitute(chosen); }} data-testid="recipe-substitute">
-              {chosen.ok ? `Substituir ${art} ${shownName} ${isToday ? 'de hoje' : `de ${dayLabel}`}` : 'Não bate com esta refeição'}
+              {!chosen.ok ? 'Não bate com esta refeição'
+                : editing ? `Atualizar receita ${isToday ? 'de hoje' : `de ${dayLabel}`}`
+                  : `Substituir ${art} ${shownName} ${isToday ? 'de hoje' : `de ${dayLabel}`}`}
             </Button>
             {!chosen.ok && triedAdjust && validAmount && chosen.fit.option.items.length > 0 && (
               <>
@@ -325,7 +369,7 @@ const MealRecipesSheet: React.FC<Props> = ({
                   Usar mesmo assim
                 </Button>
                 <p className="mt-1 text-center text-[11px] text-muted-foreground" data-testid="recipe-anyway-note">
-                  Fica fora: {recipeShortfallText(chosen.totals, target)}.
+                  Fica fora: {recipeShortfallText(chosen.totals, activeTarget)}.
                 </p>
               </>
             )}

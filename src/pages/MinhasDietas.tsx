@@ -19,6 +19,7 @@ import DailyCaloriesCard from '@/components/diet/DailyCaloriesCard';
 import HydrationCard from '@/components/diet/HydrationCard';
 import {
   rebalanceFutureMeals,
+  mealMacros,
   sumMealMacros,
   type Macros,
 } from '@/lib/dailyDietRebalance';
@@ -682,6 +683,8 @@ const MinhasDietas = () => {
     });
   }, [structuredPlan, usesMealOptions, recipeData, activeGroupIndex, baseMealsForDay, optionsByMeal]);
   const [recipesMeal, setRecipesMeal] = useState<number | null>(null);
+  /** "Ajustar" numa receita já trocada hoje: abre direto no detalhe dela. */
+  const [recipesEdit, setRecipesEdit] = useState(false);
 
   // META PRESCRITA PELO PROFESSOR — imutável para o aluno.
   // Fonte: meta do dia publicada (structured) ou conteudo_json.targets.
@@ -1158,6 +1161,13 @@ const MinhasDietas = () => {
     toast.success('Alimento movido');
   }, [changeWeighedFood, persistFoodsChange, activeGroupIndex, currentMeals]);
 
+  /** Receita trocada nesta data (código + itens salvos), para reabrir no detalhe. */
+  const todayRecipeChoice = useCallback((mi: number) => {
+    const c = optionChoices[`${activeGroupIndex}-${mi}`];
+    if (!c || c.n !== RECIPE_CHOICE || !c.itens?.length || c.data !== selectedDate || !c.codigo) return null;
+    return { code: c.codigo, items: c.itens as any[] };
+  }, [optionChoices, activeGroupIndex, selectedDate]);
+
   // ── Opções da refeição (Opção 1 = plano, 2/3 = banco) ──
   const [optionSwitch, setOptionSwitch] = useState<{ meal: number; option: number; recipe?: StudentMealOption; extra?: Partial<OptionChoice> } | null>(null);
   const [optionSwitchSaving, setOptionSwitchSaving] = useState(false);
@@ -1199,19 +1209,22 @@ const MinhasDietas = () => {
   /** "Substituir o <refeição> de hoje": a receita vale só neste dia; refeição pesada/alterada pergunta antes. */
   const requestRecipeChange = useCallback((mi: number, rec: StudentRecipe) => {
     const option = rec.fit.option;
+    const prev = optionChoices[`${activeGroupIndex}-${mi}`];
+    const sameRecipe = !!prev && prev.n === RECIPE_CHOICE && prev.data === selectedDate && !!prev.itens?.length && prev.codigo === rec.meal.code;
     const extra: Partial<OptionChoice> = {
       nome: option.name, codigo: rec.meal.code, prep: option.prep ?? null, data: selectedDate,
       itens: option.items.map((it) => ({ foodId: it.foodId, name: it.name, qtyGrams: it.qtyGrams, macros: { ...it.macros } })),
     };
     setRecipesMeal(null);
-    if (optionEditedAt(mi)) {
+    setRecipesEdit(false);
+    if (!sameRecipe && optionEditedAt(mi)) {
       setOptionSwitch({ meal: mi, option: RECIPE_CHOICE, recipe: bankOptionToStudent({ ...option, items: extra.itens }), extra });
       return;
     }
     pendingActionRef.current = 'aluno_trocou_opcao';
     commitOptionChoice(mi, RECIPE_CHOICE, extra);
-    toast.success('Receita aplicada');
-  }, [selectedDate, optionEditedAt, commitOptionChoice]);
+    toast.success(sameRecipe ? 'Receita atualizada' : 'Receita aplicada');
+  }, [selectedDate, optionEditedAt, commitOptionChoice, optionChoices, activeGroupIndex]);
 
   /** Confirmar "Voltar à Opção N": apaga a pesagem (registro novo, histórico fica) e as edições desta refeição. */
   const confirmOptionSwitch = useCallback(async () => {
@@ -1637,7 +1650,8 @@ const MinhasDietas = () => {
               const weighedNow = weighedIndexes.includes(mi);
               const editedNow = Boolean(substitutions[`${activeGroupIndex}-${mi}`]);
               const nowKcal = (currentMeals[mi]?.foods ?? []).reduce((s: number, f: any) => s + parseNum(f.kcal), 0);
-              const intro = weighedNow
+              const intro = recipe ? 'Os alimentos que você colocou nesta refeição saem e entram os da receita. O registro antigo fica no histórico.'
+                : weighedNow
                 ? `Você já pesou o ${mealName}${editedNow ? ' e alterou os alimentos' : ''}. Se continuar, a pesagem desta refeição é apagada`
                 : `Você alterou os alimentos do ${mealName}. Se continuar, suas alterações desta refeição são descartadas`;
               return (<>
@@ -1647,7 +1661,7 @@ const MinhasDietas = () => {
                   </AlertDialogTitle>
                   <AlertDialogDescription>
                     {recipe
-                      ? <>{intro} e entram os alimentos da receita — {displayText(String(opt?.name ?? ''))}:</>
+                      ? <>{intro}</>
                       : <>{intro} e voltam os alimentos padrão da Opção {optionSwitch.option + 1} — {displayText(String(opt?.name ?? ''))}:</>}
                   </AlertDialogDescription>
                 </AlertDialogHeader>
@@ -1666,7 +1680,7 @@ const MinhasDietas = () => {
                 <AlertDialogFooter className="gap-2">
                   <AlertDialogCancel disabled={optionSwitchSaving}>Cancelar</AlertDialogCancel>
                   <Button onClick={() => { void confirmOptionSwitch(); }} disabled={optionSwitchSaving}>
-                    {recipe ? 'Substituir' : `Voltar à Opção ${optionSwitch.option + 1}`}
+                    {recipe ? 'Trocar pela receita' : `Voltar à Opção ${optionSwitch.option + 1}`}
                   </Button>
                 </AlertDialogFooter>
               </>);
@@ -1677,7 +1691,7 @@ const MinhasDietas = () => {
         {recipeData && recipesMeal != null && recipeInfo[recipesMeal] && (
           <MealRecipesSheet
             open
-            onOpenChange={(o) => { if (!o) setRecipesMeal(null); }}
+            onOpenChange={(o) => { if (!o) { setRecipesMeal(null); setRecipesEdit(false); } }}
             mealName={String(prescribedMeals[recipesMeal]?.name ?? 'Refeição')}
             dayLabel={WEEKDAY_LABELS[selectedWeekday]}
             isToday={selectedDate === trackingToday}
@@ -1688,6 +1702,8 @@ const MinhasDietas = () => {
             currentCode={(prescribedMeals[recipesMeal] as any)?.recipe?.bankCode ?? null}
             displayText={displayDictionary ? displayText : undefined}
             onSubstitute={(rec) => requestRecipeChange(recipesMeal, rec)}
+            currentMacros={optionEditedAt(recipesMeal) && currentMeals[recipesMeal] ? mealMacros(currentMeals[recipesMeal] as any) : null}
+            editRecipe={recipesEdit ? todayRecipeChoice(recipesMeal) : null}
           />
         )}
 
@@ -1745,7 +1761,8 @@ const MinhasDietas = () => {
                   prep={(prescribedMeals[i] as any)?.prep ?? null}
                   recipe={(prescribedMeals[i] as any)?.recipe ?? null}
                   recipeCount={recipeInfo[i]?.count ?? 0}
-                  onOpenRecipes={recipeInfo[i] ? () => setRecipesMeal(i) : undefined}
+                  onOpenRecipes={recipeInfo[i] ? () => { setRecipesEdit(false); setRecipesMeal(i); } : undefined}
+                  onAdjustRecipe={recipeInfo[i] && todayRecipeChoice(i) ? () => { setRecipesEdit(true); setRecipesMeal(i); } : undefined}
                 />
               );
             })}

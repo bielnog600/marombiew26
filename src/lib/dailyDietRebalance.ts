@@ -15,6 +15,7 @@
  * 100% deterministic — no AI, no network.
  */
 import type { ParsedFood, ParsedMeal } from './dietResultParser';
+import { portionRuleFor } from './mealBank';
 
 export interface Macros {
   kcal: number;
@@ -132,6 +133,24 @@ export const scaleFood = (food: ParsedFood, factor: number): ParsedFood => {
 };
 
 const clamp = (n: number) => Math.min(MAX_FACTOR, Math.max(MIN_FACTOR, n));
+
+/** Rebalance growth ceiling: never above 1.5× the prescribed amount. */
+export const REBALANCE_MAX_GROWTH = 1.5;
+const gramsOf = (qty: string): number | null => {
+  const m = String(qty ?? '').match(/^\s*([\d.,]+)\s*(g|gr|gramas?|ml)\b/i);
+  const n = m ? Number(m[1].replace(',', '.')) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+/** Largest factor a future food may reach: 1.5× and the food's portion ceiling (abacate ≤100 g, azeite 15 g…). */
+export const rebalanceGrowthCap = (food: ParsedFood): number => {
+  let cap = Math.min(MAX_FACTOR, REBALANCE_MAX_GROWTH);
+  const grams = gramsOf(food.qty);
+  if (grams) {
+    const max = portionRuleFor(String(food.food ?? '')).max;
+    if (max > 0) cap = Math.min(cap, Math.max(1, max / grams));
+  }
+  return cap;
+};
 
 /**
  * Adjust a meal so its macros approach `target`, scaling each food only on the
@@ -263,14 +282,23 @@ export const rebalanceFutureMeals = ({
     });
   }
 
-  for (let iteration = 0; iteration < 6; iteration++) {
+  const caps = new Map(entries.map((e) => [e.id, rebalanceGrowthCap(e.food)]));
+  for (let iteration = 0; iteration < 8; iteration++) {
     for (const key of keys) {
       let contributorSum = 0;
       let fixedSum = 0;
       const contributors: string[] = [];
+      // Foods already at their ceiling stop absorbing: the surplus goes to the
+      // other sources of the same macro, and what does not fit stays as residual.
+      const fixedNow = (id: string) => (factors.get(id) ?? 1) >= (caps.get(id) ?? MAX_FACTOR) - 1e-9;
+      const growing = (() => {
+        let have = 0;
+        for (const e of entries) have += foodMacros(e.food)[key] * (factors.get(e.id) ?? 1);
+        return remaining[key] > have;
+      })();
       for (const entry of entries) {
         const scaled = foodMacros(entry.food)[key] * (factors.get(entry.id) ?? 1);
-        if (entry.key === key && foodMacros(entry.food)[key] > 0) {
+        if (entry.key === key && foodMacros(entry.food)[key] > 0 && !(growing && fixedNow(entry.id))) {
           contributorSum += scaled;
           contributors.push(entry.id);
         } else {
@@ -281,7 +309,7 @@ export const rebalanceFutureMeals = ({
       const step = (remaining[key] - fixedSum) / contributorSum;
       if (!Number.isFinite(step) || step <= 0) continue;
       for (const id of contributors) {
-        factors.set(id, clamp((factors.get(id) ?? 1) * step));
+        factors.set(id, Math.min(caps.get(id) ?? MAX_FACTOR, clamp((factors.get(id) ?? 1) * step)));
       }
     }
   }

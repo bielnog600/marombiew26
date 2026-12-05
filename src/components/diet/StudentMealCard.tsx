@@ -114,6 +114,8 @@ interface StudentMealCardProps {
   recipeCount?: number;
   /** Abre a folha "Receitas para o <refeição>". */
   onOpenRecipes?: () => void;
+  /** Receita trocada hoje: "Ajustar" reabre o detalhe da receita em vez de editar os alimentos. */
+  onAdjustRecipe?: () => void;
   onSelectOption?: (optionIndex: number) => void;
   /** A opção atual já foi pesada ou alterada pelo aluno neste dia. */
   optionEdited?: boolean;
@@ -150,6 +152,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
   recipe,
   recipeCount = 0,
   onOpenRecipes,
+  onAdjustRecipe,
   studentId,
   dietPhase,
 }) => {
@@ -450,7 +453,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAdjustMode((v) => !v)}
+                  onClick={() => (onAdjustRecipe && !adjustMode ? onAdjustRecipe() : setAdjustMode((v) => !v))}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
                     adjustMode
                       ? 'bg-primary/15 text-primary'

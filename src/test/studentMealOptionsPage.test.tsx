@@ -10,8 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({
   write: vi.fn().mockResolvedValue(undefined), cache: vi.fn(), weighRows: [] as any[], plan: null as any,
   nextLog: null as any, user: { id: 'aluno-pesa' }, inserts: [] as any[], upserts: [] as any[],
-  bank: [] as any[], foods: [] as any[],
+  bank: [] as any[], foods: [] as any[], toast: vi.fn(),
 }));
+vi.mock('sonner', () => ({ toast: Object.assign(mock.toast, { success: mock.toast, error: vi.fn(), info: vi.fn(), warning: vi.fn() }), Toaster: () => null }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mock.user }) }));
 vi.mock('@/i18n', () => ({ useLanguage: () => ({ language: 'pt' }) }));
 vi.mock('@/lib/planTranslation', () => ({ translatePlanTexts: async () => null, getCachedPlanTranslation: () => null }));
@@ -101,7 +102,7 @@ beforeEach(() => {
   ];
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 30, 9)); // sexta, 09:00
-  localStorage.clear(); mock.write.mockClear(); mock.weighRows = []; mock.inserts = []; mock.upserts = [];
+  localStorage.clear(); mock.write.mockClear(); mock.toast.mockClear(); mock.weighRows = []; mock.inserts = []; mock.upserts = [];
   const lanche = { kcal: 206, p: 5, c: 43, g: 2.3 };
   const jantar = { kcal: 260, p: 5, c: 57, g: 0.6 };
   const target = { kcal: 466, p: 10, c: 100, g: 2.9 };
@@ -240,7 +241,7 @@ describe('Dieta do aluno — 3 opções por refeição', () => {
     expect(within(sheet).queryByTestId('recipe-LT06')).toBeNull();
     fireEvent.click(within(sheet).getByTestId('recipe-LT05'));
     const detail = await screen.findByTestId('recipe-detail');
-    expect(within(detail).getByTestId('recipe-compare')).toHaveTextContent('Refeição atual');
+    expect(within(detail).getByTestId('recipe-compare')).toHaveTextContent('Meta');
     expect(within(detail).getByTestId('recipe-ingredients')).toHaveTextContent('Banana');
     expect(within(detail).getByTestId('recipe-prep')).toHaveTextContent('Amassar a banana');
     expect(detail).toHaveTextContent('Troca só hoje. A tua dieta continua igual nos outros dias.');
@@ -264,10 +265,53 @@ describe('Dieta do aluno — 3 opções por refeição', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Trocar o lanche por esta receita?');
     expect(mock.inserts).toHaveLength(0);
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Substituir' })); });
+    expect(dialog).toHaveTextContent('Os alimentos que você colocou nesta refeição saem e entram os da receita. O registro antigo fica no histórico.');
+    expect(dialog).not.toHaveTextContent('pesagem desta refeição é apagada');
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Trocar pela receita' })); });
     await waitFor(() => expect(mock.inserts.some((i) => i.table === 'meal_weigh_logs')).toBe(true));
     expect(mock.inserts.find((i) => i.table === 'meal_weigh_logs')!.row.planned).toMatchObject({ cleared: true, receita: 'LT05' });
     await waitFor(() => expect(within(lancheCard()).getByTestId('meal-option-badge')).toHaveTextContent('Receita'));
+    expect(mock.toast).toHaveBeenCalledWith('Receita aplicada');
+    await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+    expect(mock.upserts.at(-1)?.row.edited_meta.__options['4-0']).toMatchObject({ n: 2, codigo: 'LT05', data: '2026-10-30' });
+  });
+
+  it('refeição pesada: a folha mostra a meta do plano e o que tem agora, e a meta escolhida vale no detalhe', async () => {
+    mock.weighRows = [weighedLanche];
+    render(<MinhasDietas />);
+    await screen.findByText('Lanche');
+    fireEvent.click(await within(lancheCard()).findByTestId('meal-recipes-card'));
+    const sheet = await screen.findByTestId('recipes-sheet');
+    expect(within(sheet).getByTestId('recipes-target-plan')).toHaveTextContent('Meta do plano: 206 kcal');
+    expect(within(sheet).getByTestId('recipes-target-now')).toHaveTextContent('O que você tem agora: 134 kcal');
+    expect(within(sheet).getByRole('button', { name: 'Bater com o plano' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(sheet).getByTestId('recipe-LT05'));
+    let detail = await screen.findByTestId('recipe-detail');
+    expect(within(detail).getByTestId('recipe-compare')).toHaveTextContent('Kcal206');
+    fireEvent.click(within(detail).getByRole('button', { name: 'Bater com o que tenho agora' }));
+    detail = screen.getByTestId('recipe-detail');
+    expect(within(detail).getByTestId('recipe-compare')).toHaveTextContent('Kcal134');
+  });
+
+  it('receita trocada hoje: "Ajustar" reabre o detalhe e "Atualizar receita de hoje" regrava a quantidade', async () => {
+    render(<MinhasDietas />);
+    await screen.findByText('Lanche');
+    fireEvent.click(await within(lancheCard()).findByTestId('meal-recipes-card'));
+    fireEvent.click(await screen.findByTestId('recipe-LT05'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Substituir o Lanche de hoje' }));
+    await waitFor(() => expect(within(lancheCard()).getByTestId('meal-option-badge')).toHaveTextContent('Receita'));
+    fireEvent.click(within(lancheCard()).getByRole('button', { name: 'Ajustar' }));
+    const detail = await screen.findByTestId('recipe-detail');
+    expect(screen.getByLabelText('Quantidade em porções')).toHaveValue('1');
+    fireEvent.change(screen.getByLabelText('Quantidade em porções'), { target: { value: '1,05' } });
+    const update = within(detail).getByRole('button', { name: 'Atualizar receita de hoje' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    fireEvent.click(update);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mock.toast).toHaveBeenCalledWith('Receita atualizada');
+    await act(async () => { await new Promise((r) => setTimeout(r, 1300)); });
+    const itens = mock.upserts.at(-1)?.row.edited_meta.__options['4-0'].itens;
+    expect(itens.find((i: any) => i.name === 'Banana').qtyGrams).toBe(105);
   });
 
   const openLancheSheet = async () => {

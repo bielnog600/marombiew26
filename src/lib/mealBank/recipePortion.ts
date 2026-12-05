@@ -352,3 +352,34 @@ export const adjustRecipeToTarget = (
     : 'Os alimentos da tua ficha não fecham todas as faixas.';
   return { ...out, closest: true, explanation: `Combinação mais próxima: ${recipeShortfallText(near.best.totals, target)}. ${reason}` };
 };
+
+/**
+ * Reopen a recipe already swapped in for the day: portions from the saved recipe
+ * grams over the registered serving (0.25 steps), and everything else as sides —
+ * extra grams of a recipe ingredient stay a "+ mais X" side, so nothing saved is lost.
+ */
+export const recipeEditState = (base: StudentRecipe, saved: MealOptionItem[]): { factor: number; sides: MealOptionItem[] } => {
+  const own = base.fit.option.items;
+  const ownIds = new Set(own.map((item) => item.foodId).filter(Boolean));
+  const savedOwn = saved.filter((item) => item.foodId && ownIds.has(item.foodId));
+  const ratios = own
+    .filter((item) => item.qtyGrams >= 10)
+    .map((item) => {
+      const grams = savedOwn.filter((s) => s.foodId === item.foodId).reduce((sum, s) => sum + s.qtyGrams, 0);
+      return grams / item.qtyGrams;
+    })
+    .filter((x) => x > 0);
+  const savedGrams = savedOwn.reduce((sum, s) => sum + s.qtyGrams, 0);
+  const baseGrams = recipeTotalGrams(base);
+  const raw = ratios.length ? Math.min(...ratios) : baseGrams > 0 ? savedGrams / baseGrams : 1;
+  const factor = Math.max(0.25, Math.round(raw * 4) / 4);
+  const sides: MealOptionItem[] = [];
+  for (const item of own) {
+    const grams = savedOwn.filter((s) => s.foodId === item.foodId).reduce((sum, s) => sum + s.qtyGrams, 0);
+    const extra = Math.round(grams - Math.max(1, Math.round(item.qtyGrams * factor)));
+    const ref = savedOwn.find((s) => s.foodId === item.foodId);
+    if (ref && extra >= 3) sides.push(resizeRecipeItem(ref, extra));
+  }
+  for (const item of saved) if (!(item.foodId && ownIds.has(item.foodId)) && item.qtyGrams > 0) sides.push(resizeRecipeItem(item, item.qtyGrams));
+  return { factor, sides };
+};
