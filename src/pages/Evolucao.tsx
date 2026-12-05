@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import { removeCache } from '@/lib/offlineCache';
 
 type Period = '7D' | '1M' | '3M' | '6M' | '1A' | 'Todo';
 
@@ -111,6 +112,7 @@ const Evolucao = () => {
       toast.error('Erro ao salvar: ' + error.message);
       return;
     }
+    void removeCache(`weight:${user.id}`);
     toast.success('Peso registrado!');
     setDialogOpen(false);
     setPesoInput('');

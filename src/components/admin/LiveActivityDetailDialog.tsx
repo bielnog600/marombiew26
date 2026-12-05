@@ -19,6 +19,7 @@ import { createWorkoutLogTransition } from '@/lib/adminWorkoutLogTransition';
 import { liveAgo, liveCurrent, liveFreshness, nextLastSet, type LiveSetRef } from '@/lib/liveWorkoutProgress';
 import { ExerciseProgressSummary, type ExerciseProgressData } from './ExerciseProgressSummary';
 import { diffMealFoods, foodName, sumMeals, type OverrideMeal } from '@/lib/studentDietOverrideDiff';
+import { fetchLatestWeightKg } from '@/lib/latestWeight';
 import { WATER_STEP_ML, waterGoalMlFor, DEFAULT_WATER_GOAL_GLASSES } from '@/hooks/useDailyTracking';
 
 export type ActivityKind = 'workout_start' | 'workout_end' | 'water' | 'meal' | 'workout_done' | 'student_today';
@@ -66,20 +67,15 @@ const useStudentDay = (studentId: string, date: string) => {
       return t ? { ...t, meals_completed: Array.isArray(t.meals_completed) ? (t.meals_completed as number[]) : [] } : null;
     };
     const load = async () => {
-      const [tracking, { data: dieta }, { data: assess }, { data: sess }] = await Promise.all([
+      const [tracking, { data: dieta }, weightKg, { data: sess }] = await Promise.all([
         loadTracking(),
         supabase.from('ai_plans').select('id, conteudo, conteudo_json, protocols, is_draft')
           .eq('student_id', studentId).eq('tipo', 'dieta').eq('is_draft', false)
           .order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false })
           .limit(1).maybeSingle(),
-        supabase.from('assessments').select('id').eq('student_id', studentId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+        fetchLatestWeightKg(studentId),
         supabase.from('workout_sessions').select('id').eq('student_id', studentId).gte('started_at', `${date}T00:00:00`).limit(1),
       ]);
-      let weightKg: number | null = null;
-      if (assess?.id) {
-        const { data: a } = await supabase.from('anthropometrics').select('peso').eq('assessment_id', assess.id).maybeSingle();
-        weightKg = a?.peso ? Number(a.peso) : null;
-      }
       const { data: ov } = dieta ? await supabase.from('student_diet_overrides').select('groups, substitutions').eq('plan_id', dieta.id).maybeSingle() : { data: null };
       const diet = buildActivityDiet(dieta, ov);
       if (alive) setData({ tracking, ...diet, weightKg, trainedToday: (sess ?? []).length > 0 });
@@ -188,7 +184,7 @@ const WaterView: React.FC<{ a: ActivityRef; addedGlasses?: number }> = ({ a, add
       <div className="rounded-xl border border-border p-3 space-y-2">
         <p className="text-sm"><strong>{(ml / 1000).toFixed(2).replace('.', ',')} L</strong> de {(goal / 1000).toFixed(2).replace('.', ',')} L hoje ({pct}%)</p>
         <div className="h-2 rounded-full bg-secondary overflow-hidden"><div className="h-full bg-primary transition-all" style={{ width: `${pct}%` }} /></div>
-        <p className="text-[11px] text-muted-foreground">{glasses} copo{glasses === 1 ? '' : 's'} de 250 ml{d.trainedToday ? ' · meta de dia de treino' : ''}{!d.weightKg ? ' · meta padrão (sem peso na avaliação)' : ''}</p>
+        <p className="text-[11px] text-muted-foreground">{glasses} copo{glasses === 1 ? '' : 's'} de 250 ml{d.trainedToday ? ' · meta de dia de treino' : ''}{!d.weightKg ? ' · meta padrão (sem peso registrado)' : ''}</p>
       </div>
     </div>
   );

@@ -5,22 +5,22 @@ import { useEventTracking } from '@/hooks/useEventTracking';
 import { writeWithFallback } from '@/lib/offlineQueue';
 import { fetchWithCache, setCache } from '@/lib/offlineCache';
 import { toast } from '@/hooks/use-toast';
+import { fetchLatestWeightKg } from '@/lib/latestWeight';
 import { localDateKey, getWeekRange, emptyDailyTracking, normalizeDailyTracking, canRegisterTrackingDate, type DailyTracking } from '@/lib/localTrackingWeek';
 
 // Single source of truth for water units
 export const WATER_STEP_ML = 250;
 export const DEFAULT_WATER_GOAL_GLASSES = 8;
-// Meta diária: 35 ml/kg; em dia de treino +500 ml; múltiplo de 250 ml; entre 2 L e 4,5 L.
-export const ML_PER_KG_REST = 35;
+// Meta diária: 50 ml/kg (peso mais recente); em dia de treino +500 ml; múltiplo de 250 ml; mínimo 2 L, sem teto.
+export const ML_PER_KG_REST = 50;
 export const TRAINING_DAY_EXTRA_ML = 500;
 export const WATER_GOAL_MIN_ML = 2000;
-export const WATER_GOAL_MAX_ML = 4500;
 
-/** Meta de água em ml (múltiplo de 250 ml, 2–4,5 L). */
+/** Meta de água em ml (múltiplo de 250 ml, mínimo 2 L). */
 export function waterGoalMlFor(weightKg: number, isTrainingDay: boolean): number {
   const raw = weightKg * ML_PER_KG_REST + (isTrainingDay ? TRAINING_DAY_EXTRA_ML : 0);
   const rounded = Math.round(raw / WATER_STEP_ML) * WATER_STEP_ML;
-  return Math.min(WATER_GOAL_MAX_ML, Math.max(WATER_GOAL_MIN_ML, rounded));
+  return Math.max(WATER_GOAL_MIN_ML, rounded);
 }
 
 export function useDailyTracking(opts?: { isTrainingDay?: boolean; date?: string }) {
@@ -75,13 +75,7 @@ export function useDailyTracking(opts?: { isTrainingDay?: boolean; date?: string
             if (error) throw error;
             return data ?? [];
           }),
-          fetchWithCache(`weight:${user.id}`, async () => {
-            const { data: assessment } = await supabase.from('assessments').select('id').eq('student_id', user.id)
-              .order('created_at', { ascending: false }).limit(1).maybeSingle();
-            if (!assessment) return null;
-            const { data: anthro } = await supabase.from('anthropometrics').select('peso').eq('assessment_id', assessment.id).maybeSingle();
-            return anthro?.peso ? Number(anthro.peso) : null;
-          }),
+          fetchWithCache(`weight:${user.id}`, () => fetchLatestWeightKg(user.id)),
         ]);
         if (cancelled) return;
         const next: Record<string, DailyTracking> = {};
