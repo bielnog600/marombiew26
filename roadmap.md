@@ -1,5 +1,10 @@
 # Roadmap
 
+## Reparação urgente da duração dos treinos
+- [x] Duração pelo maior intervalo início→fim/atividade/série ou primeira→última série, limitada a 240 min no armazenamento; guardiões e fechamento preservam horários finais.
+- [x] Recuperadas 831 sessões (743 aluno + 88 admin); 1.205 continuam curtas (1.172 com <3 séries, 33 com ≥3 mas <10 min). Henrique 30/11 e 02/12 completed. Origens antigas não têm backup anterior à 0060: manual só nos admin com evidência de finalização ou formato legado; demais auto.
+- [x] 89 testes passaram; conta temporária autenticada confirmou lote manual/auto de 50 min, repetição idempotente e curto excluído, com leitura no Perfil; compilação OK.
+
 ## Dieta do aluno — resumos e totais atuais
 - [x] Mesma fonte dos cards para comparação de receitas e diferença diária; comparação só em edição/pesagem com diferença >1 kcal.
 - [x] Resumo pelos alimentos atuais, números arredondados e gramas inteiras nas novas edições.

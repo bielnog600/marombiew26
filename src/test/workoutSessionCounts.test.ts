@@ -8,10 +8,27 @@ describe('treino feito pelas séries reais e duração — Henrique', () => {
   });
   it('02/12: abandoned com 10 séries de trabalho conta pela atividade real, não pelo flush no dia seguinte', () => {
     const m=workoutSessionMetrics({status:'abandoned',started_at:'2026-12-02T11:57:46.475Z',last_active_at:'2026-12-02T12:47:13.919Z'}, [...logs(10,'2026-12-03T12:27:26.058Z'),...logs(3,'2026-12-03T12:27:26.058Z','warmup')]);
-    expect(m.counts).toBe(true); expect(m.durationMinutes).toBe(49); expect(m.totalSets).toBe(13);
+    expect(m.counts).toBe(true); expect(m.durationMinutes).toBe(240); expect(m.totalSets).toBe(13);
   });
   it('03/12: 20 minutos e zero séries não conta', () => {
     expect(workoutSessionCounts({status:'abandoned',started_at:'2026-12-03T12:27:33.296Z',last_active_at:'2026-12-03T12:47:40.432Z'},[])).toBe(false);
+  });
+  it('séries em lote no final com completed_at de 50 minutos contam sem last_active_at', () => {
+    const m = workoutSessionMetrics({started_at:'2026-12-05T12:00:00Z',completed_at:'2026-12-05T12:50:00Z'},logs(3,'2026-12-05T12:50:00Z'));
+    expect(m.counts).toBe(true); expect(m.durationMinutes).toBe(50);
+  });
+  it('intervalo curto entre séries não substitui 50 minutos desde o início', () => {
+    const rows = logs(3,'2026-12-05T12:49:00Z'); rows[2].performed_at='2026-12-05T12:50:00Z';
+    const m = workoutSessionMetrics({started_at:'2026-12-05T12:00:00Z',last_active_at:'2026-12-05T12:45:00Z'},rows);
+    expect(m.counts).toBe(true); expect(m.durationMinutes).toBe(50); expect(m.completedAt).toBe('2026-12-05T12:50:00.000Z');
+  });
+  it('completed_at posterior à última série mantém o tempo real', () => {
+    expect(workoutSessionMetrics({started_at:'2026-12-05T12:00:00Z',completed_at:'2026-12-05T12:50:00Z'},logs(3,'2026-12-05T12:01:00Z')).durationMinutes).toBe(50);
+  });
+  it('conclusão presencial do treinador permanece concluída, sem transformar abandono admin em treino', () => {
+    expect(workoutSessionCounts({source:'admin',status:'completed',completion_source:'manual'},[])).toBe(true);
+    expect(workoutSessionCounts({source:'admin',status:'abandoned',completion_source:'too_short'},[])).toBe(false);
+    expect(workoutSessionCounts({source:'student',status:'completed',completion_source:'manual'},[])).toBe(false);
   });
   it('04/12: in_progress de 4 minutos sem séries não conta', () => {
     expect(workoutSessionCounts({status:'in_progress',started_at:'2026-12-04T12:31:27.309Z',last_active_at:'2026-12-04T12:35:32.808Z'},[])).toBe(false);

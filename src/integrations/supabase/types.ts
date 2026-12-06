@@ -4911,6 +4911,7 @@ export type Database = {
           total_sets: number | null
           total_volume_kg: number | null
           updated_at: string
+          workout_count_repair_snapshot: Json | null
         }
         ComputedFields: never
         Insert: {
@@ -4942,6 +4943,7 @@ export type Database = {
           total_sets?: number | null
           total_volume_kg?: number | null
           updated_at?: string
+          workout_count_repair_snapshot?: Json | null
         }
         Update: {
           avg_rpe?: number | null
@@ -4972,6 +4974,7 @@ export type Database = {
           total_sets?: number | null
           total_volume_kg?: number | null
           updated_at?: string
+          workout_count_repair_snapshot?: Json | null
         }
         Relationships: [
           {
@@ -5314,6 +5317,16 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      real_workout_duration_seconds: {
+        Args: {
+          _active: string
+          _completed: string
+          _first: string
+          _last: string
+          _start: string
+        }
+        Returns: number
       }
       real_workout_set_volume: {
         Args: { _parts: Json; _reps: number; _weight: number }

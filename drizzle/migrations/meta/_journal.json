@@ -456,6 +456,13 @@
       "when": 1796515179421,
       "tag": "0064_preserve_workout_method_volume",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796515621905,
+      "tag": "0065_repair_batched_workout_duration",
+      "breakpoints": true
     }
   ]
 }

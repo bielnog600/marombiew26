@@ -5,6 +5,9 @@ export const WORKOUT_IDLE_MS = 2 * 60 * 60 * 1000;
 export interface WorkoutCountSession {
   started_at?: string | null;
   last_active_at?: string | null;
+  completed_at?: string | null;
+  completed_at_real?: string | null;
+  source?: string | null;
   counts_as_workout?: boolean | null;
   completion_source?: string | null;
   status?: string;
@@ -23,17 +26,20 @@ export function workoutSessionMetrics(session: WorkoutCountSession, logs: Workou
   const first = times.length ? Math.min(...times) : null;
   const last = times.length ? Math.max(...times) : null;
   const start = time(session.started_at);
-  const active = time(session.last_active_at);
+  const ends = [time(session.last_active_at), time(session.completed_at), last].filter((t): t is number => t != null);
+  const active = ends.length ? Math.max(...ends) : null;
   const logSpan = first != null && last != null ? Math.max(0, last - first) : 0;
   const activitySpan = start != null && active != null ? Math.max(0, active - start) : 0;
   const work = logs.filter(l => l.set_type == null || l.set_type === 'work');
   return {
-    counts: work.length >= MIN_WORKOUT_SETS && Math.max(logSpan, activitySpan) >= MIN_WORKOUT_MINUTES * 60000,
+    counts: (work.length >= MIN_WORKOUT_SETS && Math.max(logSpan, activitySpan) >= MIN_WORKOUT_MINUTES * 60000)
+      || (session.source === 'admin' && session.status === 'completed'
+        && (session.completed_at_real != null || (session.completion_source ?? 'manual') === 'manual')),
     workSets: work.length,
     totalSets: logs.length,
     exercisesCompleted: new Set(logs.map(l => l.exercise_name).filter(Boolean)).size,
-    durationMinutes: Math.floor((logSpan > 0 ? logSpan : activitySpan) / 60000),
-    completedAt: last != null ? new Date(last).toISOString() : session.last_active_at ?? session.started_at ?? null,
+    durationMinutes: Math.min(240, Math.floor(Math.max(logSpan, activitySpan) / 60000)),
+    completedAt: active != null ? new Date(active).toISOString() : session.started_at ?? null,
     totalVolumeKg: work.reduce((v,l) => v + (Array.isArray(l.sub_records) && l.sub_records.length
       ? l.sub_records.reduce((sum, part) => sum + (part?.completed === false ? 0 : (parseFloat(String(part?.weight ?? '').replace(',', '.')) || 0) * (Number(part?.reps) || 0)), 0)
       : (l.weight_kg ?? 0) * (l.reps ?? 0)), 0),
