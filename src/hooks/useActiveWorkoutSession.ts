@@ -1,3 +1,4 @@
+import { resolveStaleWorkoutSessionsThrottled } from '@/lib/workoutSessionResolution';
 import { useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -69,9 +70,10 @@ export function useActiveWorkoutSession() {
       setLoading(false);
       return;
     }
+    await resolveStaleWorkoutSessionsThrottled(user.id);
     const { data, error } = await supabase
       .from('workout_sessions')
-      .select('id, student_id, plan_id, day_name, phase, started_at, created_at, last_active_at, session_state, status')
+      .select('id, student_id, plan_id, day_name, phase, started_at, created_at, last_active_at, session_state, status, counts_as_workout, completion_source')
       .eq('student_id', user.id)
       .eq('status', 'in_progress')
       .order('started_at', { ascending: false })

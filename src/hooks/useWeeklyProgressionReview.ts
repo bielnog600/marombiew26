@@ -124,7 +124,7 @@ export const useWeeklyProgressionReview = () => {
 
         // Sessão comparável mais recente (completa) para leitura do RPE real.
         const studentSessions = sessionsByStudent.get(student.user_id) ?? [];
-        const latestSession = studentSessions.find((s: any) => s.status === 'completed') || studentSessions[0] || null;
+        const latestSession = studentSessions.find((s: any) => s.counts_as_workout === true) || studentSessions[0] || null;
 
         const attention = buildAttentionPriority({
           sessionStatus: latestSession?.status ?? null,

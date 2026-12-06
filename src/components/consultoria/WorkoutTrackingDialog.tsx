@@ -59,7 +59,7 @@ const WorkoutTrackingDialog: React.FC<Props> = ({ studentId, studentName, studen
       const since = new Date();
       since.setDate(since.getDate() - HISTORY_DAYS);
       const { data } = await supabase
-        .from('exercise_set_logs')
+        .from('workout_progression_logs')
         .select('exercise_name, weight_kg, reps, rir, rpe, set_type, set_number, performed_at, session_id')
         .eq('student_id', studentId)
         .gte('performed_at', since.toISOString())

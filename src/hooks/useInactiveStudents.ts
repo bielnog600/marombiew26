@@ -35,7 +35,7 @@ export const useInactiveStudents = (minDays = 3) => {
         supabase.from('profiles').select('user_id, nome, telefone').in('user_id', ids),
         supabase.from('student_events').select('student_id, created_at').in('student_id', ids)
           .order('created_at', { ascending: false }).limit(2000),
-        supabase.from('workout_sessions').select('student_id, completed_at, started_at').in('student_id', ids)
+        supabase.from('workout_sessions').select('student_id, completed_at, started_at, counts_as_workout, completion_source').in('student_id', ids)
           .order('started_at', { ascending: false }).limit(2000),
         supabase.from('daily_tracking').select('student_id, updated_at').in('student_id', ids)
           .order('updated_at', { ascending: false }).limit(2000),

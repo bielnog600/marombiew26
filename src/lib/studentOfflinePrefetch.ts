@@ -60,14 +60,14 @@ export async function prefetchStudentOfflineData(userId: string): Promise<boolea
       coreReady = true;
 
       const [logsRes, sessionsRes, incrementsRes, recentRes, activeRes, cardioDoneRes] = await Promise.all([
-        supabase.from('exercise_set_logs').select('exercise_name, weight_kg, reps, rir, rpe, set_type, set_number, performed_at, session_id, phase, sub_records')
+        supabase.from('workout_progression_logs').select('exercise_name, weight_kg, reps, rir, rpe, set_type, set_number, performed_at, session_id, phase, sub_records')
           .eq('student_id', userId).gte('performed_at', since).order('performed_at', { ascending: false }).order('set_number', { ascending: true }).limit(6000),
-        supabase.from('workout_sessions').select('id, plan_id, phase, started_at, completed_at, avg_rpe')
+        supabase.from('workout_sessions').select('id, plan_id, phase, started_at, completed_at, avg_rpe, counts_as_workout, completion_source')
           .eq('student_id', userId).gte('started_at', since).order('started_at', { ascending: false }).limit(400),
         supabase.from('student_load_increments').select('exercise_key, increment_kg').eq('student_id', userId),
-        supabase.from('workout_sessions').select('id, duration_minutes, exercises_completed, total_exercises, completed_at, day_name, phase')
+        supabase.from('workout_sessions').select('id, duration_minutes, exercises_completed, total_exercises, completed_at, day_name, phase, counts_as_workout, completion_source').eq('counts_as_workout', true)
           .eq('student_id', userId).order('completed_at', { ascending: false }).limit(5),
-        supabase.from('workout_sessions').select('id, student_id, plan_id, day_name, phase, started_at, created_at, last_active_at, session_state, status')
+        supabase.from('workout_sessions').select('id, student_id, plan_id, day_name, phase, started_at, created_at, last_active_at, session_state, status, counts_as_workout, completion_source')
           .eq('student_id', userId).eq('status', 'in_progress').order('started_at', { ascending: false }).limit(1).maybeSingle(),
         supabase.from('cardio_sessions').select('id, completed_at, duration_seconds, rpe, plan_id, protocol_index, protocol_name')
           .eq('student_id', userId).eq('status', 'completed').not('completed_at', 'is', null).order('completed_at', { ascending: false }).limit(60),

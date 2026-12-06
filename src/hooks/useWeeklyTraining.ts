@@ -78,9 +78,9 @@ export const useWeeklyTraining = (
           readProgressionLogs([plan.student_id], new Date(Date.now() - 180 * 86400000).toISOString()).then(data => ({ data })),
           supabase
             .from('workout_sessions')
-            .select('id, status, completed_at, started_at, created_at, plan_id, phase')
+            .select('id, status, completed_at, started_at, created_at, plan_id, phase, counts_as_workout, completion_source')
             .eq('student_id', plan.student_id)
-            .in('status', ['completed', 'partial', 'abandoned'])
+            .eq('counts_as_workout', true)
             .gte('completed_at', from)
             .lt('completed_at', to),
         ]);

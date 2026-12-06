@@ -39,6 +39,7 @@ import {
   type WeekContexts,
 } from './weekContext';
 import type { TrainingPhase } from './trainingPhase';
+import { workoutSessionCounts } from './workoutSessionCounts';
 
 /** Log cru vindo de exercise_set_logs (superset de AdherenceLog + ExerciseLog). */
 export interface RawSetLog extends ExerciseLog {
@@ -156,6 +157,7 @@ const selectLogsForContext = (
 
   for (const l of logs) {
     const s = l.session_id ? sessionsById.get(l.session_id) : undefined;
+    if (s && !workoutSessionCounts(s)) continue;
     const itemPhase = s?.phase ?? l.phase;
     const itemPlanId = s?.plan_id ?? null;
 
@@ -245,7 +247,7 @@ export const buildWeeklyTrainingReport = (
 
   const progression = buildProgressionReport(
     cur.logs,
-    logs.filter(l => !cur.logs.includes(l) && l.phase !== 'deload' && !cur.logs.some(c => c.session_id && c.session_id === l.session_id)),
+    logs.filter(l => (!l.session_id || !sessionsById.has(l.session_id) || workoutSessionCounts(sessionsById.get(l.session_id) ?? {})) && !cur.logs.includes(l) && l.phase !== 'deload' && !cur.logs.some(c => c.session_id && c.session_id === l.session_id)),
     plannedDays,
   );
   let performance = buildPerformanceSummary(progression.performances);

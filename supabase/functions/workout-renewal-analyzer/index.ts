@@ -72,12 +72,12 @@ async function gatherContext(supabase: any, plan: any) {
   ] = await Promise.all([
     supabase
       .from("workout_sessions")
-      .select("id, status, completed_at, started_at, duration_minutes, exercises_completed, total_exercises, total_sets, total_volume_kg, avg_rpe, day_name, phase")
+      .select("id, status, completed_at, started_at, duration_minutes, exercises_completed, total_exercises, total_sets, total_volume_kg, avg_rpe, day_name, phase, counts_as_workout, completion_source")
       .eq("student_id", studentId)
       .gte("completed_at", sinceIso)
       .order("completed_at", { ascending: false }),
     supabase
-      .from("exercise_set_logs")
+      .from("workout_progression_logs")
       .select("exercise_name, muscle_group, set_number, reps, weight_kg, rpe, performed_at")
       .eq("student_id", studentId)
       .gte("performed_at", sinceIso)
@@ -108,8 +108,8 @@ async function gatherContext(supabase: any, plan: any) {
   ]);
 
   const sessionsInPeriod = sessions ?? [];
-  const completedSessions = sessionsInPeriod.filter((s: any) => s.status === "completed");
-  const abandonedSessions = sessionsInPeriod.filter((s: any) => s.status !== "completed");
+  const completedSessions = sessionsInPeriod.filter((s: any) => s.counts_as_workout === true);
+  const abandonedSessions = sessionsInPeriod.filter((s: any) => s.counts_as_workout !== true);
   
   const sessionsStarted = sessionsInPeriod.length;
   const sessionsFinished = completedSessions.length;

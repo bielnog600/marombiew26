@@ -28,9 +28,9 @@ export function useProgressionTelemetry({ studentId, days = 30 }: Params) {
       // Query 1: workout_sessions (completed only)
       const { data: sessions, error: sessionError } = await supabase
         .from('workout_sessions')
-        .select('id, student_id, plan_id, phase, session_state, source, executed_by, session_mode, started_at, completed_at, status')
+        .select('id, student_id, plan_id, phase, session_state, source, executed_by, session_mode, started_at, completed_at, status, counts_as_workout, completion_source')
         .eq('student_id', studentId)
-        .eq('status', 'completed')
+        .eq('counts_as_workout', true)
         .gte('completed_at', since)
         .order('completed_at', { ascending: false });
 

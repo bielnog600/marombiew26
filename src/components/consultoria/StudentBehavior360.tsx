@@ -1,3 +1,4 @@
+import { workoutSessionCounts, workoutCompletionLabel } from '@/lib/workoutSessionCounts';
 import React, { useEffect, useMemo, useState } from 'react';
 import { isPreparationLogSetType } from '@/lib/setTypes';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,7 +22,7 @@ interface Props {
 
 interface Data {
   events: { event_type: string; created_at: string; metadata: any }[];
-  sessions: { id: string; status: string; completed_at: string; started_at: string | null; day_name: string | null; duration_minutes: number; total_volume_kg: number | null; avg_rpe: number | null; total_sets: number | null; exercises_completed: number; total_exercises: number }[];
+  sessions: { id: string; counts_as_workout: boolean; completion_source: string | null; status: string; completed_at: string; started_at: string | null; day_name: string | null; duration_minutes: number; total_volume_kg: number | null; avg_rpe: number | null; total_sets: number | null; exercises_completed: number; total_exercises: number }[];
   setLogs: { exercise_name: string; weight_kg: number | null; reps: number | null; performed_at: string; rpe: number | null; set_type?: string | null }[];
   tracking: { date: string; water_glasses: number; meals_completed: any; workout_completed: boolean }[];
   alerts: { id: string; title: string; description: string | null; priority: string; status: string; created_at: string; category: string }[];
@@ -63,7 +64,7 @@ const StudentBehavior360: React.FC<Props> = ({ studentId, studentName }) => {
 
     const [evRes, sesRes, logsRes, trkRes, alertsRes, notifRes] = await Promise.all([
       supabase.from('student_events').select('event_type, created_at, metadata').eq('student_id', studentId).gte('created_at', since).order('created_at', { ascending: false }).limit(500),
-      supabase.from('workout_sessions').select('id, status, completed_at, started_at, day_name, duration_minutes, total_volume_kg, avg_rpe, total_sets, exercises_completed, total_exercises').eq('student_id', studentId).order('completed_at', { ascending: false }).limit(50),
+      supabase.from('workout_sessions').select('id, status, completed_at, started_at, day_name, duration_minutes, total_volume_kg, avg_rpe, total_sets, exercises_completed, total_exercises, counts_as_workout, completion_source').eq('student_id', studentId).order('completed_at', { ascending: false }).limit(50),
       supabase.from('exercise_set_logs').select('exercise_name, weight_kg, reps, performed_at, rpe, set_type').eq('student_id', studentId).gte('performed_at', since).order('performed_at', { ascending: false }).limit(500),
       supabase.from('daily_tracking').select('date, water_glasses, meals_completed, workout_completed').eq('student_id', studentId).gte('date', trackingSince).order('date', { ascending: false }),
       supabase.from('behavioral_alerts').select('id, title, description, priority, status, created_at, category').eq('student_id', studentId).order('created_at', { ascending: false }).limit(20),
@@ -132,7 +133,7 @@ const StudentBehavior360: React.FC<Props> = ({ studentId, studentName }) => {
     const accessHistory = appOpens;
 
     // Workouts
-    const completed = data.sessions.filter(s => s.status === 'completed');
+    const completed = data.sessions.filter(s => workoutSessionCounts(s));
     const abandoned = data.sessions.filter(s => s.status === 'abandoned');
     const workoutToday = completed.some(s => s.completed_at.slice(0, 10) === today);
     const compLast7 = completed.filter(s => new Date(s.completed_at) >= last7);
@@ -374,14 +375,14 @@ const StudentBehavior360: React.FC<Props> = ({ studentId, studentName }) => {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="text-xs font-medium truncate">{s.day_name || 'Treino'}</p>
-                          {s.status === 'completed' ? (
+                          {workoutSessionCounts(s) ? (
                             <Badge variant="outline" className="bg-emerald-500/10 text-emerald-500 border-emerald-500/30 text-[9px]">OK</Badge>
                           ) : (
-                            <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/30 text-[9px]">{s.status}</Badge>
+                            <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/30 text-[9px]">{workoutCompletionLabel(s)}</Badge>
                           )}
                         </div>
                         <p className="text-[10px] text-muted-foreground">
-                          {format(new Date(s.completed_at), "dd/MM HH:mm", { locale: ptBR })} · {s.duration_minutes}min · {s.exercises_completed}/{s.total_exercises} ex · {s.total_sets ?? 0} séries
+                          {workoutCompletionLabel(s)} · {format(new Date(s.completed_at || s.started_at || Date.now()), "dd/MM HH:mm", { locale: ptBR })} · {s.duration_minutes}min · {s.exercises_completed}/{s.total_exercises} ex · {s.total_sets ?? 0} séries
                           {s.avg_rpe ? ` · RPE ${s.avg_rpe}` : ''}
                           {s.total_volume_kg ? ` · ${Math.round(Number(s.total_volume_kg))}kg vol` : ''}
                         </p>

@@ -95,7 +95,7 @@ const Perfil = () => {
     setStudentProfile(studentData);
 
     const { data: sessions } = await fetchWithCache(`sessions:recent:${user!.id}`, async () => {
-      const { data } = await supabase.from('workout_sessions').select('id, duration_minutes, exercises_completed, total_exercises, completed_at, day_name, phase').eq('student_id', user!.id).order('completed_at', { ascending: false }).limit(5);
+      const { data } = await supabase.from('workout_sessions').select('id, duration_minutes, exercises_completed, total_exercises, completed_at, day_name, phase, counts_as_workout, completion_source').eq('counts_as_workout', true).eq('student_id', user!.id).order('completed_at', { ascending: false }).limit(5);
       return data;
     });
     setRecentSessions((sessions ?? []) as RecentSession[]);

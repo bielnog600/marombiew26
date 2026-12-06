@@ -435,7 +435,7 @@ async function resumoDoDia(supabase: Db, data: string, studentId: string | null)
   let consulta = supabase
     .from("workout_sessions")
     .select(
-      "id, student_id, day_name, phase, status, duration_minutes, exercises_completed, total_exercises, total_sets, total_volume_kg, avg_rpe, started_at, started_at_real, completed_at, completed_at_real, executed_by, session_mode, created_at",
+      "id, student_id, day_name, phase, status, duration_minutes, exercises_completed, total_exercises, total_sets, total_volume_kg, avg_rpe, started_at, started_at_real, completed_at, completed_at_real, executed_by, session_mode, created_at, counts_as_workout, completion_source",
     )
     .or(
       `and(started_at.gte.${de},started_at.lt.${ate}),and(started_at.is.null,created_at.gte.${de},created_at.lt.${ate})`,
@@ -445,7 +445,7 @@ async function resumoDoDia(supabase: Db, data: string, studentId: string | null)
   const { data: sessoesBrutas, error: erroSessoes } = await consulta;
   if (erroSessoes) throw new Error(erroSessoes.message);
   const todas = (sessoesBrutas ?? []) as Rec[];
-  const sessoes = todas.filter((s) => s.status !== "abandoned");
+  const sessoes = todas.filter((s) => s.counts_as_workout === true);
   const abandonadas = todas.length - sessoes.length;
 
   // Séries registradas das sessões (para exercícios, volume e melhor série).

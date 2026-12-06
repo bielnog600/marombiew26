@@ -1,3 +1,4 @@
+import { workoutSessionCounts } from '@/lib/workoutSessionCounts';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { readConsultoriaTrainingData, CONSULTORIA_TRAINING_QUERY_KEY, CONSULTORIA_STALE_TIME_MS } from '@/lib/consultoriaTrainingData';
 import { readProgressionLogs, PROGRESSION_LOG_COLUMNS } from '@/lib/progressionHistory';
@@ -215,11 +216,11 @@ async function buildWeeklySummaries(queryClient: QueryClient): Promise<StudentWe
     : shared.logs).filter(l => activeSet.has(l.student_id) && ids.includes(l.student_id) && l.performed_at >= batchFrom.toISOString());
   const sessionRows = batchFrom.toISOString() < shared.historyStart
     ? (await supabase.from('workout_sessions')
-      .select('id, student_id, status, completed_at, started_at, created_at, plan_id, phase, avg_rpe')
-      .in('student_id', ids).in('status', ['completed', 'partial', 'abandoned'])
+      .select('id, student_id, status, completed_at, started_at, created_at, plan_id, phase, avg_rpe, counts_as_workout, completion_source')
+      .in('student_id', ids).eq('counts_as_workout', true)
       .gte('completed_at', batchFrom.toISOString()).lt('completed_at', batchTo.toISOString())).data
     : shared.sessions.filter(s => ids.includes(s.student_id)
-      && ['completed', 'partial', 'abandoned'].includes(s.status)
+      && workoutSessionCounts(s)
       && s.completed_at != null && s.completed_at >= batchFrom.toISOString()
       && s.completed_at < batchTo.toISOString());
 

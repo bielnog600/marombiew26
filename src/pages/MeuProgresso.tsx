@@ -123,14 +123,14 @@ const MeuProgresso: React.FC = () => {
     const sinceISO = since?.toISOString() ?? '';
 
     const { data: logsData } = await fetchWithCache(`set_logs:${user!.id}:${period}`, async () => {
-      let q = supabase.from('exercise_set_logs').select('*').eq('student_id', user!.id).order('performed_at', { ascending: true });
+      let q = supabase.from('workout_progression_logs').select('*').eq('student_id', user!.id).order('performed_at', { ascending: true });
       if (sinceISO) q = q.gte('performed_at', sinceISO);
       const { data } = await q;
       return data;
     });
 
     const { data: sessionsData } = await fetchWithCache(`sessions:${user!.id}:${period}`, async () => {
-      let q = supabase.from('workout_sessions').select('*').eq('student_id', user!.id).order('completed_at', { ascending: true });
+      let q = supabase.from('workout_sessions').select('*').eq('counts_as_workout', true).eq('student_id', user!.id).order('completed_at', { ascending: true });
       if (sinceISO) q = q.gte('completed_at', sinceISO);
       const { data } = await q;
       return data;

@@ -31,9 +31,9 @@ export function readConsultoriaTrainingData(queryClient: QueryClient) {
           .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, to)),
         readProgressionLogs(ids, historyStart, PROGRESSION_LOG_COLUMNS),
         readAllPages(() => supabase.from('workout_sessions')
-          .select('id, student_id, status, avg_rpe, phase, completed_at, started_at, created_at, plan_id', { count: 'exact', head: true })
+          .select('id, student_id, status, avg_rpe, phase, completed_at, started_at, created_at, plan_id, counts_as_workout, completion_source', { count: 'exact', head: true })
           .in('student_id', ids).or(`created_at.gte.${historyStart},completed_at.gte.${historyStart}`), (from, to) => supabase.from('workout_sessions')
-          .select('id, student_id, status, avg_rpe, phase, completed_at, started_at, created_at, plan_id')
+          .select('id, student_id, status, avg_rpe, phase, completed_at, started_at, created_at, plan_id, counts_as_workout, completion_source')
           .in('student_id', ids).or(`created_at.gte.${historyStart},completed_at.gte.${historyStart}`)
           .order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, to)),
       ]);

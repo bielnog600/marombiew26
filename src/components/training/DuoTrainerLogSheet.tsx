@@ -137,7 +137,7 @@ export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studen
       // Get last paired student for studentA
       const { data: lastSession } = await supabase
         .from('workout_sessions')
-        .select('paired_student_id')
+        .select('paired_student_id, counts_as_workout, completion_source')
         .eq('student_id', studentAId)
         .eq('session_mode', 'duo')
         .order('created_at', { ascending: false })

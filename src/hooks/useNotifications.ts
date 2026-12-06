@@ -1,3 +1,4 @@
+import { workoutSessionCounts } from '@/lib/workoutSessionCounts';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { differenceInDays, parseISO, format } from 'date-fns';
@@ -171,7 +172,7 @@ export function useNotifications() {
         const [sessionsRes, setLogsRes, trackingRes, weightsRes] = await Promise.all([
           supabase
             .from('workout_sessions')
-            .select('student_id, completed_at, status')
+            .select('student_id, completed_at, status, counts_as_workout, completion_source')
             .in('student_id', userIds)
             .gte('completed_at', sevenDaysAgoISO),
           supabase
@@ -192,7 +193,7 @@ export function useNotifications() {
         ]);
 
         for (const uid of userIds) {
-          const sessions = (sessionsRes.data ?? []).filter(s => s.student_id === uid && s.status === 'completed');
+          const sessions = (sessionsRes.data ?? []).filter(s => s.student_id === uid && workoutSessionCounts(s));
           const logs = (setLogsRes.data ?? []).filter(l => l.student_id === uid);
           const tracking = (trackingRes.data ?? []).filter(t => t.student_id === uid);
           const weights = (weightsRes.data ?? []).filter(w => w.student_id === uid);

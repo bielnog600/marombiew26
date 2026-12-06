@@ -421,6 +421,41 @@
       "when": 1796115785354,
       "tag": "0059_pain_reports_and_missed_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796514319317,
+      "tag": "0060_real_workout_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796514471593,
+      "tag": "0061_workout_count_guards_and_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796514777231,
+      "tag": "0062_workout_count_idempotency_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796515145546,
+      "tag": "0063_idle_workout_snapshot_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796515179421,
+      "tag": "0064_preserve_workout_method_volume",
+      "breakpoints": true
     }
   ]
 }

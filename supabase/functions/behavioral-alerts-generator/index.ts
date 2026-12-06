@@ -79,9 +79,9 @@ Deno.serve(async (req) => {
         .gte('created_at', fiveDaysAgo),
       supabase
         .from('workout_sessions')
-        .select('id, student_id, day_name, phase, avg_rpe, total_volume_kg, total_sets, completed_at, status')
+        .select('id, student_id, day_name, phase, avg_rpe, total_volume_kg, total_sets, completed_at, status, counts_as_workout, completion_source')
         .in('student_id', studentIds)
-        .eq('status', 'completed')
+        .eq('counts_as_workout', true)
         .gte('completed_at', eightDaysAgo),
       supabase
         .from('daily_tracking')
@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
         .in('student_id', studentIds)
         .gte('date', daysAgo(5).toISOString().slice(0, 10)),
       supabase
-        .from('exercise_set_logs')
+        .from('workout_progression_logs')
         .select('student_id, performed_at, session_id, day_name, muscle_group, exercise_name, weight_kg, reps, rpe')
         .in('student_id', studentIds)
         .gte('performed_at', eightDaysAgo),

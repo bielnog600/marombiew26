@@ -21,7 +21,7 @@ export function useWeekMissedAndDone(studentId: string | undefined) {
     queryFn: async () => {
       const [missed, done] = await Promise.all([
         supabase.from('missed_sessions').select('id, day_name, scheduled_date, reason, note').eq('student_id', studentId!).gte('scheduled_date', from),
-        supabase.from('workout_sessions').select('day_name, started_at').eq('student_id', studentId!).eq('status', 'completed').gte('started_at', monday.toISOString()),
+        supabase.from('workout_sessions').select('day_name, started_at, counts_as_workout, completion_source').eq('student_id', studentId!).eq('counts_as_workout', true).gte('started_at', monday.toISOString()),
       ]);
       return { missed: (missed.data ?? []) as MissedSessionRow[], doneDays: (done.data ?? []).map(d => d.day_name ?? '') };
     },

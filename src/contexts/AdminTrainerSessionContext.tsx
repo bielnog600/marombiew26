@@ -104,7 +104,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
     const { data } = await supabase
       .from('workout_sessions')
       .select(
-        'id, student_id, paired_student_id, started_at_real, started_at, session_mode, session_state, calendar_event_id, status, source',
+        'id, student_id, paired_student_id, started_at_real, started_at, session_mode, session_state, calendar_event_id, status, source, counts_as_workout, completion_source',
       )
       .eq('status', 'in_progress')
       .eq('source', 'admin')
@@ -122,8 +122,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         const studentIds = Array.from(new Set(mine.map((r) => r.student_id)));
         const { data: done } = await supabase
           .from('workout_sessions')
-          .select('student_id, started_at_real, started_at')
-          .eq('status', 'completed')
+          .select('student_id, started_at_real, started_at, counts_as_workout, completion_source')
+          .eq('counts_as_workout', true)
           .in('student_id', studentIds)
           .gte('started_at', new Date(Date.now() - 14 * 86400000).toISOString());
         const now = Date.now();
@@ -207,7 +207,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
       // Reutiliza sessão admin em andamento do mesmo aluno (últimas 12 h)
       const { data: existingRows } = await supabase
         .from('workout_sessions')
-        .select('id, session_mode, started_at_real, started_at, session_state, calendar_event_id')
+        .select('id, session_mode, started_at_real, started_at, session_state, calendar_event_id, counts_as_workout, completion_source')
         .eq('status', 'in_progress')
         .eq('source', 'admin')
         .eq('student_id', students[0].id)
@@ -379,6 +379,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         .from('workout_sessions')
         .update({
           status: 'completed',
+          completion_source: 'manual',
+          last_active_at: completedAt.toISOString(),
           completed_at: completedAt.toISOString(),
           completed_at_real: completedAt.toISOString(),
           duration_minutes: durationMinutes,
@@ -398,7 +400,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         // Regra 2: Find or Create Sessão B para Idempotência
         const { data: existingSecond } = await supabase
           .from('workout_sessions')
-          .select('id, status')
+          .select('id, status, counts_as_workout, completion_source')
           .eq('student_id', second.id)
           .eq('started_at_real', active.startedAtReal)
           .eq('session_mode', 'duo')
@@ -421,6 +423,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
             exercises_completed: t.exercisesCompleted,
             total_exercises: t.totalExercises,
             status: 'completed',
+            completion_source: 'manual',
+            last_active_at: completedAt.toISOString(),
             source: 'admin',
             executed_by: 'coach',
             session_mode: 'duo',
@@ -452,6 +456,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
           return;
         }
 
+        await supabase.from('workout_sessions').update({ status: 'completed', completion_source: 'manual', last_active_at: completedAt.toISOString() }).eq('id', secondSessionId);
+
         // Regra 4: Salvar snapshot canônico de B
         const snapB = studentSnapshots[second.id];
         if (snapB) {
@@ -472,6 +478,9 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
       }
 
       for (const s of active.students) {
+        const { data: counted } = await supabase.from('workout_sessions').select('counts_as_workout')
+          .eq('student_id', s.id).eq('started_at_real', active.startedAtReal).eq('counts_as_workout', true).limit(1);
+        if (!counted?.length) { toast.info(`${s.nome}: curto, não contou.`); continue; }
         const evId = active.calendarEventIds[s.id];
         if (evId) {
           try {
@@ -520,7 +529,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         const ids = active.students.map((s) => s.id);
         const { data: others } = await supabase
           .from('workout_sessions')
-          .select('id, session_state')
+          .select('id, session_state, counts_as_workout, completion_source')
           .eq('status', 'in_progress')
           .eq('source', 'admin')
           .in('student_id', ids)

@@ -1,3 +1,4 @@
+import { workoutCompletionLabel } from '@/lib/workoutSessionCounts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose } from '@/components/ui/dialog';
@@ -75,7 +76,7 @@ const useStudentDay = (studentId: string, date: string) => {
           .order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false })
           .limit(1).maybeSingle(),
         fetchLatestWeightKg(studentId),
-        supabase.from('workout_sessions').select('id').eq('student_id', studentId).gte('started_at', `${date}T00:00:00`).limit(1),
+        supabase.from('workout_sessions').select('id, counts_as_workout, completion_source').eq('student_id', studentId).gte('started_at', `${date}T00:00:00`).limit(1),
       ]);
       const { data: ov } = dieta ? await supabase.from('student_diet_overrides').select('groups, substitutions').eq('plan_id', dieta.id).maybeSingle() : { data: null };
       const diet = buildActivityDiet(dieta, ov);
@@ -207,6 +208,7 @@ const WaterView: React.FC<{ a: ActivityRef; addedGlasses?: number }> = ({ a, add
 /* ======================== TREINO ======================== */
 
 type LiveSet = ActivitySet;
+// Qualification and origin are shared with student history.
 interface ExView extends ActivityExercise {
   media?: { embed?: string | null; image?: string | null };
 }
@@ -251,7 +253,7 @@ const useWorkoutSession = (sessionId: string, studentId: string) => {
       if (alive) setMedia(ex ?? []);
       if (s.day_name) {
         const { data: prev } = await supabase.from('workout_sessions').select('*')
-          .eq('student_id', studentId).eq('status', 'completed').eq('day_name', s.day_name)
+          .eq('student_id', studentId).eq('counts_as_workout', true).eq('day_name', s.day_name)
           .lt('started_at', s.started_at || s.created_at).order('started_at', { ascending: false }).limit(1).maybeSingle();
         if (prev) {
           const { data: pl } = await supabase.from('exercise_set_logs').select('exercise_name, reps, weight_kg, sub_records, set_type').eq('session_id', prev.id);
@@ -451,7 +453,7 @@ const WorkoutView: React.FC<{ a: ActivityRef }> = ({ a }) => {
         const all: ActivityHistoryLog[] = [];
         if (names.length) {
           for (let offset = 0; ; offset += 1000) {
-            const { data, error } = await supabase.from('exercise_set_logs')
+            const { data, error } = await supabase.from('workout_progression_logs')
               .select('exercise_name, session_id, performed_at, set_number, weight_kg, reps, set_type, sub_records')
               .eq('student_id', a.studentId).in('exercise_name', names).lt('performed_at', startedAt)
               .order('performed_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + 999);
@@ -495,6 +497,7 @@ const WorkoutView: React.FC<{ a: ActivityRef }> = ({ a }) => {
         <div className="min-w-0">
           <p className="text-sm font-semibold truncate">{session.day_name || 'Treino'}</p>
           <p className="text-[11px] text-muted-foreground">Início {hhmm(started)}{state === 'Finalizado' ? ` · Fim ${hhmm(session.completed_at_real || session.completed_at)}` : ''}</p>
+          <p className="text-[11px] text-muted-foreground">{workoutCompletionLabel(session)}</p>
         </div>
         <Badge variant="outline" className={cn('gap-1 shrink-0',
           state === 'Ao vivo' && 'border-emerald-500/50 text-emerald-500',
@@ -595,7 +598,7 @@ const WorkoutDoneResolver: React.FC<{ a: ActivityRef }> = ({ a }) => {
   useEffect(() => {
     if (a.sessionId) return;
     const date = a.date || a.at.slice(0, 10);
-    supabase.from('workout_sessions').select('id').eq('student_id', a.studentId)
+    supabase.from('workout_sessions').select('id, counts_as_workout, completion_source').eq('student_id', a.studentId)
       .gte('started_at', `${date}T00:00:00`).order('started_at', { ascending: false }).limit(1).maybeSingle()
       .then(({ data }) => setSid(data?.id ?? null));
   }, [a]);
@@ -616,7 +619,7 @@ const StudentTodayView: React.FC<{ a: ActivityRef }> = ({ a }) => {
     const start = new Date(); start.setHours(0, 0, 0, 0);
     const startIso = start.toISOString();
     const find = async () => {
-      const { data } = await supabase.from('workout_sessions').select('id')
+      const { data } = await supabase.from('workout_sessions').select('id, counts_as_workout, completion_source')
         .eq('student_id', a.studentId).or(`started_at.gte.${startIso},completed_at.gte.${startIso},last_active_at.gte.${startIso}`)
         .order('started_at', { ascending: false }).limit(1).maybeSingle();
       if (alive) setSid((prev) => (data?.id ?? null) || (prev ?? null));

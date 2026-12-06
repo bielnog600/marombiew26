@@ -472,3 +472,8 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 - [x] Diagnóstico com dados reais (scripts/recipeAdjustDiagnostic.ts)
 - [x] Tolerância mínima para metas pequenas, passo 0,25, complementos de toda a ficha, reduzir acompanhamentos
 - [x] "Usar mesmo assim" com aviso do que ficou fora
+
+## Contagem real de treinos
+- [x] Regra única: ≥3 séries de trabalho e ≥10 minutos; encerramento e aviso de treino curto.
+- [x] Reclassificação idempotente: 62 sessões passaram a contar, 1.012 completed sem critérios excluídas; séries preservadas. Fechamento diário às 03h UTC e no app.
+- [x] Origem no admin; casos de Henrique testados. Conta temporária: saída curta não conta, 3 séries sem ✓ salvas e qualificadas, sessão parada fecha; conferido por UI e leitura do registro. Teste antigo de texto da dieta falha fora deste escopo.

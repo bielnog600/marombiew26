@@ -1,3 +1,4 @@
+import { workoutSessionCounts } from '@/lib/workoutSessionCounts';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { supabase } from '@/integrations/supabase/client';
@@ -65,11 +66,11 @@ const AdminTodayOverview: React.FC = () => {
       supabase.from('profiles').select('user_id, nome').in('user_id', safeIds),
       supabase.from('student_events').select('student_id, created_at')
         .eq('event_type', 'app_opened').gte('created_at', startOfDay).in('student_id', safeIds),
-      supabase.from('workout_sessions').select('student_id, completed_at')
-        .eq('status', 'completed').gte('completed_at', startOfDay).in('student_id', safeIds)
+      supabase.from('workout_sessions').select('student_id, completed_at, counts_as_workout, completion_source')
+        .eq('counts_as_workout', true).gte('completed_at', startOfDay).in('student_id', safeIds)
         .order('completed_at', { ascending: false }),
       // Atividade real durante o treino (last_active_at é renovado pelo player).
-      supabase.from('workout_sessions').select('student_id, last_active_at')
+      supabase.from('workout_sessions').select('student_id, last_active_at, counts_as_workout, completion_source')
         .gte('last_active_at', startOfDay).in('student_id', safeIds),
     ]);
     if (seq !== loadSeqRef.current) return; // resposta antiga: descarta
@@ -136,7 +137,7 @@ const AdminTodayOverview: React.FC = () => {
         const row = payload.new as any;
         if (!row?.student_id || !idSetRef.current.has(row.student_id)) return;
         if (row.last_active_at) setActivity((prev) => dedupeActivity([...prev, { student_id: row.student_id, at: row.last_active_at }]));
-        if (row.status === 'completed' && row.completed_at) {
+        if (workoutSessionCounts(row) && row.completed_at) {
           setWorkoutSessions((prev) => dedupeWorkouts([{ student_id: row.student_id, completed_at: row.completed_at }, ...prev]));
         }
       })

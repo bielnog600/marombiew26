@@ -54,9 +54,9 @@ Deno.serve(async (req) => {
   // A sessão precisa ser do próprio caller e estar concluída.
   let sessionQuery = admin
     .from("workout_sessions")
-    .select("id, day_name, status, completed_at, student_id")
+    .select("id, day_name, status, completed_at, student_id, counts_as_workout, completion_source")
     .eq("student_id", user.id)
-    .eq("status", "completed")
+    .eq('counts_as_workout', true)
     .not("completed_at", "is", null);
 
   sessionQuery = sessionId

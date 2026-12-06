@@ -100,7 +100,7 @@ export function useSessionProgression({
       const rows: SessionLog[] = [];
       for (let page = 0; page < MAX_PAGES; page += 1) {
         const { data, error } = await supabase
-          .from('exercise_set_logs')
+          .from('workout_progression_logs')
           .select(
             'exercise_name, weight_kg, reps, rir, rpe, set_type, set_number, performed_at, session_id, phase, sub_records',
           )
@@ -170,7 +170,7 @@ export function useSessionProgression({
         fetchStudentLoadIncrementsResult(studentId),
         supabase
           .from('workout_sessions')
-          .select('id, plan_id, phase, started_at, completed_at, avg_rpe')
+          .select('id, plan_id, phase, started_at, completed_at, avg_rpe, counts_as_workout, completion_source')
           .eq('student_id', studentId)
           .gte('started_at', since)
           .order('started_at', { ascending: false })

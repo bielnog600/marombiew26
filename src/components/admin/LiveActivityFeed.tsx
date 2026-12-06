@@ -1,3 +1,4 @@
+import { workoutSessionCounts, workoutCompletionLabel } from '@/lib/workoutSessionCounts';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dumbbell, Droplet, UtensilsCrossed, CheckCircle2, Radio } from 'lucide-react';
@@ -73,7 +74,7 @@ const LiveActivityFeed: React.FC = () => {
       const [{ data: sessions }, { data: tracking }] = await Promise.all([
         supabase
           .from('workout_sessions')
-          .select('id, student_id, status, started_at, completed_at, day_name')
+          .select('id, student_id, status, started_at, completed_at, day_name, counts_as_workout, completion_source')
           .or(`started_at.gte.${since},completed_at.gte.${since}`)
           .order('started_at', { ascending: false })
           .limit(30),
@@ -113,13 +114,13 @@ const LiveActivityFeed: React.FC = () => {
             sessionId: s.id,
           });
         }
-        if (s.completed_at && s.status === 'completed') {
+        if (s.completed_at && workoutSessionCounts(s)) {
           initial.push({
             key: `ws-end-${s.id}`,
             studentId: s.student_id,
             studentName: nm(s.student_id) || 'Aluno',
             kind: 'workout_end',
-            label: 'finalizou treino',
+            label: workoutCompletionLabel(s),
             detail: s.day_name || undefined,
             at: s.completed_at,
             sessionId: s.id,
@@ -208,13 +209,13 @@ const LiveActivityFeed: React.FC = () => {
               });
             }
           }
-          if (row.status === 'completed' && oldRow.status !== 'completed' && row.completed_at) {
+          if (workoutSessionCounts(row) && !workoutSessionCounts(oldRow) && row.completed_at) {
             push({
               key: `ws-end-${row.id}`,
               studentId: row.student_id,
               studentName: nm,
               kind: 'workout_end',
-              label: 'finalizou treino',
+              label: workoutCompletionLabel(row),
               detail: row.day_name || undefined,
               at: row.completed_at || now,
               sessionId: row.id,

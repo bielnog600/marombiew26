@@ -94,7 +94,7 @@ describe('active variation session identity', () => {
     await screen.findByRole('heading', { name: 'AGACHAMENTO LIVRE' });
     const recovery = buildSessionStateLogRows({ id: 'session', student_id: mock.user.id, phase: 'semana_2', day_name: 'QUINTA-FEIRA' }, state, '2026-10-29T22:00:00Z');
     expect(recovery.rows[0].exercise_name).toBe('AGACHAMENTO LIVRE');
-    expect(recovery.totalSets).toBe(1);
+    expect(recovery.totalSets).toBe(2);
     const card = buildActivityExercises({ session_state: state }, [], mock.exercises)[2];
     expect(card.name).toBe('AGACHAMENTO LIVRE');
     expect(card.variationOf).toBe('HACK MACHINE');

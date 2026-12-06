@@ -58,6 +58,7 @@ const session = (
 ): RawSession => ({
   id,
   status,
+  counts_as_workout: true,
   completed_at: when,
   started_at: when,
   created_at: when,

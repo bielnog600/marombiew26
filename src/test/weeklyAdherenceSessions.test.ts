@@ -26,6 +26,7 @@ const log = (name: string, date: string): AdherenceLog => ({
 
 const sess = (status: string, date: string): AdherenceSession => ({
   status,
+  counts_as_workout: status !== 'abandoned',
   completed_at: `${date}T11:00:00.000Z`,
   started_at: `${date}T10:00:00.000Z`,
 });
@@ -39,7 +40,7 @@ describe('fallback legado de sessionsExecuted', () => {
     expect(r.sessionsFromStructured).toBe(true);
   });
 
-  it('dados novos: só sessões completed contam; partial entra ponderada', () => {
+  it('sessões qualificadas contam igualmente mesmo quando partial', () => {
     const sessions = [
       sess('completed', '2026-09-02'),
       sess('completed', '2026-09-04'),
@@ -48,18 +49,18 @@ describe('fallback legado de sessionsExecuted', () => {
     ];
     const logs = sessions.map((_, i) => log('SUPINO RETO', `2026-09-0${i + 2}`));
     const r = buildAdherenceReport(plan, logs, W.start, W.end, sessions);
-    expect(r.sessionsExecuted).toBe(3);
-    expect(r.sessionsPartial).toBe(1);
-    expect(r.weightedSessionAdherence).toBeCloseTo(0.875, 5);
+    expect(r.sessionsExecuted).toBe(4);
+    expect(r.sessionsPartial).toBe(0);
+    expect(r.weightedSessionAdherence).toBeCloseTo(1, 5);
   });
 
-  it('dados legados (antes do cutoff): dias com logs ainda contam', () => {
+  it('logs isolados antigos também não viram treino sem sessão qualificada', () => {
     const start = new Date('2026-05-01T00:00:00Z');
     const end = new Date('2026-05-08T00:00:00Z');
     const logs = [log('SUPINO RETO', '2026-05-02'), log('AGACHAMENTO', '2026-05-04')];
     const r = buildAdherenceReport(plan, logs, start, end, []);
-    expect(r.sessionsExecuted).toBe(2);
-    expect(r.sessionsFromStructured).toBe(false);
+    expect(r.sessionsExecuted).toBe(0);
+    expect(r.sessionsFromStructured).toBe(true);
     expect(new Date(`${STRUCTURED_SESSIONS_SINCE}T00:00:00Z`) > start).toBe(true);
   });
 

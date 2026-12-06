@@ -32,9 +32,9 @@ export async function readProgressionLogs(studentIds: string[], since: string, c
   }
   if (!isMissingFunction(rpcError)) throw rpcError;
   return readCountedPages<any>(
-    () => supabase.from('exercise_set_logs').select(columns, { count: 'exact', head: true })
+    () => supabase.from('workout_progression_logs').select(columns, { count: 'exact', head: true })
       .in('student_id', studentIds).gte('performed_at', since),
-    (from, to) => supabase.from('exercise_set_logs').select(columns)
+    (from, to) => supabase.from('workout_progression_logs').select(columns)
       .in('student_id', studentIds).gte('performed_at', since)
       .order('performed_at', { ascending: false }).order('id', { ascending: true }).range(from, to),
   );

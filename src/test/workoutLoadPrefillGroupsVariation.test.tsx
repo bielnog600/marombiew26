@@ -20,6 +20,10 @@ const mock = vi.hoisted(() => ({
     'SUPINO RETO': 40, CRUCIFIXO: 14, 'HACK MACHINE': 100, 'AGACHAMENTO LIVRE': 60, 'LEG PRESS': 200, 'AGACHAMENTO SMITH': 100,
   } as Record<string, number>,
   currentIndex: 0,
+  completedWorkout: vi.fn(),
+  sessionSets: {} as Record<number, any[]>,
+  ageMinutes: 0,
+  logWrites: [] as any[],
   premiumCamera: false,
   updates: [] as any[],
   noop: vi.fn(),
@@ -29,7 +33,7 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ key: 'prefill-test', state: { exercises: mock.exercises, dayName: 'SEGUNDA-FEIRA', phase: 'semana_2' } }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: mock.user }) }));
-vi.mock('@/hooks/useDailyTracking', () => ({ useDailyTracking: () => ({ completeWorkout: mock.noop }) }));
+vi.mock('@/hooks/useDailyTracking', () => ({ useDailyTracking: () => ({ completeWorkout: mock.completedWorkout }) }));
 vi.mock('@/hooks/useActiveWorkoutSession', () => ({ useActiveWorkoutSession: () => ({ session: null, refresh: mock.noop, clear: mock.noop, setLocal: mock.noop }) }));
 vi.mock('@/hooks/useSessionProgression', () => ({ useSessionProgression: () => ({ snapshot: null }) }));
 vi.mock('@/lib/offlineCache', () => ({
@@ -42,20 +46,21 @@ vi.mock('@/lib/workoutSessionResolution', async importOriginal => ({
 }));
 // Atualização do plano em tempo real não é o assunto destes testes.
 vi.mock('@/hooks/useStudentPlanRealtime', () => ({ useStudentPlanRealtime: () => {} }));
+vi.mock('@/lib/groupIntroSeen', () => ({ hasSeenGroupIntro: () => true, markGroupIntroSeen: () => {} }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
   from: (table: string) => {
     let operation = 'select'; let name = ''; let selected = '';
     const result = () => {
       if (table === 'workout_sessions' && operation === 'select') return { data: {
-        id: 'b1d5e4b2-1111-4cbc-b3fe-6f49f85e71c8', started_at: new Date().toISOString(), last_active_at: new Date().toISOString(),
+        id: 'b1d5e4b2-1111-4cbc-b3fe-6f49f85e71c8', started_at: new Date(Date.now() - mock.ageMinutes * 60000).toISOString(), last_active_at: new Date().toISOString(),
         day_name: 'SEGUNDA-FEIRA', phase: 'semana_2', status: 'in_progress',
-        session_state: { currentIndex: mock.currentIndex, sets: {} },
+        session_state: { currentIndex: mock.currentIndex, sets: mock.sessionSets },
       }, error: null };
       if (table === 'exercises') return { data: mock.exercises.flatMap(ex => [ex.exercise, ex.variation].filter(Boolean).map((nome: string) => ({
         id: nome, nome, imagem_url: null, video_embed: null, grupo_muscular: 'GERAL',
       }))), error: null };
       if (table === 'students_profile') return { data: { premium_camera: mock.premiumCamera }, error: null };
-      if (table === 'exercise_set_logs') {
+      if (table === 'workout_progression_logs') {
         const kg = mock.history[name];
         if (kg == null) return { data: [], error: null };
         if (selected.startsWith('session_id')) return { data: [{ session_id: `prev-${name}`, performed_at: '2026-11-01T10:00:00Z' }], error: null };
@@ -67,11 +72,12 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
       return { data: [], error: null };
     };
     const q: any = {};
-    for (const method of ['eq', 'neq', 'order', 'limit', 'lt', 'gte', 'in', 'range']) q[method] = () => q;
+    for (const method of ['eq', 'neq', 'order', 'limit', 'lt', 'lte', 'gte', 'in', 'range']) q[method] = () => q;
     q.select = (cols: string) => { selected = String(cols ?? ''); return q; };
     q.ilike = (_col: string, value: string) => { name = value; return q; };
     q.update = (value: any) => { operation = 'update'; mock.updates.push(value); return q; };
-    q.upsert = () => { operation = 'upsert'; return q; };
+    q.upsert = (value: any) => { operation = 'upsert'; if (table === 'exercise_set_logs') mock.logWrites.push(value); return q; };
+    q.insert = () => { operation = 'insert'; return q; };
     q.maybeSingle = q.single = async () => result();
     q.then = (resolve: any) => Promise.resolve(result()).then(resolve);
     return q;
@@ -80,7 +86,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
 
 import TreinoExecucao from '@/pages/TreinoExecucao';
 beforeEach(() => { HTMLElement.prototype.scrollIntoView = vi.fn(); });
-afterEach(() => { cleanup(); localStorage.clear(); mock.updates.length = 0; mock.currentIndex = 0; mock.premiumCamera = false; });
+afterEach(() => { cleanup(); localStorage.clear(); mock.updates.length = 0; mock.currentIndex = 0; mock.premiumCamera = false; mock.sessionSets = {}; mock.ageMinutes = 0; mock.logWrites = []; mock.completedWorkout.mockClear(); });
 
 const weights = () => Array.from(document.querySelectorAll<HTMLInputElement>('input[inputmode="decimal"]')).map((el) => el.value);
 
@@ -212,5 +218,37 @@ describe('Correção ao vivo (Premium) button', () => {
     fireEvent.click(screen.getByText('Variação', { selector: 'button' }));
     await screen.findByText('AGACHAMENTO LIVRE', { selector: 'h1' });
     expect(await screen.findByTestId('live-correction-button')).toBeInTheDocument();
+  });
+});
+
+
+describe('finalização com contagem real', () => {
+  it('Henrique: sessão vazia curta permite continuar e sair sem marcar o dia', async () => {
+    mock.currentIndex = 5;
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'PRANCHA' });
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuar treinando' }));
+    expect(mock.updates.some(row => row.completion_source === 'too_short')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sair sem contar' }));
+    await waitFor(() => expect(mock.updates.some(row => row.status === 'abandoned' && row.completion_source === 'too_short')).toBe(true));
+    expect(mock.completedWorkout).not.toHaveBeenCalled();
+    expect(mock.logWrites.flat()).toHaveLength(0);
+  });
+  it('salva todas as três séries preenchidas sem ✓ no fim; carga isolada fica fora', async () => {
+    mock.ageMinutes = 15; mock.currentIndex = 5;
+    mock.sessionSets = {
+      0: [{weight:'40',reps:'10',completed:false},{weight:'40',reps:'9',completed:false}],
+      1: [{weight:'14',reps:'10',completed:false},{weight:'14',reps:'',completed:false}],
+    };
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'PRANCHA' });
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pular' }));
+    await waitFor(() => expect(mock.completedWorkout).toHaveBeenCalledTimes(1));
+    expect(mock.logWrites.flat()).toHaveLength(3);
+    expect(mock.logWrites.flat().map(row => row.reps)).toEqual([10,9,10]);
+    expect(mock.updates.some(row => row.status === 'completed' && row.completion_source === 'manual')).toBe(true);
   });
 });

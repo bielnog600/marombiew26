@@ -14,11 +14,11 @@ vi.mock('@/integrations/supabase/client', () => {
   const builder = (table: string) => {
     const q: any = {
       _upd: null,
-      select: () => q, eq: () => q, order: () => q, limit: () => q,
+      select: () => q, eq: () => q, in: () => q, order: () => q, limit: () => q,
       maybeSingle: async () => ({ data: sessionRow, error: null }),
       update: (v: any) => { updates.push({ table, v }); return q; },
       upsert: async (rows: any) => { upserts.push(rows); return { error: null }; },
-      then: (r: any) => Promise.resolve({ error: null }).then(r),
+      then: (r: any) => Promise.resolve({ data: table === 'exercise_set_logs' ? upserts.flat() : null, error: null }).then(r),
     };
     return q;
   };
@@ -97,7 +97,7 @@ describe('cancelar sessão', () => {
     expect(await cancelWorkoutSession('S1')).toBe(true);
     const upd = updates.find((u) => u.table === 'workout_sessions');
     expect(upd.v.status).toBe('abandoned');
-    expect(upd.v.completion_source).toBe('manual');
+    expect(upd.v.completion_source).toBe('too_short');
     expect(upserts.flat().length).toBeGreaterThan(0);
   });
 });

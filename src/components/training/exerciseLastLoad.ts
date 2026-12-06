@@ -40,7 +40,7 @@ export const summarizeLastSession = (rows: Row[] | null | undefined): ExerciseLa
 export const fetchExerciseLastLoad = async (studentId: string, exerciseName: string): Promise<ExerciseLastLoad> => {
   if (!exerciseName.trim()) return EMPTY_LAST_LOAD;
   const { data } = await supabase
-    .from('exercise_set_logs')
+    .from('workout_progression_logs')
     .select('weight_kg, reps, performed_at, session_id, set_type, set_number')
     .eq('student_id', studentId)
     .ilike('exercise_name', normalizeExName(exerciseName))

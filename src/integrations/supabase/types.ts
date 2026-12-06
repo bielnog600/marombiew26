@@ -4889,6 +4889,7 @@ export type Database = {
           completed_at_real: string | null
           completion_score: number | null
           completion_source: string | null
+          counts_as_workout: boolean
           created_at: string
           day_name: string | null
           duration_minutes: number
@@ -4919,6 +4920,7 @@ export type Database = {
           completed_at_real?: string | null
           completion_score?: number | null
           completion_source?: string | null
+          counts_as_workout?: boolean
           created_at?: string
           day_name?: string | null
           duration_minutes?: number
@@ -4948,6 +4950,7 @@ export type Database = {
           completed_at_real?: string | null
           completion_score?: number | null
           completion_source?: string | null
+          counts_as_workout?: boolean
           created_at?: string
           day_name?: string | null
           duration_minutes?: number
@@ -5031,7 +5034,73 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      workout_progression_logs: {
+        Row: {
+          created_at: string | null
+          day_name: string | null
+          exercise_name: string | null
+          exercise_slot_id: string | null
+          id: string | null
+          muscle_group: string | null
+          performed_at: string | null
+          phase: string | null
+          reps: number | null
+          rir: number | null
+          rpe: number | null
+          session_id: string | null
+          set_number: number | null
+          set_type: string | null
+          source: string | null
+          student_id: string | null
+          sub_records: Json | null
+          training_method: string | null
+          weight_kg: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          day_name?: string | null
+          exercise_name?: string | null
+          exercise_slot_id?: string | null
+          id?: string | null
+          muscle_group?: string | null
+          performed_at?: string | null
+          phase?: string | null
+          reps?: number | null
+          rir?: number | null
+          rpe?: number | null
+          session_id?: string | null
+          set_number?: number | null
+          set_type?: string | null
+          source?: string | null
+          student_id?: string | null
+          sub_records?: Json | null
+          training_method?: string | null
+          weight_kg?: number | null
+        }
+        Update: {
+          created_at?: string | null
+          day_name?: string | null
+          exercise_name?: string | null
+          exercise_slot_id?: string | null
+          id?: string | null
+          muscle_group?: string | null
+          performed_at?: string | null
+          phase?: string | null
+          reps?: number | null
+          rir?: number | null
+          rpe?: number | null
+          session_id?: string | null
+          set_number?: number | null
+          set_type?: string | null
+          source?: string | null
+          student_id?: string | null
+          sub_records?: Json | null
+          training_method?: string | null
+          weight_kg?: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       approve_coach_voice_take: {
@@ -5084,6 +5153,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      close_idle_real_workouts: {
+        Args: { _new?: boolean; _student?: string }
+        Returns: number
       }
       coach_voice_approved: {
         Args: Record<PropertyKey, never>
@@ -5141,6 +5214,7 @@ export type Database = {
         Args: { _exercise_id: string }
         Returns: Json
       }
+      flush_real_workout_snapshot: { Args: { _id: string }; Returns: undefined }
       generate_recurring_charges: {
         Args: { _reference_month: string }
         Returns: number
@@ -5240,6 +5314,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      real_workout_set_volume: {
+        Args: { _parts: Json; _reps: number; _weight: number }
+        Returns: number
       }
       reject_exercise_metadata_suggestion: {
         Args: { _reason: string; _suggestion_id: string }
@@ -5362,6 +5440,17 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      workout_count_metrics: {
+        Args: { _id: string }
+        Returns: {
+          exercises: number
+          last_set: string
+          minutes: number
+          qualifies: boolean
+          sets: number
+          volume: number
+        }[]
       }
     }
     Enums: {

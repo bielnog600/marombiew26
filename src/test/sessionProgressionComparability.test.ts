@@ -304,7 +304,7 @@ describe('queries de histórico (lote, ordenação, erro)', () => {
     );
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
-    const logCalls = calls.filter((c) => c.table === 'exercise_set_logs');
+    const logCalls = calls.filter((c) => c.table === 'workout_progression_logs');
     expect(logCalls).toHaveLength(1); // 2 exercícios → 1 query (zero N+1)
     expect(logCalls[0].ordered[0]).toBe('performed_at');
     // Uma busca por aluno; o filtro por exercício é feito pela chave normalizada

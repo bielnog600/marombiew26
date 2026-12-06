@@ -24,19 +24,21 @@ import { countsTowardWorkoutCompletion } from './exerciseLoadType';
 import { normalizeExName } from '@/components/training/TrainerLogSheetUtils';
 import { logSetTypeFor } from './setTypes';
 import { executedRepsForLog } from './setRepsInput';
+import { workoutSessionMetrics } from './workoutSessionCounts';
+import { isFilledUnconfirmed } from './filledSetAutoConfirm';
 
 export type WorkoutSessionStatus = 'in_progress' | 'completed' | 'partial' | 'abandoned';
-export type CompletionSource = 'manual' | 'automatic';
+export type CompletionSource = 'manual' | 'automatic' | 'auto' | 'too_short';
 
 /** Minutos sem atividade real para considerar a sessão parada. */
-export const STALE_INACTIVITY_MINUTES = 90;
+export const STALE_INACTIVITY_MINUTES = 120;
 
 /**
  * Resolução automática em segundo plano (sem perguntar ao aluno). Só atua
  * depois de muito tempo parado, para que um treino em andamento possa ser
  * retomado mesmo com o app fechado por algumas horas.
  */
-export const AUTO_RESOLVE_INACTIVITY_MINUTES = 24 * 60;
+export const AUTO_RESOLVE_INACTIVITY_MINUTES = 120;
 
 /** Limiares de classificação automática (0..1). */
 export const COMPLETION_THRESHOLDS = {
@@ -138,11 +140,11 @@ export const getEffectiveLastActivity = (row: {
   started_at?: string | null;
   created_at?: string;
 }): number => {
-  const candidates = [row.last_active_at, row.started_at, row.created_at]
-    .filter(Boolean)
-    .map((d) => new Date(d as string).getTime())
-    .filter((n) => Number.isFinite(n));
-  return candidates.length ? Math.max(...candidates) : Date.now();
+  for (const value of [row.last_active_at, row.started_at, row.created_at]) {
+    const ms = value ? Date.parse(value) : NaN;
+    if (Number.isFinite(ms)) return ms;
+  }
+  return Date.now();
 };
 
 export const isSessionStale = (
@@ -236,7 +238,7 @@ export const buildSessionStateLogRows = (
     if (!name) continue;
     const arr = Array.isArray(sets[key]) ? sets[key] : [];
     arr.forEach((s, i) => {
-      if (!s?.completed && !s?.subRecords?.some(part => part.completed)) return;
+      if (!s?.completed && !s?.subRecords?.some(part => part.completed) && !isFilledUnconfirmed(s, name)) return;
       const reps = executedRepsForLog(s.reps) ?? 0;
       const weight = parseFloat(String(s.weight ?? '').replace(',', '.')) || 0;
       const rirRaw = String(s.rir ?? '').trim();
@@ -283,7 +285,7 @@ const flushSessionStateLogs = async (
   const { rows, totalSets, totalVolumeKg } = buildSessionStateLogRows(row, state, performedAtIso);
 
   if (rows.length > 0) {
-    await supabase
+    const { error } = await supabase
       .from('exercise_set_logs')
       .upsert(rows, {
         onConflict: 'session_id,student_id,exercise_name,set_number',
@@ -291,6 +293,7 @@ const flushSessionStateLogs = async (
 
 
       });
+    if (error) throw error;
   }
   return { totalSets, totalVolumeKg };
 };
@@ -323,34 +326,35 @@ export const resolveWorkoutSessionRow = async (
 
   const lastActivityMs = getEffectiveLastActivity(raw);
   const completedAtIso = new Date(lastActivityMs).toISOString();
-  const startedMs = raw.started_at ? new Date(raw.started_at).getTime() : lastActivityMs;
-  const durationMinutes = Math.max(0, Math.round((lastActivityMs - startedMs) / 60000));
-
-  const { totalSets, totalVolumeKg } = await flushSessionStateLogs(raw, state, completedAtIso);
+  await flushSessionStateLogs(raw, state, completedAtIso);
+  const { data: logs, error: logsError } = await supabase.from('exercise_set_logs')
+    .select('set_type, performed_at, exercise_name, weight_kg, reps, sub_records').eq('session_id', raw.id);
+  if (logsError) return null;
+  const metrics = workoutSessionMetrics(raw, logs ?? []);
+  const finalStatus = metrics.counts ? 'completed' : 'abandoned';
 
   const { error: updErr } = await supabase
     .from('workout_sessions')
     .update({
-      status: completion.status,
-      completion_source: source,
+      status: finalStatus,
+      completion_source: metrics.counts ? (source === 'manual' ? 'manual' : 'auto') : 'too_short',
       completion_score: Number(completion.completionScore.toFixed(4)),
-      completed_at: completedAtIso,
-      last_active_at: completedAtIso,
-      duration_minutes: durationMinutes,
-      exercises_completed: completion.executedExercises,
-      total_sets: totalSets || completion.executedSets || null,
-      total_volume_kg: totalVolumeKg || null,
-      session_state: null,
+      completed_at: metrics.completedAt ?? completedAtIso,
+      duration_minutes: metrics.durationMinutes,
+      exercises_completed: metrics.exercisesCompleted,
+      total_sets: metrics.totalSets,
+      total_volume_kg: metrics.totalVolumeKg,
+      session_state: raw.session_state,
     })
     .eq('id', raw.id)
-    .eq('status', 'in_progress'); // guarda de concorrência: mantém idempotência
+    .in('status', ['in_progress', 'abandoned']);
 
   if (updErr) return null;
   return {
     id: raw.id,
-    status: completion.status,
+    status: finalStatus,
     completionScore: completion.completionScore,
-    completedAt: completedAtIso,
+    completedAt: metrics.completedAt ?? completedAtIso,
   };
 };
 
@@ -369,7 +373,7 @@ export const resolveStaleWorkoutSessions = async (
     .from('workout_sessions')
     .select(SESSION_RESOLUTION_COLUMNS)
     .eq('student_id', studentId)
-    .eq('status', 'in_progress')
+    .in('status', ['in_progress', 'abandoned'])
     .limit(20);
 
   if (error || !data || data.length === 0) return [];
@@ -409,22 +413,12 @@ export const cancelWorkoutSession = async (sessionId: string): Promise<boolean> 
     .select(SESSION_RESOLUTION_COLUMNS)
     .eq('id', sessionId)
     .maybeSingle();
-  const nowIso = new Date().toISOString();
   if (data) {
     const raw = data as unknown as StaleSessionRow;
-    const state = (raw.session_state ?? null) as WorkoutSessionState | null;
-    try {
-      await flushSessionStateLogs(raw, state, nowIso);
-    } catch {
-      /* best-effort: nunca impede o cancelamento */
-    }
+    const result = await resolveWorkoutSessionRow(raw, 'auto');
+    return result != null;
   }
-  const { error } = await supabase
-    .from('workout_sessions')
-    .update({ status: 'abandoned', completion_source: 'manual', completed_at: nowIso })
-    .eq('id', sessionId)
-    .eq('status', 'in_progress');
-  return !error;
+  return false;
 };
 
 /** Marca atividade real na sessão (best-effort, não bloqueia a UI). */

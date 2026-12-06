@@ -122,9 +122,9 @@ async function getUsualWorkoutHour(userId: string, tz: string): Promise<number |
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const { data: sessions } = await supabase
     .from("workout_sessions")
-    .select("completed_at")
+    .select("completed_at, counts_as_workout, completion_source")
     .eq("student_id", userId)
-    .eq("status", "completed")
+    .eq('counts_as_workout', true)
     .gte("completed_at", since)
     .limit(50);
   const times = (sessions ?? []).map((s) => s.completed_at).filter(Boolean) as string[];

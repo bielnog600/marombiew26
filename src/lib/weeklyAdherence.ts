@@ -6,6 +6,7 @@
 
 import type { ParsedTrainingDay } from './trainingResultParser';
 import { isNoLoadExercise } from './exerciseLoadType';
+import { workoutSessionCounts } from './workoutSessionCounts';
 
 export type AdherenceStatus =
   | 'apto_avancar'
@@ -23,6 +24,7 @@ export interface AdherenceLog {
 
 /** Sessão estruturada (workout_sessions) usada como fonte principal de presença. */
 export interface AdherenceSession {
+  counts_as_workout?: boolean;
   status: string;
   completed_at?: string | null;
   started_at?: string | null;
@@ -135,15 +137,13 @@ export const buildAdherenceReport = (
   const structured = sessions ?? [];
   const sessionDay = (s: AdherenceSession) =>
     dayKey(s.completed_at || s.started_at || s.created_at || '');
-  const sessionsCompleted = structured.filter((s) => s.status === 'completed').length;
-  const sessionsPartial = structured.filter((s) => s.status === 'partial').length;
+  const sessionsCompleted = structured.filter(s => workoutSessionCounts(s)).length;
+  const sessionsPartial = 0;
   const sessionsAbandoned = structured.filter((s) => s.status === 'abandoned').length;
   const daysWithSession = new Set(structured.map(sessionDay).filter(Boolean));
 
   // Fallback legado: só para dias ANTERIORES ao cutoff e sem sessão estruturada.
-  const legacyDays = new Set(
-    [...daysWithLogs].filter((d) => d < STRUCTURED_SESSIONS_SINCE && !daysWithSession.has(d)),
-  );
+  const legacyDays = new Set<string>();
   const sessionsFromStructured = legacyDays.size === 0;
 
   const cap = (n: number) => Math.min(n, sessionsPlanned || n);

@@ -1,3 +1,4 @@
+import { workoutSessionMetrics } from '@/lib/workoutSessionCounts';
 import { autoConfirmFilledSets, autoConfirmToast } from '@/lib/filledSetAutoConfirm';
 import { applyWorkoutVisibleHeight } from '@/lib/workoutViewport';
 import { FinalSetRir } from '@/components/training/FinalSetRir';
@@ -265,6 +266,9 @@ const TreinoExecucaoInner = () => {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [isFinishing, setIsFinishing] = useState(false);
   const [showSessionRpe, setShowSessionRpe] = useState(false);
+  const [shortWorkoutOpen, setShortWorkoutOpen] = useState(false);
+  const finishQualifies = useRef(false);
+  const finishActivityAt = useRef<string | null>(null);
   const [summary, setSummary] = useState<{ duration: number; completed: number } | null>(null);
   const [showPhaseInfo, setShowPhaseInfo] = useState(false);
   const [showAdjust, setShowAdjust] = useState(false);
@@ -377,14 +381,22 @@ const TreinoExecucaoInner = () => {
       if (navigator.onLine) await resolveStaleWorkoutSessionsThrottled(user.id, true);
 
       // 1. Verifica se já existe sessão em andamento
-      const { data: existing, error: existingError } = await supabase
+      const { data: existingRow, error: existingError } = await supabase
         .from('workout_sessions')
-        .select('id, started_at, created_at, last_active_at, day_name, phase, session_state, plan_id')
+        .select('id, started_at, created_at, last_active_at, day_name, phase, session_state, plan_id, counts_as_workout, completion_source')
         .eq('student_id', user.id)
         .eq('status', 'in_progress')
         .order('started_at', { ascending: false })
         .limit(1)
         .maybeSingle();
+
+      let existing = existingRow;
+      if (existing && requestedDay && existing.day_name && !isSameWorkoutDay(existing.day_name, requestedDay)) {
+        const closed = await cancelWorkoutSession(existing.id);
+        if (!closed) { toast.error('Não foi possível encerrar o treino anterior.'); return; }
+        clearActiveSession();
+        existing = null;
+      }
 
       const resume = (row: any, state: any) => {
         setSessionId(row.id);
@@ -795,7 +807,7 @@ const TreinoExecucaoInner = () => {
           try {
             const { data: openSession } = await supabase
               .from('workout_sessions')
-              .select('day_name')
+              .select('day_name, counts_as_workout, completion_source')
               .eq('student_id', user.id)
               .eq('status', 'in_progress')
               .order('started_at', { ascending: false })
@@ -1108,7 +1120,7 @@ const TreinoExecucaoInner = () => {
         }
       }
       const { data: lastSession } = await supabase
-        .from('exercise_set_logs')
+        .from('workout_progression_logs')
         .select('session_id, performed_at')
         .eq('student_id', user.id)
         .neq('session_id', sessionId)
@@ -1124,7 +1136,7 @@ const TreinoExecucaoInner = () => {
 
       const previousSessionId = lastSession[0].session_id;
       const { data: rows } = await supabase
-        .from('exercise_set_logs')
+        .from('workout_progression_logs')
         .select('set_number, reps, weight_kg, set_type, performed_at')
         .eq('student_id', user.id)
         .ilike('exercise_name', normalizeExName(exName))
@@ -1424,6 +1436,208 @@ const TreinoExecucaoInner = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomOpen]);
+
+  const requestWorkoutFinish = async () => {
+    const final = finalizeFilledSets(sets);
+    const rows = Object.entries(final).flatMap(([key, arr]) => {
+      const ex = exercises[Number(key)];
+      if (!ex) return [];
+      const plan = buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme);
+      return arr.filter(row => row.completed).map((row) => ({ set_type: logSetTypeFor(plan[arr.indexOf(row)]?.type), exercise_name: ex.exercise }));
+    });
+    let lastActive = new Date().toISOString();
+    let savedLogs: any[] = [];
+    if (sessionId && navigator.onLine) {
+      const [sessionResult, logsResult] = await Promise.all([
+        supabase.from('workout_sessions').select('last_active_at').eq('id', sessionId).maybeSingle(),
+        supabase.from('exercise_set_logs').select('performed_at, set_type, exercise_name').eq('session_id', sessionId),
+      ]);
+      if (sessionResult.error || logsResult.error) { toast.error('Não foi possível conferir o treino. Tente novamente.'); return; }
+      lastActive = sessionResult.data?.last_active_at ?? lastActive;
+      savedLogs = logsResult.data ?? [];
+    }
+    // Use current rows for counts and durable timestamps for the actual duration.
+    const metrics = workoutSessionMetrics({ started_at: new Date(sessionStartAt).toISOString(), last_active_at: lastActive }, rows);
+    const stored = workoutSessionMetrics({ started_at: new Date(sessionStartAt).toISOString(), last_active_at: lastActive }, savedLogs);
+    finishActivityAt.current = lastActive;
+    finishQualifies.current = metrics.counts || stored.counts;
+    if (finishQualifies.current) setShowSessionRpe(true);
+    else setShortWorkoutOpen(true);
+  };
+
+  const finishWorkout = async (sessionRpe: number | null) => {
+          if (isFinishing) return;
+          setIsFinishing(true);
+
+          const totalSec = Math.floor((Date.now() - sessionStartAt) / 1000);
+          const durationMinutes = Math.max(1, Math.round(totalSec / 60));
+          // Séries preenchidas sem ✓ contam como feitas ao finalizar.
+          const finalSets = finalizeFilledSets(sets);
+          if (finalSets !== sets) setSets(finalSets);
+          const exercisesCompleted = Object.values(finalSets).filter(arr => arr?.some(s => s.completed)).length;
+
+          let totalVolumeKg = 0;
+          let totalSets = 0;
+          const setLogRows: any[] = [];
+
+          if (user) {
+            Object.entries(finalSets).forEach(([exIdxStr, arr]) => {
+              const exIdx = Number(exIdxStr);
+              const ex = exercises[exIdx];
+              if (!ex) return;
+               const exName = effectiveNameFor(ex);
+              const muscle = exerciseDB.find((d) => d.nome.toLowerCase() === exName.toLowerCase())?.grupo_muscular || null;
+              // Tipo estrutural da série vem do plano (reconhecimento vs trabalho).
+              const plannedTypes = buildSetPlan(ex?.series, ex?.series2, ex?.reps, ex?.setScheme).map((p) => p.type);
+              arr.forEach((s, i) => {
+                if (!s.completed && !s.subRecords?.some(part => part.completed)) return;
+                const reps = executedRepsForLog(s.reps) ?? 0;
+                const weight = parseFloat(s.weight.replace(',', '.')) || 0;
+                const rirRaw = (s.rir ?? '').trim();
+                const rirNum = rirRaw === '' ? null : Number(rirRaw);
+                totalSets += 1;
+                // Volume total só soma séries de trabalho.
+                if (logSetTypeFor(plannedTypes[i]) === 'work') totalVolumeKg += s.subRecords?.length ? subRecordVolume(s) : reps * weight;
+                setLogRows.push({
+                  ...methodLogFields(ex, s),
+                  student_id: user.id,
+                  exercise_name: normalizeExName(exName),
+                  muscle_group: muscle,
+                  set_number: i + 1,
+                  reps: reps || null,
+                  weight_kg: weight || null,
+                  rpe: null,
+                  // RIR é opcional: ausência grava null (desconhecido), nunca 0.
+                  rir: rirNum != null && Number.isFinite(rirNum) ? rirNum : null,
+                  set_type: logSetTypeFor(plannedTypes[i]),
+                  phase: phase ?? null,
+                  day_name: dayName,
+                });
+              });
+            });
+
+          }
+
+          try {
+            if (user) {
+              let finalSessionId = sessionId;
+
+              const completedAt = new Date().toISOString();
+              const finalSnapshot = progressionSnapshot ?? restoredSnapshot ?? activeSession?.session_state?.progressionRecommendations ?? null;
+              const finalFields = {
+                status: finishQualifies.current ? 'completed' : 'abandoned',
+                completion_source: finishQualifies.current ? 'manual' : 'too_short',
+                completed_at: completedAt,
+                last_active_at: finishActivityAt.current ?? completedAt,
+                duration_minutes: durationMinutes,
+                exercises_completed: exercisesCompleted,
+                total_exercises: exercises.length,
+                avg_rpe: sessionRpe,
+                total_volume_kg: totalVolumeKg || null,
+                total_sets: totalSets,
+                session_state: { progressionRecommendations: finalSnapshot } as any,
+              };
+              let finalWrite;
+              if (finalSessionId) {
+                finalWrite = await writeWithFallback({
+                  table: 'workout_sessions', op: 'update', matchId: finalSessionId, payload: finalFields,
+                });
+              } else {
+                finalSessionId = crypto.randomUUID();
+                finalWrite = await writeWithFallback({
+                  table: 'workout_sessions',
+                  op: 'insert',
+                  payload: {
+                    id: finalSessionId,
+                    student_id: user.id,
+                    plan_id: sessionPlanId,
+                    day_name: dayName,
+                    phase: phase ?? null,
+                    started_at: new Date(sessionStartAt).toISOString(),
+                    ...finalFields,
+                  },
+                });
+              }
+              if ('failed' in finalWrite && finalWrite.failed) throw new Error('Não foi possível guardar a finalização.');
+
+              if (setLogRows.length > 0 && finalSessionId) {
+                const logsWrite = await writeWithFallback({
+                  table: 'exercise_set_logs',
+                  op: 'upsert',
+                  onConflict: 'session_id,student_id,exercise_name,set_number',
+                  payload: setLogRows.map((r) => ({ ...r, id: crypto.randomUUID(), session_id: finalSessionId, performed_at: completedAt })),
+                });
+                if ('failed' in logsWrite && logsWrite.failed) throw new Error('Não foi possível guardar as séries.');
+                await writeWithFallback({
+                  table: 'student_events',
+                  op: 'insert',
+                  payload: {
+                    id: crypto.randomUUID(),
+                    student_id: user.id,
+                    event_type: 'workout_load_logged',
+                    metadata: { sets: setLogRows.length, session_id: finalSessionId },
+                  },
+                });
+              }
+              if (finalSessionId) {
+                const finalResult = await writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: finalSessionId, payload: finalFields });
+                if ('failed' in finalResult && finalResult.failed) throw new Error('Não foi possível guardar a finalização.');
+              }
+              if (finishQualifies.current) await writeWithFallback({
+                table: 'student_events',
+                op: 'insert',
+                payload: {
+                  id: crypto.randomUUID(),
+                  student_id: user.id,
+                  event_type: 'workout_completed',
+                  metadata: {
+                    day_name: dayName,
+                    duration_minutes: durationMinutes,
+                    exercises_completed: exercisesCompleted,
+                    session_rpe: sessionRpe,
+                  },
+                },
+              });
+
+              // Push aos admins (best-effort) — endpoint dedicado valida a sessão do próprio aluno
+              try {
+                if (finishQualifies.current) supabase.functions.invoke('notify-workout-completed', {
+                  body: { session_id: finalSessionId ?? undefined },
+                }).catch(() => {});
+              } catch {}
+
+              const finishedSummary = {
+                id: finalSessionId,
+                duration_minutes: durationMinutes,
+                exercises_completed: exercisesCompleted,
+                total_exercises: exercises.length,
+                completed_at: completedAt,
+                day_name: dayName,
+                phase: phase ?? null,
+              };
+              if (finishQualifies.current) {
+              const cachedRecent = await getCached<any[]>(`sessions:recent:${user.id}`) ?? [];
+              await setCache(`sessions:recent:${user.id}`, [finishedSummary, ...cachedRecent.filter(row => row.id !== finalSessionId)].slice(0, 5));
+              await setCache(`workout:last-finished:${user.id}`, finishedSummary);
+              }
+              inlineRest.cancel();
+              clearActiveSession();
+            }
+          } catch (e) {
+            console.error('Erro salvando sessão:', e);
+            toast.error('Erro ao salvar sessão.');
+            setIsFinishing(false);
+            return;
+          }
+
+
+          if (finishQualifies.current) completeWorkout();
+          setShortWorkoutOpen(false);
+          setShowSessionRpe(false);
+          if (finishQualifies.current) setSummary({ duration: totalSec, completed: exercisesCompleted });
+          else navigate('/minha-area');
+          setIsFinishing(false);
+  };
 
   if (shouldShowWorkoutLoading(planLoading, !!exercise)) {
     return (
@@ -1944,7 +2158,7 @@ const TreinoExecucaoInner = () => {
               </span>
             </Button>
           ) : (
-            <Button className="flex-[2] h-11" disabled={isFinishing} onClick={() => setShowSessionRpe(true)}>
+            <Button className="flex-[2] h-11" disabled={isFinishing} onClick={() => void requestWorkoutFinish()}>
               Finalizar
               <Check className="h-4 w-4 ml-1" />
             </Button>
@@ -1952,174 +2166,26 @@ const TreinoExecucaoInner = () => {
         </div>
       </div>
 
+      <AlertDialog open={shortWorkoutOpen} onOpenChange={setShortWorkoutOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Treino muito curto — não vai contar.</AlertDialogTitle>
+            <AlertDialogDescription>Registre pelo menos 3 séries para contabilizar. O treino também precisa ter pelo menos 10 minutos de atividade.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isFinishing}>Continuar treinando</AlertDialogCancel>
+            <AlertDialogAction disabled={isFinishing} onClick={() => void finishWorkout(null)}>Sair sem contar</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <SessionRpeDialog
         open={showSessionRpe}
         onOpenChange={(open) => {
           if (!isFinishing) setShowSessionRpe(open);
         }}
         isSaving={isFinishing}
-        onConfirm={async (sessionRpe) => {
-          if (isFinishing) return;
-          setIsFinishing(true);
-
-          const totalSec = Math.floor((Date.now() - sessionStartAt) / 1000);
-          const durationMinutes = Math.max(1, Math.round(totalSec / 60));
-          // Séries preenchidas sem ✓ contam como feitas ao finalizar.
-          const finalSets = finalizeFilledSets(sets);
-          if (finalSets !== sets) setSets(finalSets);
-          const exercisesCompleted = Object.values(finalSets).filter(arr => arr?.some(s => s.completed)).length;
-
-          let totalVolumeKg = 0;
-          let totalSets = 0;
-          const setLogRows: any[] = [];
-
-          if (user) {
-            Object.entries(finalSets).forEach(([exIdxStr, arr]) => {
-              const exIdx = Number(exIdxStr);
-              const ex = exercises[exIdx];
-              if (!ex) return;
-               const exName = effectiveNameFor(ex);
-              const muscle = exerciseDB.find((d) => d.nome.toLowerCase() === exName.toLowerCase())?.grupo_muscular || null;
-              // Tipo estrutural da série vem do plano (reconhecimento vs trabalho).
-              const plannedTypes = buildSetPlan(ex?.series, ex?.series2, ex?.reps, ex?.setScheme).map((p) => p.type);
-              arr.forEach((s, i) => {
-                if (!s.completed && !s.subRecords?.some(part => part.completed)) return;
-                const reps = executedRepsForLog(s.reps) ?? 0;
-                const weight = parseFloat(s.weight.replace(',', '.')) || 0;
-                const rirRaw = (s.rir ?? '').trim();
-                const rirNum = rirRaw === '' ? null : Number(rirRaw);
-                totalSets += 1;
-                // Volume total só soma séries de trabalho.
-                if (logSetTypeFor(plannedTypes[i]) === 'work') totalVolumeKg += s.subRecords?.length ? subRecordVolume(s) : reps * weight;
-                setLogRows.push({
-                  ...methodLogFields(ex, s),
-                  student_id: user.id,
-                  exercise_name: normalizeExName(exName),
-                  muscle_group: muscle,
-                  set_number: i + 1,
-                  reps: reps || null,
-                  weight_kg: weight || null,
-                  rpe: null,
-                  // RIR é opcional: ausência grava null (desconhecido), nunca 0.
-                  rir: rirNum != null && Number.isFinite(rirNum) ? rirNum : null,
-                  set_type: logSetTypeFor(plannedTypes[i]),
-                  phase: phase ?? null,
-                  day_name: dayName,
-                });
-              });
-            });
-
-          }
-
-          try {
-            if (user) {
-              let finalSessionId = sessionId;
-
-              const completedAt = new Date().toISOString();
-              const finalSnapshot = progressionSnapshot ?? restoredSnapshot ?? activeSession?.session_state?.progressionRecommendations ?? null;
-              const finalFields = {
-                status: 'completed',
-                completion_source: 'manual',
-                completed_at: completedAt,
-                last_active_at: completedAt,
-                duration_minutes: durationMinutes,
-                exercises_completed: exercisesCompleted,
-                total_exercises: exercises.length,
-                avg_rpe: sessionRpe,
-                total_volume_kg: totalVolumeKg || null,
-                total_sets: totalSets,
-                session_state: { progressionRecommendations: finalSnapshot } as any,
-              };
-              let finalWrite;
-              if (finalSessionId) {
-                finalWrite = await writeWithFallback({
-                  table: 'workout_sessions', op: 'update', matchId: finalSessionId, payload: finalFields,
-                });
-              } else {
-                finalSessionId = crypto.randomUUID();
-                finalWrite = await writeWithFallback({
-                  table: 'workout_sessions',
-                  op: 'insert',
-                  payload: {
-                    id: finalSessionId,
-                    student_id: user.id,
-                    plan_id: sessionPlanId,
-                    day_name: dayName,
-                    phase: phase ?? null,
-                    ...finalFields,
-                  },
-                });
-              }
-              if ('failed' in finalWrite && finalWrite.failed) throw new Error('Não foi possível guardar a finalização.');
-
-              if (setLogRows.length > 0 && finalSessionId) {
-                const logsWrite = await writeWithFallback({
-                  table: 'exercise_set_logs',
-                  op: 'upsert',
-                  onConflict: 'session_id,student_id,exercise_name,set_number',
-                  payload: setLogRows.map((r) => ({ ...r, id: crypto.randomUUID(), session_id: finalSessionId, performed_at: completedAt })),
-                });
-                if ('failed' in logsWrite && logsWrite.failed) throw new Error('Não foi possível guardar as séries.');
-                await writeWithFallback({
-                  table: 'student_events',
-                  op: 'insert',
-                  payload: {
-                    id: crypto.randomUUID(),
-                    student_id: user.id,
-                    event_type: 'workout_load_logged',
-                    metadata: { sets: setLogRows.length, session_id: finalSessionId },
-                  },
-                });
-              }
-              await writeWithFallback({
-                table: 'student_events',
-                op: 'insert',
-                payload: {
-                  id: crypto.randomUUID(),
-                  student_id: user.id,
-                  event_type: 'workout_completed',
-                  metadata: {
-                    day_name: dayName,
-                    duration_minutes: durationMinutes,
-                    exercises_completed: exercisesCompleted,
-                    session_rpe: sessionRpe,
-                  },
-                },
-              });
-
-              // Push aos admins (best-effort) — endpoint dedicado valida a sessão do próprio aluno
-              try {
-                supabase.functions.invoke('notify-workout-completed', {
-                  body: { session_id: finalSessionId ?? undefined },
-                }).catch(() => {});
-              } catch {}
-
-              const finishedSummary = {
-                id: finalSessionId,
-                duration_minutes: durationMinutes,
-                exercises_completed: exercisesCompleted,
-                total_exercises: exercises.length,
-                completed_at: completedAt,
-                day_name: dayName,
-                phase: phase ?? null,
-              };
-              const cachedRecent = await getCached<any[]>(`sessions:recent:${user.id}`) ?? [];
-              await setCache(`sessions:recent:${user.id}`, [finishedSummary, ...cachedRecent.filter(row => row.id !== finalSessionId)].slice(0, 5));
-              await setCache(`workout:last-finished:${user.id}`, finishedSummary);
-              inlineRest.cancel();
-              clearActiveSession();
-            }
-          } catch (e) {
-            console.error('Erro salvando sessão:', e);
-            toast.error('Erro ao salvar sessão.');
-          }
-
-
-          completeWorkout();
-          setShowSessionRpe(false);
-          setSummary({ duration: totalSec, completed: exercisesCompleted });
-          setIsFinishing(false);
-        }}
+        onConfirm={finishWorkout}
       />
     </div>
   );

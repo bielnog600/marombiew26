@@ -78,9 +78,9 @@ const EngagementOverviewCards: React.FC<Props> = ({ pendentes = 0, onPendentesCl
           .order('created_at', { ascending: false }),
         supabase
           .from('workout_sessions')
-          .select('student_id, completed_at')
+          .select('student_id, completed_at, counts_as_workout, completion_source')
           .gte('completed_at', startOfDay)
-          .eq('status', 'completed')
+          .eq('counts_as_workout', true)
           .in('student_id', safeIds)
           .order('completed_at', { ascending: false }),
         supabase
