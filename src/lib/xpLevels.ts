@@ -1,0 +1,75 @@
+// Pure rules for the monthly XP levels. The XP itself is computed in the
+// database (compute_student_month_xp); this file only maps XP to levels/benefits.
+export type XpLevelKey = 'bronze' | 'prata' | 'ouro' | 'platina' | 'diamante';
+
+export interface XpLevel {
+  key: XpLevelKey;
+  label: string;
+  minXp: number;
+  emoji: string;
+  color: string;
+  freeMeal: boolean;
+  discountPct: number;
+  discountCap: number;
+  perks: string[];
+}
+
+export const XP_LEVELS: XpLevel[] = [
+  { key: 'bronze', label: 'Bronze', minXp: 0, emoji: '🥉', color: '#CD7F32', freeMeal: false, discountPct: 0, discountCap: 0, perks: ['Nível inicial do mês'] },
+  { key: 'prata', label: 'Prata', minXp: 200, emoji: '🥈', color: '#C0C7D1', freeMeal: false, discountPct: 0, discountCap: 0, perks: ['Selo Prata'] },
+  { key: 'ouro', label: 'Ouro', minXp: 350, emoji: '🥇', color: '#FFC400', freeMeal: true, discountPct: 0, discountCap: 0, perks: ['1 refeição livre por semana (sábado ou domingo)'] },
+  { key: 'platina', label: 'Platina', minXp: 450, emoji: '💠', color: '#9FE3E0', freeMeal: true, discountPct: 5, discountCap: 20, perks: ['Refeição livre', '5% de desconto na mensalidade (até 20 €)'] },
+  { key: 'diamante', label: 'Diamante', minXp: 520, emoji: '💎', color: '#7DD3FC', freeMeal: true, discountPct: 10, discountCap: 25, perks: ['Refeição livre', '10% de desconto na mensalidade (até 25 €)'] },
+];
+
+export const XP_RULES = [
+  { key: 'treinos', label: 'Treinos válidos', rule: '+10 por treino (1 por dia)' },
+  { key: 'semanas', label: 'Semanas com a frequência do plano', rule: '+30 por semana batida' },
+  { key: 'dieta', label: 'Dias com dieta registrada', rule: '+5 por dia' },
+  { key: 'cardio', label: 'Cardio concluído', rule: '+5 por dia' },
+  { key: 'pesagens', label: 'Semanas com pesagem', rule: '+5 por semana' },
+  { key: 'sequencias', label: 'Sequências de 7 dias ativos', rule: '+20 a cada 7 dias seguidos' },
+] as const;
+
+export function levelInfo(key: string | null | undefined): XpLevel {
+  return XP_LEVELS.find((l) => l.key === key) ?? XP_LEVELS[0];
+}
+
+export function levelForXp(xp: number): XpLevel {
+  let cur = XP_LEVELS[0];
+  for (const l of XP_LEVELS) if (xp >= l.minXp) cur = l;
+  return cur;
+}
+
+export function nextLevel(xp: number): { level: XpLevel; missing: number; progress: number } | null {
+  const cur = levelForXp(xp);
+  const idx = XP_LEVELS.indexOf(cur);
+  const next = XP_LEVELS[idx + 1];
+  if (!next) return null;
+  const span = next.minXp - cur.minXp;
+  return { level: next, missing: next.minXp - xp, progress: Math.max(0, Math.min(1, (xp - cur.minXp) / span)) };
+}
+
+/** Discount in euros (2 decimals) for a monthly fee, respecting the level's cap. */
+export function discountEuros(levelKey: string | null | undefined, fee: number | null | undefined): number {
+  const l = levelInfo(levelKey);
+  if (!l.discountPct || !fee || fee <= 0) return 0;
+  return Math.round(Math.min((fee * l.discountPct) / 100, l.discountCap) * 100) / 100;
+}
+
+/** Free meal shows only on Saturday/Sunday when the benefit is active and not blocked. */
+export function canShowFreeMeal(opts: { benefitLevel?: string | null; blocked?: boolean; usedThisWeek?: boolean; date: Date }): boolean {
+  const dow = opts.date.getDay();
+  if (dow !== 0 && dow !== 6) return false;
+  if (opts.blocked || opts.usedThisWeek) return false;
+  return levelInfo(opts.benefitLevel).freeMeal;
+}
+
+export function formatEuros(v: number): string {
+  return v.toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' });
+}
+
+export function monthLabel(iso: string): string {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+}

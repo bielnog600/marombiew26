@@ -1,3 +1,4 @@
+import FreeMealCard from '@/components/xp/FreeMealCard';
 import { recipeLockedMealIndexes } from '@/lib/mealBank/recipeChoiceLock';
 import { getWeekRange, summarizeDietWeek } from '@/lib/localTrackingWeek';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
@@ -1492,6 +1493,8 @@ const MinhasDietas = () => {
             )}
           </div>
         )}
+
+        {user && <FreeMealCard studentId={user.id} selectedDate={selectedDate} meals={plannedDayMeals as any} />}
 
         <Dialog open={!!portionPreview} onOpenChange={(o) => !o && setPortionPreview(null)}>
           <DialogContent className="max-h-[85vh] overflow-y-auto">

@@ -35,6 +35,7 @@ const AlunoDetail = lazyWithRetry(() => import("./pages/AlunoDetail"));
 const NovaAvaliacao = lazyWithRetry(() => import("./pages/NovaAvaliacao"));
 const Relatorio = lazyWithRetry(() => import("./pages/Relatorio"));
 const MinhaArea = lazyWithRetry(() => import("./pages/MinhaArea"));
+const MeuNivel = lazyWithRetry(() => import("./pages/MeuNivel"));
 const MinhasAvaliacoes = lazyWithRetry(() => import("./pages/MinhasAvaliacoes"));
 const TreinoExecucao = lazyWithRetry(() => import("./pages/TreinoExecucao"));
 const PostureAnalysis = lazyWithRetry(() => import("./pages/PostureAnalysis"));
@@ -198,6 +199,7 @@ const App = () => {
               <Route path="/custos-ia" element={<ProtectedRoute requiredRole="admin"><CustosIA /></ProtectedRoute>} />
               <Route path="/rede-social" element={<ProtectedRoute requiredRole="admin"><RedeSocial /></ProtectedRoute>} />
               
+              <Route path="/meu-nivel" element={<ProtectedRoute requiredRole="aluno"><MeuNivel /></ProtectedRoute>} />
               <Route path="/minha-area" element={<ProtectedRoute requiredRole="aluno"><MinhaArea /></ProtectedRoute>} />
               <Route path="/meus-treinos" element={<ProtectedRoute requiredRole="aluno"><MeusTreinos /></ProtectedRoute>} />
               <Route path="/minhas-avaliacoes" element={<ProtectedRoute requiredRole="aluno"><MinhasAvaliacoes /></ProtectedRoute>} />

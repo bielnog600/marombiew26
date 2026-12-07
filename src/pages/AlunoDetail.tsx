@@ -1,3 +1,4 @@
+import AdminStudentXpCard from '@/components/xp/AdminStudentXpCard';
 import StudentFoodScans from '@/components/admin/StudentFoodScans';
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
@@ -251,7 +252,8 @@ const AlunoDetail = () => {
             </TabsList>
           </div>
 
-          <TabsContent value="perfil">
+          <TabsContent value="perfil" className="space-y-4">
+            <AdminStudentXpCard studentId={id!} />
             <Card className="glass-card">
               <CardContent className="p-6">
                 {studentProfile ? (
@@ -538,6 +540,7 @@ const AlunoDetail = () => {
           </TabsContent>
 
           <TabsContent value="financeiro">
+            <div className="mb-4"><AdminStudentXpCard studentId={id!} compact /></div>
             <StudentFinancialTab studentId={id!} studentName={profile?.nome || 'Aluno'} />
           </TabsContent>
           <TabsContent value="dor">

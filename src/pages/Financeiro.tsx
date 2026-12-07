@@ -1,3 +1,4 @@
+import XpRankingTab from '@/components/xp/XpRankingTab';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppLayout from '@/components/AppLayout';
@@ -195,7 +196,10 @@ const Financeiro: React.FC = () => {
             <TabsTrigger value="recorrentes">Recorrentes</TabsTrigger>
             <TabsTrigger value="aulas">Aulas Restantes</TabsTrigger>
             <TabsTrigger value="relatorio">Relatório</TabsTrigger>
+            <TabsTrigger value="niveis">Níveis</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="niveis"><XpRankingTab /></TabsContent>
 
           {/* PAYMENTS TAB */}
           <TabsContent value="pagamentos" className="space-y-4">

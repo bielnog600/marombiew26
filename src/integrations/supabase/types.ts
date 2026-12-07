@@ -4146,6 +4146,37 @@ export type Database = {
         }
         Relationships: []
       }
+      student_free_meal_uses: {
+        Row: {
+          created_at: string
+          id: string
+          meal_index: number | null
+          meal_name: string
+          student_id: string
+          used_on: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          meal_index?: number | null
+          meal_name?: string
+          student_id: string
+          used_on: string
+          week_start: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          meal_index?: number | null
+          meal_name?: string
+          student_id?: string
+          used_on?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       student_load_increments: {
         Row: {
           created_at: string
@@ -4194,6 +4225,34 @@ export type Database = {
           },
         ]
       }
+      student_monthly_xp: {
+        Row: {
+          breakdown: NonNullable<Json>
+          closed_at: string
+          level: string
+          month: string
+          student_id: string
+          xp: number
+        }
+        ComputedFields: never
+        Insert: {
+          breakdown?: NonNullable<Json>
+          closed_at?: string
+          level?: string
+          month: string
+          student_id: string
+          xp?: number
+        }
+        Update: {
+          breakdown?: NonNullable<Json>
+          closed_at?: string
+          level?: string
+          month?: string
+          student_id?: string
+          xp?: number
+        }
+        Relationships: []
+      }
       students_profile: {
         Row: {
           access_status: string
@@ -4205,6 +4264,7 @@ export type Database = {
           data_nascimento: string | null
           dias_treino_semana: number | null
           fotos: string[] | null
+          free_meal_blocked: boolean
           id: string
           last_active_at: string | null
           lesoes: string | null
@@ -4239,6 +4299,7 @@ export type Database = {
           data_nascimento?: string | null
           dias_treino_semana?: number | null
           fotos?: string[] | null
+          free_meal_blocked?: boolean
           id?: string
           last_active_at?: string | null
           lesoes?: string | null
@@ -4272,6 +4333,7 @@ export type Database = {
           data_nascimento?: string | null
           dias_treino_semana?: number | null
           fotos?: string[] | null
+          free_meal_blocked?: boolean
           id?: string
           last_active_at?: string | null
           lesoes?: string | null
@@ -5106,6 +5168,16 @@ export type Database = {
       }
     }
     Functions: {
+      admin_xp_ranking: {
+        Args: { _month?: string }
+        Returns: {
+          benefit_level: string
+          level: string
+          nome: string
+          student_id: string
+          xp: number
+        }[]
+      }
       approve_coach_voice_take: {
         Args: { _take_id: string }
         Returns: undefined
@@ -5157,10 +5229,15 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      benefit_level_for: {
+        Args: { _month: string; _student: string }
+        Returns: string
+      }
       close_idle_real_workouts: {
         Args: { _new?: boolean; _student?: string }
         Returns: number
       }
+      close_xp_month: { Args: { _month: string }; Returns: number }
       coach_voice_approved: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5186,6 +5263,10 @@ export type Database = {
       coach_voice_name_phrases_enabled: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      compute_student_month_xp: {
+        Args: { _month: string; _student: string }
+        Returns: Json
       }
       consultoria_plan_summaries: {
         Args: { _student_ids: string[] }
@@ -5288,6 +5369,7 @@ export type Database = {
           data_nascimento: string | null
           dias_treino_semana: number | null
           fotos: string[] | null
+          free_meal_blocked: boolean
           id: string
           last_active_at: string | null
           lesoes: string | null
@@ -5412,6 +5494,7 @@ export type Database = {
         }[]
       }
       student_last_activity: { Args: { _uid: string }; Returns: string }
+      student_xp_status: { Args: { _student?: string }; Returns: Json }
       suspend_student_access: {
         Args: { _user_id: string }
         Returns: {
@@ -5424,6 +5507,7 @@ export type Database = {
           data_nascimento: string | null
           dias_treino_semana: number | null
           fotos: string[] | null
+          free_meal_blocked: boolean
           id: string
           last_active_at: string | null
           lesoes: string | null
@@ -5465,6 +5549,7 @@ export type Database = {
           volume: number
         }[]
       }
+      xp_level: { Args: { _xp: number }; Returns: string }
     }
     Enums: {
       app_role: "admin" | "aluno"

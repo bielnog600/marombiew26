@@ -35,6 +35,7 @@ import CardioEmAndamentoCard from '@/components/home/CardioEmAndamentoCard';
 import { useActiveCardioSession } from '@/hooks/useActiveCardioSession';
 import HomeCardsCarousel from '@/components/home/HomeCardsCarousel';
 import StudentWeightCard from '@/components/home/StudentWeightCard';
+import XpLevelCard from '@/components/xp/XpLevelCard';
 import { useEventTracking } from '@/hooks/useEventTracking';
 import { useActiveWorkoutSession } from '@/hooks/useActiveWorkoutSession';
 import { resolveHomeTrainingCard } from '@/lib/activeWorkoutSession';
@@ -524,6 +525,8 @@ const MinhaArea = () => {
             total={todayMealCount}
           />
         </div>
+
+        {user && <XpLevelCard studentId={user.id} />}
 
         {/* Evolução de peso + check-in de 15 dias */}
         {user && <StudentWeightCard studentId={user.id} />}

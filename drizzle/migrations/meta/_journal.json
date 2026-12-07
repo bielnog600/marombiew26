@@ -463,6 +463,13 @@
       "when": 1796515621905,
       "tag": "0065_repair_batched_workout_duration",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796634079366,
+      "tag": "0066_monthly_xp_levels",
+      "breakpoints": true
     }
   ]
 }
