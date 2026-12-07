@@ -8,7 +8,6 @@ import { levelInfo } from '@/lib/xpLevels';
 import { MONTH_LETTERS, MONTH_NAMES, fmtNum, recapSlides, strongestMonth, type SlideKey, type YearRecap } from '@/lib/yearRecap';
 
 const SLIDE_MS = 6500;
-const GRAIN = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E\")";
 
 function useCountUp(target: number, active: boolean, ms = 1100) {
   const [v, setV] = useState(0);
@@ -31,46 +30,68 @@ function Num({ value, digits = 0, className = '' }: { value: number; digits?: nu
   return <span className={`tabular-nums ${className}`}>{fmtNum(v, digits)}</span>;
 }
 
-function Backdrop({ children }: { children: ReactNode }) {
+const GLOWS: Record<string, [string, string]> = {
+  abertura: ['-left-1/4 -top-1/4 bg-primary/40', '-bottom-1/3 -right-1/4 bg-gold/25'],
+  treinos: ['-right-1/3 -top-1/4 bg-primary/35', '-bottom-1/4 -left-1/3 bg-gold-deep/30'],
+  forca: ['-left-1/3 top-1/4 bg-gold/30', '-right-1/4 -top-1/3 bg-primary/30'],
+  estilo: ['-right-1/4 top-1/3 bg-primary/30', '-left-1/3 -top-1/4 bg-gold-deep/35'],
+  cardio: ['-left-1/4 -bottom-1/4 bg-primary/35', '-right-1/3 -top-1/4 bg-gold/25'],
+  dieta: ['-right-1/3 -bottom-1/4 bg-gold/30', '-left-1/4 -top-1/4 bg-primary/30'],
+  corpo: ['-left-1/3 -top-1/3 bg-gold-deep/40', '-right-1/4 bottom-0 bg-primary/30'],
+  constancia: ['-right-1/4 -top-1/4 bg-primary/30', '-left-1/4 bottom-0 bg-gold/25'],
+  niveis: ['left-0 -top-1/3 bg-gold/35', '-right-1/3 -bottom-1/4 bg-primary/30'],
+  final: ['-left-1/4 -top-1/4 bg-primary/40', '-bottom-1/4 -right-1/4 bg-gold/30'],
+};
+
+function Backdrop({ k, children }: { k: string; children: ReactNode }) {
+  const final = k === 'final';
+  const [g1, g2] = GLOWS[k] ?? GLOWS.abertura;
   return (
-    <div className="relative h-full w-full overflow-hidden bg-background">
-      <div className="pointer-events-none absolute -left-1/3 -top-1/4 h-[70%] w-[120%] rounded-full bg-primary/25 blur-[110px]" />
-      <div className="pointer-events-none absolute -bottom-1/4 -right-1/3 h-[60%] w-[110%] rounded-full bg-primary/15 blur-[120px]" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.12] mix-blend-overlay" style={{ backgroundImage: GRAIN }} />
-      <div className="relative flex h-full flex-col px-7 pb-24 pt-20">{children}</div>
-      <img src={logo} alt="Marombiew" className="absolute bottom-7 left-1/2 h-6 -translate-x-1/2 object-contain opacity-80" />
+    <div className="recap-surface relative h-full w-full overflow-hidden">
+      <div className={`recap-glow-pulse pointer-events-none absolute h-[65%] w-[110%] rounded-full blur-[100px] ${g1}`} />
+      <div className={`pointer-events-none absolute h-[55%] w-[100%] rounded-full blur-[110px] ${g2}`} />
+      <div className="recap-grain pointer-events-none absolute inset-0 opacity-[0.13] mix-blend-overlay" />
+      <div className={`relative flex h-full flex-col overflow-hidden px-6 pt-[4.5rem] sm:px-7 ${final ? 'pb-5' : 'pb-[5.5rem]'}`}>{children}</div>
+      {!final && <img src={logo} alt="Marombiew" className="pointer-events-none absolute bottom-5 left-1/2 h-12 w-12 -translate-x-1/2 object-contain drop-shadow-[0_4px_18px_hsl(var(--primary)/0.45)]" />}
     </div>
   );
 }
 
-const Kicker = ({ children }: { children: ReactNode }) => <p className="text-xs font-bold uppercase tracking-[0.25em] text-primary">{children}</p>;
-const Big = ({ children }: { children: ReactNode }) => <h2 className="mt-3 text-[2.6rem] font-black leading-[0.95] tracking-tight text-foreground">{children}</h2>;
+const Kicker = ({ children }: { children: ReactNode }) => (
+  <p className="inline-flex w-fit items-center gap-2 text-[11px] font-bold uppercase tracking-[0.3em] text-primary">
+    <span className="h-px w-6 bg-gradient-to-r from-transparent to-primary" />{children}</p>);
+const Big = ({ children }: { children: ReactNode }) => <h2 className="mt-3 text-[clamp(2rem,10.5vw,2.75rem)] font-black leading-[0.95] tracking-tight text-foreground">{children}</h2>;
+const Hero = ({ children }: { children: ReactNode }) => <p className="recap-gold-text mt-3 text-[clamp(4.25rem,24vw,6.5rem)] font-black leading-[0.9] tracking-tighter drop-shadow-[0_6px_30px_hsl(var(--primary)/0.35)]">{children}</p>;
+const Sub = ({ children }: { children: ReactNode }) => <p className="text-[clamp(1.05rem,5vw,1.3rem)] font-extrabold text-foreground">{children}</p>;
 const Tile = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="rounded-2xl border border-border/60 bg-card/70 p-4 backdrop-blur">
-    <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</p>
-    <div className="mt-1 text-2xl font-black leading-tight text-foreground">{children}</div>
+  <div className="recap-glass min-w-0 rounded-2xl p-3.5">
+    <p className="text-[10px] font-bold uppercase leading-tight tracking-[0.14em] text-gold">{label}</p>
+    <div className="mt-1 break-words text-[clamp(1.1rem,5.5vw,1.5rem)] font-black leading-tight text-foreground">{children}</div>
   </div>
 );
+const Gold = ({ children }: { children: ReactNode }) => <span className="recap-gold-text">{children}</span>;
 
 function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
   const first = (r.nome || '').split(' ')[0] || 'Você';
   switch (k) {
     case 'abertura':
-      return (<div className="flex flex-1 flex-col justify-center">
-        <Kicker>Retrospectiva {r.ano}</Kicker>
-        <Big>{first}, seu {r.ano} foi <span className="text-primary">enorme.</span></Big>
-        <p className="mt-10 animate-pulse text-sm text-muted-foreground">Toque para começar →</p>
+      return (<div className="flex flex-1 flex-col items-center justify-center text-center">
+        <img src={logo} alt="Marombiew" className="h-[clamp(6.5rem,32vw,9rem)] w-[clamp(6.5rem,32vw,9rem)] object-contain drop-shadow-[0_10px_40px_hsl(var(--primary)/0.5)]" />
+        <p className="mt-6 text-[11px] font-bold uppercase tracking-[0.35em] text-primary">Retrospectiva</p>
+        <p className="recap-gold-text text-[clamp(4.5rem,26vw,7rem)] font-black leading-[0.9] tracking-tighter">{r.ano}</p>
+        <h2 className="mt-4 text-[clamp(1.6rem,8vw,2.2rem)] font-black leading-[1] tracking-tight text-foreground">{first}, seu {r.ano} foi <Gold>enorme.</Gold></h2>
+        <p className="mt-8 animate-pulse text-xs font-bold uppercase tracking-[0.25em] text-muted-foreground">Toque para começar →</p>
       </div>);
     case 'treinos': {
       const max = Math.max(1, ...r.treinos.por_mes); const best = strongestMonth(r.treinos.por_mes);
       return (<div className="flex flex-1 flex-col">
         <Kicker>Treinos</Kicker>
-        <p className="mt-4 text-[6rem] font-black leading-none text-primary"><Num value={r.treinos.total} /></p>
-        <p className="text-xl font-bold text-foreground">treinos feitos em {r.ano}</p>
-        <div className="mt-6 flex h-32 items-end gap-1.5">
+        <Hero><Num value={r.treinos.total} /></Hero>
+        <Sub>treinos feitos em {r.ano}</Sub>
+        <div className="mt-5 flex h-[clamp(5.5rem,22vh,8rem)] items-end gap-1.5">
           {r.treinos.por_mes.map((v, i) => (
             <div key={i} className="flex flex-1 flex-col items-center gap-1">
-              <div className={`w-full rounded-t-md transition-all duration-700 ${i === best ? 'bg-primary' : 'bg-primary/35'}`} style={{ height: `${(v / max) * 100}%`, minHeight: v ? 4 : 2 }} />
+              <div className={`w-full rounded-t-md transition-all duration-700 ${i === best ? 'bg-gradient-to-t from-gold-deep to-primary shadow-[0_0_18px_hsl(var(--primary)/0.5)]' : 'bg-foreground/15'}`} style={{ height: `${(v / max) * 100}%`, minHeight: v ? 4 : 2 }} />
               <span className="text-[10px] text-muted-foreground">{MONTH_LETTERS[i]}</span>
             </div>))}
         </div>
@@ -83,14 +104,14 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
     }
     case 'forca':
       return (<div className="flex flex-1 flex-col">
-        <Kicker>Força</Kicker><Big>Você ficou <span className="text-primary">mais forte.</span></Big>
-        <div className="mt-8 space-y-5">
+        <Kicker>Força</Kicker><Big>Você ficou <span className="recap-gold-text">mais forte.</span></Big>
+        <div className="mt-7 space-y-5">
           {r.forca.map((f, i) => (<div key={f.nome}>
             <div className="flex items-baseline justify-between gap-3">
               <p className="truncate text-sm font-bold text-foreground">{i + 1}. {f.nome}</p>
-              <p className="text-2xl font-black text-primary">+<Num value={f.pct} />%</p>
+              <p className="recap-gold-text text-3xl font-black">+<Num value={f.pct} />%</p>
             </div>
-            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary transition-all duration-1000" style={{ width: `${Math.min(100, (f.pct / Math.max(...r.forca.map((x) => x.pct))) * 100)}%` }} /></div>
+            <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-gradient-to-r from-gold-deep to-primary transition-all duration-1000" style={{ width: `${Math.min(100, (f.pct / Math.max(...r.forca.map((x) => x.pct))) * 100)}%` }} /></div>
             <p className="mt-1 text-xs text-muted-foreground">{fmtNum(f.de, 1)} kg → {fmtNum(f.ate, 1)} kg</p>
           </div>))}
         </div>
@@ -99,15 +120,15 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
       const top = r.estilo.grupos[0];
       return (<div className="flex flex-1 flex-col">
         <Kicker>Seu estilo</Kicker>
-        {top ? <Big>Time <span className="text-primary">{top.nome}</span></Big> : <Big>Seu jeito de treinar</Big>}
+        {top ? <Big>Time <span className="recap-gold-text">{top.nome}</span></Big> : <Big>Seu jeito de treinar</Big>}
         <div className="mt-6 space-y-2">
           {r.estilo.grupos.map((g) => (<div key={g.nome} className="flex items-center gap-3">
             <span className="w-28 truncate text-sm text-foreground">{g.nome}</span>
-            <div className="h-2 flex-1 overflow-hidden rounded-full bg-secondary"><div className="h-full rounded-full bg-primary" style={{ width: `${g.pct}%` }} /></div>
+            <div className="h-2 flex-1 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-gradient-to-r from-gold-deep to-primary" style={{ width: `${g.pct}%` }} /></div>
             <span className="w-10 text-right text-sm font-bold text-primary">{g.pct}%</span>
           </div>))}
         </div>
-        <div className="mt-6 grid grid-cols-3 gap-2">
+        <div className="mt-auto grid grid-cols-3 gap-2 pt-5">
           {r.estilo.periodo && <Tile label="Horário"><span className="text-base">Time {r.estilo.periodo}</span></Tile>}
           {r.estilo.dia && <Tile label="Dia favorito"><span className="text-base">{r.estilo.dia}</span></Tile>}
           {r.estilo.horas > 0 && <Tile label="Horas"><Num value={r.estilo.horas} />h</Tile>}
@@ -121,8 +142,8 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
             {Array(8).fill(r.cardio.modalidade).join(' · ')}</div>))}
         </div>)}
         <Kicker>Cardio</Kicker>
-        <p className="mt-4 text-[6rem] font-black leading-none text-primary"><Num value={r.cardio.sessoes} /></p>
-        <p className="text-xl font-bold text-foreground">sessões de cardio</p>
+        <Hero><Num value={r.cardio.sessoes} /></Hero>
+        <Sub>sessões de cardio</Sub>
         <div className="relative mt-auto grid grid-cols-2 gap-3">
           {!!r.cardio.horas && <Tile label="Horas"><Num value={r.cardio.horas} digits={1} />h</Tile>}
           {r.cardio.modalidade && <Tile label="Modalidade favorita"><span className="text-base">{r.cardio.modalidade}</span></Tile>}
@@ -131,8 +152,8 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
     case 'dieta':
       return (<div className="flex flex-1 flex-col">
         <Kicker>Dieta</Kicker>
-        <p className="mt-4 text-[6rem] font-black leading-none text-primary"><Num value={r.dieta.dias} /></p>
-        <p className="text-xl font-bold text-foreground">dias com a dieta registrada</p>
+        <Hero><Num value={r.dieta.dias} /></Hero>
+        <Sub>dias com a dieta registrada</Sub>
         <div className="mt-8 grid grid-cols-2 gap-3">
           <Tile label="Refeições registradas"><Num value={r.dieta.refeicoes} /></Tile>
           <Tile label="Maior sequência"><Num value={r.dieta.sequencia} /> dias</Tile>
@@ -142,13 +163,13 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
       const c = r.corpo!; const rows: [string, number | null | undefined, number | null | undefined, string, number][] = [
         ['Peso', c.peso_de, c.peso_ate, 'kg', 1], ['% de gordura', c.gord_de, c.gord_ate, '%', 1], ['Massa magra', c.mm_de, c.mm_ate, 'kg', 1]];
       return (<div className="flex flex-1 flex-col">
-        <Kicker>Corpo</Kicker><Big>Seu corpo em <span className="text-primary">números.</span></Big>
+        <Kicker>Corpo</Kicker><Big>Seu corpo em <span className="recap-gold-text">números.</span></Big>
         <p className="mt-2 text-xs text-muted-foreground">{c.fonte === 'avaliacao' ? 'Da primeira à última avaliação do ano' : 'Da primeira à última pesagem do ano'}</p>
         <div className="mt-6 space-y-3">
           {rows.filter(([, a, b]) => a != null && b != null).map(([l, a, b, u, d]) => {
             const diff = Number(b) - Number(a);
-            return (<div key={l} className="rounded-2xl border border-border/60 bg-card/70 p-4">
-              <p className="text-[11px] uppercase tracking-wider text-muted-foreground">{l}</p>
+            return (<div key={l} className="recap-glass rounded-2xl p-4">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-gold">{l}</p>
               <div className="flex items-baseline justify-between">
                 <p className="text-xl font-black text-foreground">{fmtNum(a, d)} → <Num value={Number(b)} digits={d} /> {u}</p>
                 <p className="text-lg font-black text-primary">{diff > 0 ? '+' : ''}{fmtNum(diff, d)}</p>
@@ -165,13 +186,13 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
       const lead = (new Date(r.ano, 0, 1).getDay() + 6) % 7;
       return (<div className="flex flex-1 flex-col">
         <Kicker>Constância</Kicker>
-        <p className="mt-4 text-[5rem] font-black leading-none text-primary"><Num value={r.constancia.dias_ativos} /></p>
-        <p className="text-xl font-bold text-foreground">dias ativos</p>
+        <Hero><Num value={r.constancia.dias_ativos} /></Hero>
+        <Sub>dias ativos</Sub>
         <div className="mt-5 grid grid-flow-col grid-rows-7 gap-[2px]">
           {Array(lead).fill(0).map((_, i) => <div key={`l${i}`} className="aspect-square" />)}
-          {days.map((d) => <div key={d} className={`aspect-square rounded-[2px] ${set.has(d) ? 'bg-primary' : 'bg-secondary'}`} />)}
+          {days.map((d) => <div key={d} className={`aspect-square rounded-[2px] ${set.has(d) ? 'bg-primary shadow-[0_0_4px_hsl(var(--primary)/0.6)]' : 'bg-foreground/[0.07]'}`} />)}
         </div>
-        <div className="mt-5 grid grid-cols-3 gap-2">
+        <div className="mt-auto grid grid-cols-3 gap-2 pt-5">
           <Tile label="Maior sequência"><Num value={r.constancia.sequencia} /> d</Tile>
           <Tile label="Pesagens"><Num value={r.constancia.pesagens} /></Tile>
           <Tile label="Fotos"><Num value={r.constancia.fotos} /></Tile>
@@ -184,14 +205,14 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
         <Kicker>Níveis</Kicker><Big>Seu melhor nível: <span style={{ color: best.color }}>{best.label} {best.emoji}</span></Big>
         <div className="mt-6 flex flex-wrap gap-2">
           {['diamante', 'platina', 'ouro', 'prata', 'bronze'].filter((k) => n.meses[k]).map((k) => (
-            <span key={k} className="rounded-full border border-border/60 bg-card/70 px-3 py-1.5 text-sm font-bold" style={{ color: levelInfo(k).color }}>
+            <span key={k} className="recap-glass rounded-full px-3 py-1.5 text-sm font-bold" style={{ color: levelInfo(k).color }}>
               {n.meses[k]} {n.meses[k] === 1 ? 'mês' : 'meses'} {levelInfo(k).label}</span>))}
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3">
           <Tile label="XP no ano"><Num value={n.xp_ano} /></Tile>
           {n.sequencia > 1 && <Tile label="Maior sequência"><Num value={n.sequencia} /> meses</Tile>}
           {n.ranking && <Tile label="Ranking"><Num value={n.ranking} />º de {n.total_alunos}</Tile>}
-          {n.top_pct && <Tile label="Entre os alunos"><span className="text-primary">Top {n.top_pct}%</span></Tile>}
+          {n.top_pct && <Tile label="Entre os alunos"><span className="recap-gold-text">Top {n.top_pct}%</span></Tile>}
         </div>
       </div>);
     }
@@ -199,31 +220,65 @@ function Slide({ k, r }: { k: SlideKey; r: YearRecap }) {
   }
 }
 
-function finalStats(r: YearRecap) {
-  const s: [string, string][] = [];
-  if (r.treinos?.total) s.push(['Treinos', fmtNum(r.treinos.total)]);
-  if (r.treinos?.toneladas) s.push(['Toneladas', fmtNum(r.treinos.toneladas, 1)]);
-  if (r.constancia?.dias_ativos) s.push(['Dias ativos', fmtNum(r.constancia.dias_ativos)]);
-  if (r.constancia?.sequencia) s.push(['Maior sequência', `${r.constancia.sequencia} dias`]);
-  if (r.niveis?.melhor) s.push(['Melhor nível', levelInfo(r.niveis.melhor).label]);
-  if (r.niveis?.top_pct) s.push(['Ranking', `Top ${r.niveis.top_pct}%`]);
-  return s.slice(0, 6);
+type Stat = { label: string; value: string; note?: string; wide?: boolean };
+function finalStats(r: YearRecap): Stat[] {
+  const s: Stat[] = [];
+  if (r.treinos?.total) s.push({ label: 'Treinos', value: fmtNum(r.treinos.total) });
+  if (r.treinos?.toneladas) s.push({ label: 'Toneladas', value: `${fmtNum(r.treinos.toneladas, 1)} t` });
+  if (r.constancia?.dias_ativos) s.push({ label: 'Dias ativos', value: fmtNum(r.constancia.dias_ativos) });
+  if (r.constancia?.sequencia) s.push({ label: 'Maior sequência', value: `${r.constancia.sequencia} dias` });
+  if (r.niveis?.melhor) s.push({ label: 'Melhor nível', value: levelInfo(r.niveis.melhor).label });
+  if (r.cardio?.sessoes) s.push({ label: 'Cardio', value: `${fmtNum(r.cardio.sessoes)} sessões` });
+  if (s.length % 2 === 1 && r.niveis?.top_pct) s.push({ label: 'Ranking', value: `Top ${r.niveis.top_pct}%` });
+  const f = r.forca?.[0];
+  if (f?.pct) s.push({ label: 'Maior evolução de carga', value: `+${fmtNum(f.pct)}%`, note: `${f.nome} · ${fmtNum(f.de, 1)} → ${fmtNum(f.ate, 1)} kg`, wide: true });
+  return s;
 }
 
-function FinalCard({ r, big = false }: { r: YearRecap; big?: boolean }) {
+function FinalCard({ r }: { r: YearRecap }) {
   const stats = finalStats(r);
   return (
-    <div className={`flex h-full flex-col ${big ? 'p-24' : ''}`}>
+    <div className="flex flex-col">
       <Kicker>{(r.nome || 'Aluno').toUpperCase()} · {r.ano}</Kicker>
-      <h2 className={`mt-3 font-black leading-[0.95] tracking-tight text-foreground ${big ? 'text-[120px]' : 'text-[2.4rem]'}`}>Meu {r.ano} em <span className="text-primary">números.</span></h2>
-      <div className={`mt-8 grid grid-cols-2 ${big ? 'gap-10' : 'gap-3'}`}>
-        {stats.map(([l, v]) => (
-          <div key={l} className={`rounded-2xl border border-border/60 bg-card/70 ${big ? 'p-10' : 'p-3'}`}>
-            <p className={`uppercase tracking-wider text-muted-foreground ${big ? 'text-3xl' : 'text-[10px]'}`}>{l}</p>
-            <p className={`font-black text-primary ${big ? 'text-7xl' : 'text-2xl'}`}>{v}</p>
+      <h2 className="mt-2 text-[clamp(1.9rem,9.5vw,2.5rem)] font-black leading-[0.95] tracking-tight text-foreground">Meu {r.ano} em <Gold>números.</Gold></h2>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {stats.map((st) => (
+          <div key={st.label} className={`recap-glass min-w-0 rounded-2xl px-3 py-2.5 ${st.wide ? 'col-span-2' : ''}`}>
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.18em] text-gold">{st.label}</p>
+            <p className="recap-gold-text truncate text-[clamp(1.2rem,6vw,1.6rem)] font-black leading-tight">{st.value}</p>
+            {st.note && <p className="truncate text-[11px] text-muted-foreground">{st.note}</p>}
           </div>))}
       </div>
-      {big && <img src={logo} alt="Marombiew" className="mx-auto mt-auto h-20 object-contain" />}
+    </div>
+  );
+}
+
+/** 1080×1920 Instagram story: 250px top and 300px bottom stay free of information. */
+function ExportCard({ r }: { r: YearRecap }) {
+  const stats = finalStats(r);
+  const rows = Math.ceil(stats.reduce((n, st) => n + (st.wide ? 2 : 1), 0) / 2);
+  const tileH = rows >= 4 ? 168 : 200;
+  return (
+    <div className="relative overflow-hidden" style={{ width: 1080, height: 1920, background: 'linear-gradient(155deg, hsl(var(--background)) 0%, hsl(var(--graphite)) 52%, hsl(var(--background)) 100%)' }}>
+      <div className="absolute" style={{ left: -380, top: -320, width: 1300, height: 1100, background: 'radial-gradient(closest-side, hsl(var(--primary) / 0.42), transparent)' }} />
+      <div className="absolute" style={{ right: -420, bottom: -300, width: 1200, height: 1000, background: 'radial-gradient(closest-side, hsl(var(--gold) / 0.28), transparent)' }} />
+      <div className="recap-grain absolute inset-0" style={{ opacity: 0.12, backgroundSize: '320px 320px' }} />
+      <div className="absolute flex flex-col" style={{ left: 90, right: 90, top: 260, bottom: 310 }}>
+        <p className="font-bold uppercase text-primary" style={{ fontSize: 34, letterSpacing: '0.28em' }}>{(r.nome || 'Aluno').toUpperCase()} · {r.ano}</p>
+        <h2 className="font-black text-foreground" style={{ fontSize: 112, lineHeight: 0.95, letterSpacing: '-0.03em', marginTop: 18 }}>Meu {r.ano} em <span className="recap-gold-text">números.</span></h2>
+        <div className="grid grid-cols-2" style={{ gap: 26, marginTop: 48 }}>
+          {stats.map((st) => (
+            <div key={st.label} className="flex flex-col justify-center overflow-hidden" style={{ gridColumn: st.wide ? 'span 2' : undefined, height: tileH, padding: '0 36px', borderRadius: 36, border: '2px solid hsl(var(--gold) / 0.35)', background: 'linear-gradient(160deg, hsl(var(--foreground) / 0.08), hsl(var(--foreground) / 0.02))' }}>
+              <p className="font-bold uppercase text-gold" style={{ fontSize: 26, letterSpacing: '0.16em', whiteSpace: 'nowrap' }}>{st.label}</p>
+              <p className="recap-gold-text font-black" style={{ fontSize: st.value.length > 10 ? 58 : 76, lineHeight: 1.05, whiteSpace: 'nowrap' }}>{st.value}</p>
+              {st.note && <p className="text-muted-foreground" style={{ fontSize: 28, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{st.note}</p>}
+            </div>))}
+        </div>
+        <div className="mt-auto flex flex-col items-center">
+          <img src={logo} alt="Marombiew" style={{ width: 150, height: 150, objectFit: 'contain' }} />
+          <p className="font-black text-foreground" style={{ fontSize: 38, marginTop: 14, letterSpacing: '0.04em' }}>@marombiew</p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -275,7 +330,7 @@ export default function YearRecapStories({ recap, onClose }: { recap: YearRecap;
   const share = async () => {
     if (!exportRef.current) return;
     try {
-      const url = await toPng(exportRef.current, { width: 1080, height: 1920, pixelRatio: 1, cacheBust: true });
+      const url = await toPng(exportRef.current, { width: 1080, height: 1920, pixelRatio: 1, cacheBust: true, canvasWidth: 1080, canvasHeight: 1920 });
       const blob = await (await fetch(url)).blob();
       const file = new File([blob], `retrospectiva-${recap.ano}.png`, { type: 'image/png' });
       if (navigator.canShare?.({ files: [file] })) {
@@ -300,25 +355,20 @@ export default function YearRecapStories({ recap, onClose }: { recap: YearRecap;
           <X className="h-6 w-6" />
         </button>
         <div key={i} className="recap-in h-full" onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => setPaused(false)}>
-          <Backdrop>
+          <Backdrop k={slides[i]}>
             {isFinal ? (<div className="flex flex-1 flex-col">
               <FinalCard r={recap} />
-              <div className="mt-auto space-y-2 pt-6" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
-                <button type="button" onClick={share} className="h-12 w-full rounded-2xl bg-primary text-base font-black text-primary-foreground">Compartilhar</button>
-                <button type="button" onClick={() => setI(0)} className="h-11 w-full rounded-2xl border border-border text-sm font-bold text-foreground">Ver de novo</button>
-                <p className="pt-1 text-center text-xs text-muted-foreground">Obrigado por treinar com a gente em {recap.ano}.</p>
+              <div className="mt-auto space-y-2 pt-4" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()}>
+                <button type="button" onClick={share} className="recap-btn-pulse h-12 w-full rounded-2xl bg-gradient-to-r from-primary to-gold text-base font-black text-primary-foreground">Compartilhar</button>
+                <button type="button" onClick={() => setI(0)} className="recap-glass h-11 w-full rounded-2xl text-sm font-bold text-foreground">Ver de novo</button>
+                <div className="flex items-center justify-center gap-2.5 pt-1"><img src={logo} alt="Marombiew" className="h-11 w-11 object-contain" /><p className="text-xs text-muted-foreground">Obrigado por treinar com a gente em {recap.ano}.</p></div>
               </div>
             </div>) : <Slide k={slides[i]} r={recap} />}
           </Backdrop>
         </div>
       </div>
       <div className="pointer-events-none fixed left-[-9999px] top-0" aria-hidden>
-        <div ref={exportRef} style={{ width: 1080, height: 1920 }} className="relative overflow-hidden bg-background">
-          <div className="absolute -left-1/3 -top-1/4 h-[70%] w-[120%] rounded-full bg-primary/25 blur-[200px]" />
-          <div className="absolute -bottom-1/4 -right-1/3 h-[60%] w-[110%] rounded-full bg-primary/15 blur-[200px]" />
-          <div className="relative h-full"><FinalCard r={recap} big /></div>
-          <p className="absolute bottom-48 w-full text-center text-3xl text-muted-foreground">Obrigado por treinar com a gente em {recap.ano}.</p>
-        </div>
+        <div ref={exportRef}><ExportCard r={recap} /></div>
       </div>
     </div>,
     document.body,

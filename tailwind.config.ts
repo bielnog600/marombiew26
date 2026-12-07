@@ -17,6 +17,8 @@ export default {
         sans: ['Inter', 'sans-serif'],
       },
       colors: {
+        gold: { DEFAULT: "hsl(var(--gold))", deep: "hsl(var(--gold-deep))" },
+        graphite: "hsl(var(--graphite))",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

@@ -1,1 +1,2 @@
 - Year recap data comes only from the student_year_recap SQL function (Lisbon dates); window and slide selection live in src/lib/yearRecap.ts so screens without data are skipped and dates stay configurable.
+- Recap share PNG is a dedicated fixed-pixel ExportCard (1080×1920, 250px top / 300px bottom Instagram safe areas, radial gradients instead of blur) because html-to-image renders blur filters unreliably.
