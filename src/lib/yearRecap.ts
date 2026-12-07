@@ -2,7 +2,7 @@
 // Data comes from the database function student_year_recap (Europe/Lisbon).
 export const RECAP_YEAR = 2026;
 /** Window (inclusive, local dates) in which the student sees the recap card. */
-export const RECAP_WINDOW = { start: '2026-12-15', end: '2027-01-15' };
+export const RECAP_WINDOW = { start: '2026-12-07', end: '2027-01-15' };
 
 export interface YearRecap {
   ano: number; nome: string;
@@ -30,6 +30,11 @@ export function isRecapWindow(now: Date, win = RECAP_WINDOW): boolean {
 /** Admin home previews use the same recap without changing the student window. */
 export function canPreviewRecap(now: Date, isAdmin = false): boolean {
   return isAdmin || isRecapWindow(now);
+}
+
+/** Students with no valid workout this year never see the card; admin preview stays available. */
+export function recapCardVisible(r: YearRecap | null | undefined, isAdmin = false): boolean {
+  return isAdmin || (r?.treinos?.total ?? 0) > 0;
 }
 
 /** Only slides with real data, so the student never sees a screen of zeros. */

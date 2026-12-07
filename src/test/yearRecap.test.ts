@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canPreviewRecap, isRecapWindow, recapSlides, strongestMonth, type YearRecap } from '@/lib/yearRecap';
+import { canPreviewRecap, isRecapWindow, recapCardVisible, recapSlides, strongestMonth, type YearRecap } from '@/lib/yearRecap';
 
 const base: YearRecap = {
   ano: 2026, nome: 'Ana',
@@ -11,23 +11,28 @@ const base: YearRecap = {
 };
 
 describe('retrospectiva', () => {
-  it('janela 15/12/2026 a 15/01/2027', () => {
-    expect(isRecapWindow(new Date(2026, 11, 14))).toBe(false);
-    expect(isRecapWindow(new Date(2026, 11, 15))).toBe(true);
+  it('janela 07/12/2026 a 15/01/2027', () => {
+    expect(isRecapWindow(new Date(2026, 11, 6))).toBe(false);
+    expect(isRecapWindow(new Date(2026, 11, 7))).toBe(true);
     expect(isRecapWindow(new Date(2027, 0, 15, 23))).toBe(true);
     expect(isRecapWindow(new Date(2027, 0, 16))).toBe(false);
   });
   it('aluno sem dados vê só abertura e final', () => {
     expect(recapSlides(base)).toEqual(['abertura', 'final']);
   });
-  it('admin pode pré-visualizar na home antes de 15/12', () => {
-    expect(canPreviewRecap(new Date(2026, 11, 7), true)).toBe(true);
+  it('admin pode pré-visualizar na home antes da janela abrir', () => {
+    expect(canPreviewRecap(new Date(2026, 10, 20), true)).toBe(true);
   });
-  it('aluno mantém exclusivamente a janela de 15/12 a 15/01', () => {
-    expect(canPreviewRecap(new Date(2026, 11, 7), false)).toBe(false);
-    expect(canPreviewRecap(new Date(2026, 11, 15), false)).toBe(true);
+  it('aluno vê o card de 07/12 a 15/01', () => {
+    expect(canPreviewRecap(new Date(2026, 11, 6), false)).toBe(false);
+    expect(canPreviewRecap(new Date(2026, 11, 7), false)).toBe(true);
     expect(canPreviewRecap(new Date(2027, 0, 15), false)).toBe(true);
     expect(canPreviewRecap(new Date(2027, 0, 16), false)).toBe(false);
+  });
+  it('aluno sem treino válido no ano não vê o card; admin pode pré-visualizar', () => {
+    expect(recapCardVisible(base, false)).toBe(false);
+    expect(recapCardVisible(base, true)).toBe(true);
+    expect(recapCardVisible({ ...base, treinos: { ...base.treinos, total: 1 } }, false)).toBe(true);
   });
   it('oculta Níveis para histórico inteiro Bronze, mesmo com ranking', () => {
     const r = { ...base, niveis: { ...base.niveis, melhor: 'bronze', meses: { bronze: 7 }, ranking: 45, top_pct: 98 } };

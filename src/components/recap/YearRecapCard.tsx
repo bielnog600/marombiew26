@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { useYearRecap } from '@/hooks/useYearRecap';
-import { RECAP_YEAR, canPreviewRecap } from '@/lib/yearRecap';
+import { RECAP_YEAR, canPreviewRecap, recapCardVisible } from '@/lib/yearRecap';
 import YearRecapStories from './YearRecapStories';
 
 /** Minha Área card: student window or admin preview, until dismissed. */
@@ -11,7 +11,7 @@ export default function YearRecapCard({ studentId, isAdmin = false }: { studentI
   const visible = canPreviewRecap(new Date(), isAdmin) && !dismissed;
   const { data } = useYearRecap(null, visible);
   const [open, setOpen] = useState(false);
-  if (!visible || !data) return null;
+  if (!visible || !data || !recapCardVisible(data, isAdmin)) return null;
   return (
     <>
       <div className="relative overflow-hidden rounded-2xl border border-primary/40 bg-card p-4">

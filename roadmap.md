@@ -487,3 +487,7 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 - [x] Regra única: ≥3 séries de trabalho e ≥10 minutos; encerramento e aviso de treino curto.
 - [x] Reclassificação idempotente: 62 sessões passaram a contar, 1.012 completed sem critérios excluídas; séries preservadas. Fechamento diário às 03h UTC e no app.
 - [x] Origem no admin; casos de Henrique testados. Conta temporária: saída curta não conta, 3 séries sem ✓ salvas e qualificadas, sessão parada fecha; conferido por UI e leitura do registro. Teste antigo de texto da dieta falha fora deste escopo.
+
+## Retrospectiva 2026 — janela liberada para todos os alunos
+- [x] RECAP_WINDOW inicia em 07/12/2026 (fim 15/01/2027); card segue abaixo do resumo do dia, com X e prévia do admin.
+- [x] Card só com ≥1 treino válido no ano (regra nova em recapCardVisible); 9 testes passaram, conta temporária confirmou card com treinos e ausência sem treinos, compilação OK.
