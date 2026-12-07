@@ -24,8 +24,10 @@ export const XP_LEVELS: XpLevel[] = [
 
 export const XP_RULES = [
   { key: 'treinos', label: 'Treinos válidos', rule: '+10 por treino (1 por dia)' },
+  { key: 'cargas', label: 'Treinos com cargas completas', rule: '+5 quando todas as séries com carga têm carga e repetições' },
   { key: 'semanas', label: 'Semanas com a frequência do plano', rule: '+30 por semana batida' },
-  { key: 'dieta', label: 'Dias com dieta registrada', rule: '+5 por dia' },
+  { key: 'dieta', label: 'Dias com a dieta completa', rule: '+10 por dia com todas as refeições registradas (refeição livre e "não comi" contam)' },
+  { key: 'dieta_parcial', label: 'Dias com a dieta parcial', rule: '+3 por dia com só parte das refeições' },
   { key: 'cardio', label: 'Cardio concluído', rule: '+5 por dia' },
   { key: 'pesagens', label: 'Semanas com pesagem', rule: '+5 por semana' },
   { key: 'sequencias', label: 'Sequências de 7 dias ativos', rule: '+20 a cada 7 dias seguidos' },
@@ -50,11 +52,26 @@ export function nextLevel(xp: number): { level: XpLevel; missing: number; progre
   return { level: next, missing: next.minXp - xp, progress: Math.max(0, Math.min(1, (xp - cur.minXp) / span)) };
 }
 
-/** Discount in euros (2 decimals) for a monthly fee, respecting the level's cap. */
-export function discountEuros(levelKey: string | null | undefined, fee: number | null | undefined): number {
+/** Months in a row at Platina+ needed for the constancy bonus. */
+export const CONSTANCY_MONTHS = 3;
+const CONSTANCY_DISCOUNT: Partial<Record<XpLevelKey, { pct: number; cap: number }>> = {
+  platina: { pct: 8, cap: 25 },
+  diamante: { pct: 12, cap: 30 },
+};
+
+/** Discount % and cap for the benefit level; boosted after 3+ consecutive Platina/Diamante months. */
+export function discountFor(levelKey: string | null | undefined, platStreak = 0): { pct: number; cap: number; boosted: boolean } {
   const l = levelInfo(levelKey);
-  if (!l.discountPct || !fee || fee <= 0) return 0;
-  return Math.round(Math.min((fee * l.discountPct) / 100, l.discountCap) * 100) / 100;
+  const boost = platStreak >= CONSTANCY_MONTHS ? CONSTANCY_DISCOUNT[l.key] : undefined;
+  if (boost) return { ...boost, boosted: true };
+  return { pct: l.discountPct, cap: l.discountCap, boosted: false };
+}
+
+/** Discount in euros (2 decimals) for a monthly fee, respecting the cap. */
+export function discountEuros(levelKey: string | null | undefined, fee: number | null | undefined, platStreak = 0): number {
+  const { pct, cap } = discountFor(levelKey, platStreak);
+  if (!pct || !fee || fee <= 0) return 0;
+  return Math.round(Math.min((fee * pct) / 100, cap) * 100) / 100;
 }
 
 /** Free meal shows only on Saturday/Sunday when the benefit is active and not blocked. */

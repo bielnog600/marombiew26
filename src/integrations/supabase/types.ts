@@ -5173,7 +5173,10 @@ export type Database = {
         Returns: {
           benefit_level: string
           level: string
+          level_streak: number
+          level_streak_level: string
           nome: string
+          plat_streak: number
           student_id: string
           xp: number
         }[]
@@ -5550,6 +5553,10 @@ export type Database = {
         }[]
       }
       xp_level: { Args: { _xp: number }; Returns: string }
+      xp_month_streaks: {
+        Args: { _month: string; _student: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "admin" | "aluno"

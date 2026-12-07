@@ -4,8 +4,9 @@ import AppLayout from '@/components/AppLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useXpStatus } from '@/hooks/useXpStatus';
-import { XP_LEVELS, XP_RULES, levelInfo, monthLabel, nextLevel } from '@/lib/xpLevels';
+import { XP_LEVELS, XP_RULES, discountFor, levelInfo, monthLabel, nextLevel } from '@/lib/xpLevels';
 import LevelBadge from '@/components/xp/LevelBadge';
+import XpStreakLines from '@/components/xp/XpStreakLines';
 import logo from '@/assets/logo_marombiew.png';
 
 const MeuNivel = () => {
@@ -24,6 +25,7 @@ const MeuNivel = () => {
           const cur = levelInfo(data.level);
           const next = nextLevel(data.xp);
           const benefit = levelInfo(data.benefit_level);
+          const disc = discountFor(data.benefit_level, data.plat_streak);
           return (
             <>
               <div className="glass-card flex flex-col items-center gap-2 rounded-2xl p-6 text-center">
@@ -35,15 +37,17 @@ const MeuNivel = () => {
                   <div className="h-full rounded-full bg-primary" style={{ width: `${next ? next.progress * 100 : 100}%` }} />
                 </div>
                 <p className="text-xs text-muted-foreground">{next ? `Faltam ${next.missing} XP para ${next.level.label}` : 'Você chegou ao nível máximo!'}</p>
+                <p className="text-[11px] text-muted-foreground">Fechando 3 meses seguidos em Platina ou Diamante, o desconto sobe: Platina 8% (até 25 €) e Diamante 12% (até 30 €).</p>
                 <p className="text-[11px] text-muted-foreground">O XP zera todo dia 1. O nível com que você fecha o mês libera os benefícios do mês seguinte.</p>
               </div>
 
               <div className="glass-card rounded-2xl p-4">
                 <p className="mb-2 text-sm font-semibold">Benefícios ativos neste mês</p>
-                {benefit.freeMeal || benefit.discountPct > 0 ? (
+                <XpStreakLines className="mb-2" platStreak={data.plat_streak} levelStreak={data.level_streak} levelStreakLevel={data.level_streak_level} benefitLevel={data.benefit_level} />
+                {benefit.freeMeal || disc.pct > 0 ? (
                   <ul className="space-y-1 text-sm">
                     {benefit.freeMeal && <li>🍔 1 refeição livre por semana (sábado ou domingo){data.free_meal_blocked ? ' — bloqueada pelo personal' : ''}</li>}
-                    {benefit.discountPct > 0 && <li className="text-primary">Você ganhou {benefit.discountPct}% de desconto na mensalidade deste mês</li>}
+                    {disc.pct > 0 && <li className="text-primary">Você ganhou {disc.pct}% de desconto na mensalidade deste mês{disc.boosted ? ' (bônus de constância)' : ''}</li>}
                   </ul>
                 ) : (
                   <p className="text-sm text-muted-foreground">Feche este mês em Ouro ou mais para liberar benefícios no próximo.</p>

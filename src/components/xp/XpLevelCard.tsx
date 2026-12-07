@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useXpStatus } from '@/hooks/useXpStatus';
-import { levelInfo, nextLevel } from '@/lib/xpLevels';
+import { discountFor, levelInfo, nextLevel } from '@/lib/xpLevels';
 import LevelBadge from './LevelBadge';
 import LevelUpOverlay from './LevelUpOverlay';
+import XpStreakLines from './XpStreakLines';
 
 const LEVEL_ORDER = ['bronze', 'prata', 'ouro', 'platina', 'diamante'];
 
@@ -50,9 +51,10 @@ export default function XpLevelCard({ studentId }: { studentId: string }) {
         <p className="mt-1.5 text-xs text-muted-foreground">
           {next ? `Faltam ${next.missing} XP para ${next.level.label}` : 'Nível máximo do mês!'}
         </p>
+        <XpStreakLines className="mt-2" platStreak={data.plat_streak} levelStreak={data.level_streak} levelStreakLevel={data.level_streak_level} benefitLevel={data.benefit_level} />
         {(benefit.freeMeal || benefit.discountPct > 0) && (
           <p className="mt-2 text-xs text-primary">
-            Benefícios ativos neste mês ({benefit.label}): {benefit.perks.join(' · ')}
+            Benefícios ativos neste mês ({benefit.label}): {benefit.freeMeal ? 'Refeição livre' : ''}{discountFor(data.benefit_level, data.plat_streak).pct ? ` · ${discountFor(data.benefit_level, data.plat_streak).pct}% de desconto na mensalidade` : ''}
           </p>
         )}
       </button>

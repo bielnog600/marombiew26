@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canShowFreeMeal, discountEuros, levelForXp, nextLevel } from '@/lib/xpLevels';
+import { canShowFreeMeal, discountEuros, discountFor, levelForXp, nextLevel } from '@/lib/xpLevels';
 
 describe('níveis do mês', () => {
   it('limiares', () => {
@@ -31,5 +31,15 @@ describe('níveis do mês', () => {
     expect(canShowFreeMeal({ benefitLevel: 'prata', date: sat })).toBe(false);
     expect(canShowFreeMeal({ benefitLevel: 'ouro', blocked: true, date: sat })).toBe(false);
     expect(canShowFreeMeal({ benefitLevel: 'ouro', usedThisWeek: true, date: sun })).toBe(false);
+  });
+  it('bônus de constância a partir de 3 meses seguidos em Platina+', () => {
+    expect(discountFor('platina', 2).pct).toBe(5);
+    expect(discountFor('platina', 3)).toEqual({ pct: 8, cap: 25, boosted: true });
+    expect(discountFor('diamante', 4)).toEqual({ pct: 12, cap: 30, boosted: true });
+    expect(discountEuros('platina', 360, 3)).toBe(25);
+    expect(discountEuros('diamante', 360, 3)).toBe(30);
+    expect(discountEuros('diamante', 100, 3)).toBe(12);
+    expect(discountEuros('platina', 360, 0)).toBe(18);
+    expect(discountFor('ouro', 5).pct).toBe(0);
   });
 });

@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
-import { discountEuros, formatEuros, levelInfo } from '@/lib/xpLevels';
+import { discountEuros, discountFor, formatEuros, levelInfo } from '@/lib/xpLevels';
 import LevelBadge from './LevelBadge';
 
-interface Row { student_id: string; nome: string; xp: number; level: string; benefit_level: string }
+interface Row { student_id: string; nome: string; xp: number; level: string; benefit_level: string; plat_streak: number; level_streak: number; level_streak_level: string | null }
 
 export default function XpRankingTab() {
   const { data, isLoading, isError } = useQuery({
@@ -34,7 +34,8 @@ export default function XpRankingTab() {
       <CardContent className="divide-y divide-border p-2">
         {(data ?? []).map((r, i) => {
           const b = levelInfo(r.benefit_level);
-          const d = discountEuros(b.key, r.fee);
+          const disc = discountFor(b.key, r.plat_streak);
+          const d = discountEuros(b.key, r.fee, r.plat_streak);
           return (
             <Link key={r.student_id} to={`/alunos/${r.student_id}`} className="flex items-center gap-3 p-2 hover:bg-secondary/40">
               <span className="w-6 text-right text-xs text-muted-foreground">{i + 1}º</span>
@@ -42,7 +43,7 @@ export default function XpRankingTab() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{r.nome || 'Aluno'}</p>
                 <p className="text-[11px] text-muted-foreground">
-                  Mês passado: {b.label}{b.discountPct ? ` · ${b.discountPct}%${d ? ` = ${formatEuros(d)}` : ''}` : ''}
+                  Mês passado: {b.label}{disc.pct ? ` · ${disc.pct}%${d ? ` = ${formatEuros(d)}` : ''}` : ''}{r.plat_streak ? ` · 🔥 ${r.plat_streak} ${r.plat_streak === 1 ? 'mês' : 'meses'} Platina+` : r.level_streak >= 2 && r.level_streak_level ? ` · ${r.level_streak} meses seguidos ${levelInfo(r.level_streak_level).label}` : ''}
                 </p>
               </div>
               <span className="text-sm font-semibold" style={{ color: levelInfo(r.level).color }}>{r.xp} XP</span>

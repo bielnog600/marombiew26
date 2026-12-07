@@ -10,6 +10,9 @@ export interface XpStatus {
   benefit_level: string;
   free_meal_blocked: boolean;
   free_meal_this_week: { used_on: string; meal_index: number | null; meal_name: string } | null;
+  plat_streak: number;
+  level_streak: number;
+  level_streak_level: string | null;
   history: { month: string; xp: number; level: string }[];
 }
 
