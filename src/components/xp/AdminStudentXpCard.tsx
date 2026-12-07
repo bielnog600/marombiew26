@@ -5,18 +5,17 @@ import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
 import { useStudentMonthlyFee, useXpStatus, xpStatusKey } from '@/hooks/useXpStatus';
-import { discountEuros, discountFor, formatEuros, levelInfo, monthLabel, nextLevel } from '@/lib/xpLevels';
+import { discountFor, levelInfo, monthLabel, nextLevel } from '@/lib/xpLevels';
 import LevelBadge from './LevelBadge';
 import XpStreakLines from './XpStreakLines';
 
-export function DiscountLine({ benefitLevel, fee, platStreak = 0 }: { benefitLevel: string; fee: number | null | undefined; platStreak?: number }) {
+export function DiscountLine({ benefitLevel, platStreak = 0 }: { benefitLevel: string; fee: number | null | undefined; platStreak?: number }) {
   const l = levelInfo(benefitLevel);
   const d = discountFor(benefitLevel, platStreak);
   if (!d.pct) return <p className="text-xs text-muted-foreground">Sem desconto neste mês (mês passado: {l.label}).</p>;
   return (
     <p className="text-sm">
       Mês passado <b style={{ color: l.color }}>{l.label}</b>: {d.pct}% de desconto{d.boosted ? ' (bônus de constância)' : ''}
-      {fee ? <> = <b className="text-primary">{formatEuros(discountEuros(l.key, fee, platStreak))}</b> sobre {formatEuros(fee)} (teto {d.cap} €)</> : ' (sem mensalidade cadastrada)'}
       <span className="block text-[11px] text-muted-foreground">Não é aplicado automaticamente na cobrança.</span>
     </p>
   );

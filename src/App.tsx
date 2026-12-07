@@ -200,7 +200,7 @@ const App = () => {
               <Route path="/rede-social" element={<ProtectedRoute requiredRole="admin"><RedeSocial /></ProtectedRoute>} />
               
               <Route path="/meu-nivel" element={<ProtectedRoute requiredRole="aluno"><MeuNivel /></ProtectedRoute>} />
-              <Route path="/minha-area" element={<ProtectedRoute requiredRole="aluno"><MinhaArea /></ProtectedRoute>} />
+              <Route path="/minha-area" element={<ProtectedRoute><MinhaArea /></ProtectedRoute>} />
               <Route path="/meus-treinos" element={<ProtectedRoute requiredRole="aluno"><MeusTreinos /></ProtectedRoute>} />
               <Route path="/minhas-avaliacoes" element={<ProtectedRoute requiredRole="aluno"><MinhasAvaliacoes /></ProtectedRoute>} />
               <Route path="/treino-execucao" element={<ProtectedRoute requiredRole="aluno"><TreinoExecucao /></ProtectedRoute>} />

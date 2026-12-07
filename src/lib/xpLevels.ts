@@ -18,8 +18,8 @@ export const XP_LEVELS: XpLevel[] = [
   { key: 'bronze', label: 'Bronze', minXp: 0, emoji: '🥉', color: '#CD7F32', freeMeal: false, discountPct: 0, discountCap: 0, perks: ['Nível inicial do mês'] },
   { key: 'prata', label: 'Prata', minXp: 200, emoji: '🥈', color: '#C0C7D1', freeMeal: false, discountPct: 0, discountCap: 0, perks: ['Selo Prata'] },
   { key: 'ouro', label: 'Ouro', minXp: 350, emoji: '🥇', color: '#FFC400', freeMeal: true, discountPct: 0, discountCap: 0, perks: ['1 refeição livre por semana (sábado ou domingo)'] },
-  { key: 'platina', label: 'Platina', minXp: 450, emoji: '💠', color: '#9FE3E0', freeMeal: true, discountPct: 5, discountCap: 20, perks: ['Refeição livre', '5% de desconto na mensalidade (até 20 €)'] },
-  { key: 'diamante', label: 'Diamante', minXp: 520, emoji: '💎', color: '#7DD3FC', freeMeal: true, discountPct: 10, discountCap: 25, perks: ['Refeição livre', '10% de desconto na mensalidade (até 25 €)'] },
+  { key: 'platina', label: 'Platina', minXp: 450, emoji: '💠', color: '#9FE3E0', freeMeal: true, discountPct: 5, discountCap: 20, perks: ['Refeição livre', '5% de desconto na mensalidade'] },
+  { key: 'diamante', label: 'Diamante', minXp: 520, emoji: '💎', color: '#7DD3FC', freeMeal: true, discountPct: 10, discountCap: 25, perks: ['Refeição livre', '10% de desconto na mensalidade'] },
 ];
 
 export const XP_RULES = [

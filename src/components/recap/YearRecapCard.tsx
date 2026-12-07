@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { useYearRecap } from '@/hooks/useYearRecap';
-import { RECAP_YEAR, isRecapWindow } from '@/lib/yearRecap';
+import { RECAP_YEAR, canPreviewRecap } from '@/lib/yearRecap';
 import YearRecapStories from './YearRecapStories';
 
-/** Minha Área card, visible only inside the recap window and until dismissed. */
-export default function YearRecapCard({ studentId }: { studentId: string }) {
+/** Minha Área card: student window or admin preview, until dismissed. */
+export default function YearRecapCard({ studentId, isAdmin = false }: { studentId: string; isAdmin?: boolean }) {
   const key = `recap-dismissed:${studentId}:${RECAP_YEAR}`;
   const [dismissed, setDismissed] = useState(() => localStorage.getItem(key) === '1');
-  const visible = isRecapWindow(new Date()) && !dismissed;
+  const visible = canPreviewRecap(new Date(), isAdmin) && !dismissed;
   const { data } = useYearRecap(null, visible);
   const [open, setOpen] = useState(false);
   if (!visible || !data) return null;

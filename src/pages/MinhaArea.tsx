@@ -48,7 +48,7 @@ import { Bell, Phone, Sparkles, Zap, Clock } from 'lucide-react';
 
 
 const MinhaArea = () => {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const navigate = useNavigate();
   const { snapshot: activeTabata, discard: discardActiveTabata } = useActiveTabataSession(user?.id);
   const { snapshot: activeCardio, discard: discardActiveCardio } = useActiveCardioSession(user?.id);
@@ -527,7 +527,7 @@ const MinhaArea = () => {
           />
         </div>
 
-        {user && <YearRecapCard studentId={user.id} />}
+        {user && <YearRecapCard studentId={user.id} isAdmin={isAdmin} />}
         {user && <XpLevelCard studentId={user.id} />}
 
         {/* Evolução de peso + check-in de 15 dias */}

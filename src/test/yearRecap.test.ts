@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isRecapWindow, recapSlides, strongestMonth, type YearRecap } from '@/lib/yearRecap';
+import { canPreviewRecap, isRecapWindow, recapSlides, strongestMonth, type YearRecap } from '@/lib/yearRecap';
 
 const base: YearRecap = {
   ano: 2026, nome: 'Ana',
@@ -19,6 +19,23 @@ describe('retrospectiva', () => {
   });
   it('aluno sem dados vê só abertura e final', () => {
     expect(recapSlides(base)).toEqual(['abertura', 'final']);
+  });
+  it('admin pode pré-visualizar na home antes de 15/12', () => {
+    expect(canPreviewRecap(new Date(2026, 11, 7), true)).toBe(true);
+  });
+  it('aluno mantém exclusivamente a janela de 15/12 a 15/01', () => {
+    expect(canPreviewRecap(new Date(2026, 11, 7), false)).toBe(false);
+    expect(canPreviewRecap(new Date(2026, 11, 15), false)).toBe(true);
+    expect(canPreviewRecap(new Date(2027, 0, 15), false)).toBe(true);
+    expect(canPreviewRecap(new Date(2027, 0, 16), false)).toBe(false);
+  });
+  it('oculta Níveis para histórico inteiro Bronze, mesmo com ranking', () => {
+    const r = { ...base, niveis: { ...base.niveis, melhor: 'bronze', meses: { bronze: 7 }, ranking: 45, top_pct: 98 } };
+    expect(recapSlides(r)).toEqual(['abertura', 'final']);
+  });
+  it('mantém Níveis quando ao menos um mês fechado está acima de Bronze', () => {
+    const r = { ...base, niveis: { ...base.niveis, melhor: 'prata', meses: { bronze: 6, prata: 1 } } };
+    expect(recapSlides(r)).toEqual(['abertura', 'niveis', 'final']);
   });
   it('telas aparecem só com dados', () => {
     const r = { ...base, treinos: { ...base.treinos, total: 18 }, cardio: { sessoes: 3, horas: 1, modalidade: 'Bike' } };

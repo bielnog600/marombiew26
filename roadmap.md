@@ -1,5 +1,10 @@
 # Roadmap
 
+## Ajustes pequenos — descontos e retrospectiva
+- [x] Descontos somente em percentual, sem euros ou tetos visíveis; cálculos internos preservados.
+- [x] Prévia da retrospectiva na Minha Área para admin fora da janela; Níveis oculto quando todo o histórico é Bronze.
+- [x] 13 testes passaram; conta temporária confirmou card/admin e abertura das histórias, card ausente para aluno em 07/12 e Meu nível sem euros/tetos; compilação OK.
+
 ## Reparação urgente da duração dos treinos
 - [x] Duração pelo maior intervalo início→fim/atividade/série ou primeira→última série, limitada a 240 min no armazenamento; guardiões e fechamento preservam horários finais.
 - [x] Recuperadas 831 sessões (743 aluno + 88 admin); 1.205 continuam curtas (1.172 com <3 séries, 33 com ≥3 mas <10 min). Henrique 30/11 e 02/12 completed. Origens antigas não têm backup anterior à 0060: manual só nos admin com evidência de finalização ou formato legado; demais auto.

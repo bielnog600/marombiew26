@@ -27,6 +27,11 @@ export function isRecapWindow(now: Date, win = RECAP_WINDOW): boolean {
   return t >= win.start && t <= win.end;
 }
 
+/** Admin home previews use the same recap without changing the student window. */
+export function canPreviewRecap(now: Date, isAdmin = false): boolean {
+  return isAdmin || isRecapWindow(now);
+}
+
 /** Only slides with real data, so the student never sees a screen of zeros. */
 export function recapSlides(r: YearRecap): SlideKey[] {
   const s: SlideKey[] = ['abertura'];
@@ -37,7 +42,7 @@ export function recapSlides(r: YearRecap): SlideKey[] {
   if (r.dieta?.dias > 0) s.push('dieta');
   if (r.corpo) s.push('corpo');
   if (r.constancia?.dias_ativos > 0) s.push('constancia');
-  if (r.niveis?.melhor) s.push('niveis');
+  if (Object.entries(r.niveis?.meses ?? {}).some(([level, count]) => level !== 'bronze' && count > 0)) s.push('niveis');
   s.push('final');
   return s;
 }
