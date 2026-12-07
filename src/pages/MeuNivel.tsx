@@ -37,7 +37,7 @@ const MeuNivel = () => {
                   <div className="h-full rounded-full bg-primary" style={{ width: `${next ? next.progress * 100 : 100}%` }} />
                 </div>
                 <p className="text-xs text-muted-foreground">{next ? `Faltam ${next.missing} XP para ${next.level.label}` : 'Você chegou ao nível máximo!'}</p>
-                <p className="text-[11px] text-muted-foreground">Fechando 3 meses seguidos em Platina ou Diamante, o desconto sobe: Platina 8% e Diamante 12%.</p>
+                <p className="text-[11px] text-muted-foreground">Fechando 3 meses seguidos em Platina ou Diamante: Platina 4%; Diamante continua 5%. O desconto máximo é 5%.</p>
                 <p className="text-[11px] text-muted-foreground">O XP zera todo dia 1. O nível com que você fecha o mês libera os benefícios do mês seguinte.</p>
               </div>
 
