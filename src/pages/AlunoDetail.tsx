@@ -1,3 +1,4 @@
+import AdminRecapButton from '@/components/recap/AdminRecapButton';
 import AdminStudentXpCard from '@/components/xp/AdminStudentXpCard';
 import StudentFoodScans from '@/components/admin/StudentFoodScans';
 import React, { useEffect, useState } from 'react';
@@ -254,6 +255,7 @@ const AlunoDetail = () => {
 
           <TabsContent value="perfil" className="space-y-4">
             <AdminStudentXpCard studentId={id!} />
+            <AdminRecapButton studentId={id!} />
             <Card className="glass-card">
               <CardContent className="p-6">
                 {studentProfile ? (

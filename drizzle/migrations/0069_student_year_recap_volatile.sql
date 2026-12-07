@@ -1,0 +1,1 @@
+ALTER FUNCTION public.student_year_recap(uuid, integer) VOLATILE;

@@ -477,6 +477,20 @@
       "when": 1796640370968,
       "tag": "0067_xp_stricter_rules_and_month_streaks",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796640502390,
+      "tag": "0068_student_year_recap",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796640515838,
+      "tag": "0069_student_year_recap_volatile",
+      "breakpoints": true
     }
   ]
 }

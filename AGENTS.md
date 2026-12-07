@@ -49,3 +49,4 @@
 - Signups always get role aluno; never read roles from client metadata (escalation).
 
 - Boot/workout-viewport/client-error rules: see src/lib/appUpdate/AGENTS.md.
+- Year recap data comes only from the student_year_recap SQL function (Lisbon dates, admin or own student); the stories UI and window/slide rules live in src/lib/yearRecap.ts so screens without data are skipped and the window stays configurable.

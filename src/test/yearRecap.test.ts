@@ -1,0 +1,30 @@
+import { describe, it, expect } from 'vitest';
+import { isRecapWindow, recapSlides, strongestMonth, type YearRecap } from '@/lib/yearRecap';
+
+const base: YearRecap = {
+  ano: 2026, nome: 'Ana',
+  treinos: { total: 0, por_mes: Array(12).fill(0), toneladas: 0, favorito: null },
+  forca: [], estilo: { grupos: [], periodo: null, dia: null, horas: 0 },
+  cardio: { sessoes: 0, horas: null, modalidade: null }, dieta: { dias: 0, refeicoes: 0, sequencia: 0 },
+  corpo: null, constancia: { dias_ativos: 0, datas: [], sequencia: 0, pesagens: 0, fotos: 0 },
+  niveis: { melhor: null, meses: {}, sequencia: 0, xp_ano: 0, ranking: null, total_alunos: null, top_pct: null },
+};
+
+describe('retrospectiva', () => {
+  it('janela 15/12/2026 a 15/01/2027', () => {
+    expect(isRecapWindow(new Date(2026, 11, 14))).toBe(false);
+    expect(isRecapWindow(new Date(2026, 11, 15))).toBe(true);
+    expect(isRecapWindow(new Date(2027, 0, 15, 23))).toBe(true);
+    expect(isRecapWindow(new Date(2027, 0, 16))).toBe(false);
+  });
+  it('aluno sem dados vê só abertura e final', () => {
+    expect(recapSlides(base)).toEqual(['abertura', 'final']);
+  });
+  it('telas aparecem só com dados', () => {
+    const r = { ...base, treinos: { ...base.treinos, total: 18 }, cardio: { sessoes: 3, horas: 1, modalidade: 'Bike' } };
+    expect(recapSlides(r)).toEqual(['abertura', 'treinos', 'estilo', 'cardio', 'final']);
+  });
+  it('mês mais forte', () => {
+    expect(strongestMonth([0, 0, 0, 2, 0, 0, 0, 0, 1, 3, 11, 1])).toBe(10);
+  });
+});

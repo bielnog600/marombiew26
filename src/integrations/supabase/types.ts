@@ -5498,6 +5498,10 @@ export type Database = {
       }
       student_last_activity: { Args: { _uid: string }; Returns: string }
       student_xp_status: { Args: { _student?: string }; Returns: Json }
+      student_year_recap: {
+        Args: { _student?: string; _year?: number }
+        Returns: Json
+      }
       suspend_student_access: {
         Args: { _user_id: string }
         Returns: {
