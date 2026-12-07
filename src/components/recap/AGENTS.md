@@ -1,0 +1,1 @@
+- Year recap data comes only from the student_year_recap SQL function (Lisbon dates); window and slide selection live in src/lib/yearRecap.ts so screens without data are skipped and dates stay configurable.
