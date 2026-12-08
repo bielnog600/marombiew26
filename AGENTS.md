@@ -49,5 +49,3 @@
 - Signups always get role aluno; never read roles from client metadata (escalation).
 
 - Boot/workout-viewport/client-error rules: see src/lib/appUpdate/AGENTS.md.
-
-- Contar com câmera (student rep counter) rules: see src/components/repCounter/AGENTS.md; its save reuses the manual set-confirm path so there is one way to log a set.
