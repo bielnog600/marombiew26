@@ -498,6 +498,13 @@
       "when": 1796764155523,
       "tag": "0070_exercise_set_logs_camera_metrics",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796770363042,
+      "tag": "0071_set_video_reviews",
+      "breakpoints": true
     }
   ]
 }

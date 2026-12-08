@@ -10,6 +10,8 @@ import { LayoutDashboard, Users, ClipboardList, User, LogOut, Dumbbell, Target, 
 import { CalendarDays } from 'lucide-react';
 import { Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Video } from 'lucide-react';
+import { usePendingSetVideos } from '@/hooks/usePendingSetVideos';
 
 const adminItems = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard },
@@ -18,6 +20,7 @@ const adminItems = [
   { title: 'Banco de refeições', url: '/banco-refeicoes', icon: ChefHat },
   { title: 'Exercícios', url: '/exercicios', icon: Settings2 },
   { title: 'Consultoria', url: '/consultoria', icon: Briefcase },
+  { title: 'Vídeos', url: '/videos', icon: Video },
   { title: 'Agenda', url: '/agenda', icon: CalendarDays },
   { title: 'Financeiro', url: '/financeiro', icon: Wallet },
   { title: 'Custos de IA', url: '/custos-ia', icon: Coins },
@@ -42,6 +45,7 @@ export function AppSidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const items = role === 'admin' ? adminItems : alunoItems;
+  const pendingVideos = usePendingSetVideos(role === 'admin');
 
   const handleSignOut = async () => {
     await signOut();
@@ -75,6 +79,9 @@ export function AppSidebar() {
                     >
                       <item.icon className="mr-2 h-4 w-4" />
                       {!collapsed && <span>{item.title}</span>}
+                      {item.url === '/videos' && pendingVideos > 0 && (
+                        <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] font-bold leading-5 text-primary-foreground tabular-nums" aria-label={`${pendingVideos} vídeos pendentes`} data-testid="videos-pending-badge">{pendingVideos}</span>
+                      )}
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

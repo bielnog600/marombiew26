@@ -1,4 +1,5 @@
 import { Checkbox } from '@/components/ui/checkbox';
+import { VideoRequestButton } from '@/components/setVideo/admin/VideoRequestControl';
 import { Input } from '@/components/ui/input';
 import { WorkoutMethodEditor } from './WorkoutMethodEditor';
 import { exerciseBlocks, groupExercises, ungroupExercises, moveExerciseBlock, validateGroups, executionSummary } from '@/lib/workoutExecutionMethods';
@@ -936,6 +937,7 @@ const TrainingDayCard: React.FC<TrainingDayCardProps> = ({ day, index, onCopy, e
                         </div>
                       )}
 
+                      <VideoRequestButton exerciseName={ex.exercise} />
                       <div className="flex items-center gap-2">
                         <label className="text-[10px] text-muted-foreground uppercase tracking-wide shrink-0">Variação</label>
                         <div className="flex-1">

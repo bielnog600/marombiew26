@@ -1,6 +1,7 @@
 // Cron horário de lembretes push: treino, água, refeição, reavaliação
 // Respeita fuso horário de cada aluno detectado pelo DDI do telefone (+55, +351, +33...).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { purgeReviewedSetVideos, SET_VIDEO_PURGE_HOUR_UTC } from "../_shared/setVideoRetention.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -240,6 +241,19 @@ function firstName(nome: string | null | undefined): string {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+
+  // Uma vez por dia: apaga os arquivos de vídeo de série revisados há mais de 60 dias (a revisão fica).
+  // `{ "purge_set_videos": true }` roda a limpeza na hora (só apaga o que já venceu; repetir não muda nada).
+  let purgeNow = false;
+  try { purgeNow = (await req.clone().json())?.purge_set_videos === true; } catch { /* sem corpo */ }
+  if (purgeNow || new Date().getUTCHours() === SET_VIDEO_PURGE_HOUR_UTC) {
+    try {
+      const purged = await purgeReviewedSetVideos(supabase);
+      if (purgeNow) {
+        return new Response(JSON.stringify({ ok: true, set_videos_purged: purged }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+    } catch (e) { console.error("set-video purge failed", e); }
+  }
 
   try {
     const results = { workout: 0, water_afternoon: 0, water_evening: 0, meal_lunch: 0, meal_dinner: 0, reassessment: 0 };

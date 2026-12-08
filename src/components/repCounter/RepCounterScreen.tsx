@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
-import { Camera, Check, ChevronRight, Loader2, Minus, Pause, Pencil, Play, Plus, SwitchCamera, Volume2, VolumeX, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Loader2, Minus, Pause, Pencil, Play, Plus, SwitchCamera, Video, Volume2, VolumeX, X } from 'lucide-react';
 import { useHoldAppUpdate } from '@/hooks/useHoldAppUpdate';
 import { cn } from '@/lib/utils';
 import {
@@ -13,10 +13,12 @@ import {
   targetComparison, targetRepRange,
   type CameraMetrics, type RepEvent, type RepRecord, type RepSeriesSummary,
 } from '@/lib/repCounter/counter';
-import { RepSessionFlow, type FlowAction, type FlowPhase } from '@/lib/repCounter/sessionFlow';
+import { PREPARE_AT_S, RepSessionFlow, type FlowAction, type FlowPhase } from '@/lib/repCounter/sessionFlow';
 import { REP_VOICE_KEY, getRepVoice, repVoiceEnabled } from '@/lib/repCounter/voice';
 import { REP_VOICE_PRIORITY, repLine, resolveRepLine, slowLine, type RepLine } from '@/lib/repCounter/voiceLines';
 import { loadStepFor } from '@/lib/setTypes';
+import { buildRepMarks, type RepMarks } from '@/lib/setVideo/core';
+import { SetRecorder, setRecorderSupported, type RecordedVideo } from '@/lib/setVideo/recorder';
 
 const MP_VERSION = '0.10.17';
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
@@ -57,6 +59,16 @@ export interface RepCounterRest { remaining: number; total: number; setIndex: nu
 
 export interface RepCounterCorrection { reps: number; weight: string; metrics: CameraMetrics }
 
+/** "Gravar série para o coach": o vídeo da série sai do mesmo stream da câmera. */
+export interface RepCounterRecord {
+  /** O coach pediu vídeo deste exercício: a chave já vem ligada. */
+  requested: boolean;
+  /** Vídeo pronto da série salva (vai para a fila de envio; nunca bloqueia o treino). */
+  onVideo: (setIndex: number, video: RecordedVideo, repMarks: RepMarks) => void;
+  /** Texto do envio ("Enviando vídeo…" / "Vídeo enviado"), quando houver. */
+  status?: string | null;
+}
+
 interface Props {
   /** Aluno do treino: baixa as gravações do personal liberadas para ele. */
   studentId?: string | null;
@@ -75,6 +87,8 @@ interface Props {
   onRestAdd: (seconds: number) => void;
   onNextExercise: () => void;
   onClose: () => void;
+  /** Ausente = este aparelho/tela não grava vídeo para o coach. */
+  record?: RepCounterRecord;
   /** Câmera negada ou indisponível: volta ao registro manual. */
   onCameraDenied: (message: string) => void;
 }
@@ -116,7 +130,7 @@ const SpeedBars: React.FC<{ summary: RepSeriesSummary; height?: number }> = ({ s
 
 const RepCounterScreen: React.FC<Props> = ({
   studentId, exerciseName, config, sets, rest, nextExercise,
-  onSave, onCorrect, onWeightChange, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied,
+  onSave, onCorrect, onWeightChange, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied, record,
 }) => {
   useHoldAppUpdate(true);
 
@@ -143,8 +157,16 @@ const RepCounterScreen: React.FC<Props> = ({
   const [edit, setEdit] = useState<{ reps: number; weight: string } | null>(null);
 
   // Sempre os valores do render atual dentro do laço da câmera.
-  const propsRef = useRef({ sets, rest, onSave, onRestSkip });
-  propsRef.current = { sets, rest, onSave, onRestSkip };
+  const propsRef = useRef({ sets, rest, onSave, onRestSkip, record });
+  propsRef.current = { sets, rest, onSave, onRestSkip, record };
+
+  // Vídeo para o coach: desligado por padrão; ligado quando o coach pediu vídeo deste exercício.
+  const canRecord = useMemo(() => !!record && setRecorderSupported(), [record]);
+  const [recordOn, setRecordOn] = useState(() => !!record?.requested && setRecorderSupported());
+  const recordOnRef = useRef(recordOn);
+  recordOnRef.current = recordOn;
+  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef(new SetRecorder());
 
   const activeSet = view.active != null ? sets[view.active] : null;
   const setNumber = (view.active ?? 0) + 1;
@@ -182,6 +204,41 @@ const RepCounterScreen: React.FC<Props> = ({
     bubbleTimer.current = window.setTimeout(() => setBubble(null), ms);
   }, []);
 
+  /** Começa a gravar a série (mesmo stream da câmera, sem áudio). Falhar aqui nunca atrapalha a contagem. */
+  const startRecording = () => {
+    const rec = recorderRef.current;
+    if (!recordOnRef.current || !propsRef.current.record || rec.hasVideo || !streamRef.current) return;
+    const ok = rec.start(streamRef.current, flowNow(), {
+      onWarn: () => showBubble('A gravação termina em 10 s', 4000),
+      onLimit: () => { setRecording(false); showBubble('Gravação encerrada (90 s). A contagem continua.', 4000); },
+    });
+    setRecording(ok);
+  };
+  const dropRecording = () => {
+    recorderRef.current.cancel();
+    recorderRef.current = new SetRecorder();
+    setRecording(false);
+  };
+  /** Série salva: fecha o vídeo e entrega com as marcas das reps no tempo do vídeo. */
+  const deliverRecording = (setIndex: number, reps: RepRecord[]) => {
+    const rec = recorderRef.current;
+    if (!rec.hasVideo) return;
+    recorderRef.current = new SetRecorder();
+    setRecording(false);
+    const startedAt = rec.startedAtClock;
+    void rec.stop().then((video) => {
+      if (!video) return;
+      try { propsRef.current.record?.onVideo(setIndex, video, buildRepMarks(reps, startedAt, config, video.durationS)); } catch { /* o treino segue */ }
+    }).catch(() => {});
+  };
+  const toggleRecord = () => {
+    const next = !recordOnRef.current;
+    recordOnRef.current = next;
+    setRecordOn(next);
+    if (!next) dropRecording();
+    else if (flowRef.current!.phase === 'counting') startRecording();
+  };
+
   /** Só a voz gravada do personal (mesmo player da Correção ao vivo); sem gravação fica muda ou dá um bipe. */
   const coachRef = useRef(getRepVoice(studentId));
   const say = useCallback((line: RepLine, show = true) => {
@@ -211,6 +268,7 @@ const RepCounterScreen: React.FC<Props> = ({
   };
 
   const startCamera = async (mode: Facing) => {
+    dropRecording();
     stopStream();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
@@ -287,6 +345,9 @@ const RepCounterScreen: React.FC<Props> = ({
       sideRef.current = f.phase === 'counting' ? lastSideRef.current : null;
       if (f.phase !== 'counting') { curveRef.current = []; stillRef.current = []; }
       if (f.phase === 'counting' && !f.provisional) curveRef.current = [];
+      // Vídeo para o coach: grava enquanto a série conta; série vazia não guarda nada.
+      if (f.phase === 'counting') startRecording();
+      else if (f.phase === 'position') dropRecording();
       setLiveSummary(null);
       setLive({ count: f.counter.count, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
       if (pausedRef.current) { pausedTotalRef.current += performance.now() - pauseStartRef.current; pausedRef.current = false; setPaused(false); }
@@ -323,7 +384,7 @@ const RepCounterScreen: React.FC<Props> = ({
       else if (a.type === 'events') handleRepEvents(a.events);
       else if (a.type === 'skipRest') propsRef.current.onRestSkip();
       else if (a.type === 'empty') showBubble('Nenhuma rep contada. Confere a posição e tenta de novo.', 4000);
-      else if (a.type === 'discard') setAlert(null);
+      else if (a.type === 'discard') { setAlert(null); dropRecording(); }
       else if (a.type === 'save') {
         // Salva sozinho, com as reps contadas e a carga já preenchida da série.
         const summary = summarizeSeries(a.reps, config.concentric);
@@ -333,6 +394,7 @@ const RepCounterScreen: React.FC<Props> = ({
         setLast(saved);
         setEdit(null);
         setAlert(null);
+        deliverRecording(a.setIndex, a.reps);
         propsRef.current.onSave(a.setIndex, {
           reps: saved.reps, weight, rir: summary.rir?.value ?? null,
           metrics: buildCameraMetrics(a.reps, config, saved.reps),
@@ -407,6 +469,8 @@ const RepCounterScreen: React.FC<Props> = ({
       while (curveRef.current.length > 1 && tc - curveRef.current[0].t > CURVE_MS) curveRef.current.shift();
     }
     if (actions.length) runActions(actions);
+    // Últimos segundos do descanso: a gravação já roda para pegar a 1ª rep da próxima série.
+    if (flow.phase === 'rest' && recordOnRef.current) { const left = restRemaining(); if (left != null && left <= PREPARE_AT_S) startRecording(); }
     const counting = flow.phase === 'counting';
     const lastRep = counting ? flow.counter.reps[flow.counter.reps.length - 1] : undefined;
     drawSkeleton(lms && visible ? lms : null, side, !!lastRep && (lastRep.slow || lastRep.short));
@@ -482,6 +546,7 @@ const RepCounterScreen: React.FC<Props> = ({
       try { landmarkerRef.current?.close(); } catch { /* ignore */ }
       landmarkerRef.current = null;
       try { coachRef.current.cancel(); } catch { /* ignore */ }
+      recorderRef.current.cancel();
       if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
       if (alertTimer.current) window.clearTimeout(alertTimer.current);
     };
@@ -555,8 +620,8 @@ const RepCounterScreen: React.FC<Props> = ({
 
   const togglePause = () => {
     const now = performance.now();
-    if (pausedRef.current) { pausedTotalRef.current += now - pauseStartRef.current; pausedRef.current = false; setPaused(false); }
-    else { pauseStartRef.current = now; pausedRef.current = true; setPaused(true); }
+    if (pausedRef.current) { pausedTotalRef.current += now - pauseStartRef.current; pausedRef.current = false; setPaused(false); recorderRef.current.resume(); }
+    else { pauseStartRef.current = now; pausedRef.current = true; setPaused(true); recorderRef.current.pause(); }
   };
 
   const saveCorrection = () => {
@@ -588,6 +653,7 @@ const RepCounterScreen: React.FC<Props> = ({
         <p className="text-lg uppercase leading-tight" style={{ ...anton, color: YELLOW }}>Série {last.setIndex + 1} salva</p>
         <p className={cn('text-[11px] text-white/55', mono)}>{Math.round(last.summary.durationS)} s de série</p>
       </div>
+      {record?.status && <p className="mt-1 flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: YELLOW }} data-testid="rep-video-status"><Video className="h-3.5 w-3.5" /> {record.status}</p>}
       {edit ? (
         <>
           <div className="mt-2 grid grid-cols-2 gap-2">
@@ -641,6 +707,22 @@ const RepCounterScreen: React.FC<Props> = ({
     </div>
   );
 
+  /** Chave "Gravar série para o coach" (só aparece onde o aparelho consegue gravar). */
+  const recordSwitch = canRecord && (
+    <button type="button" role="switch" aria-checked={recordOn} aria-label="Gravar série para o coach" onClick={toggleRecord} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left" style={{ borderColor: recordOn ? YELLOW : 'rgba(255,255,255,.1)', background: 'rgba(255,255,255,.05)' }} data-testid="rep-record-switch">
+      <span className="flex min-w-0 items-center gap-2 text-sm">
+        <Video className="h-4 w-4 shrink-0" style={recordOn ? { color: YELLOW } : undefined} />
+        <span className="min-w-0">
+          <span className="block leading-tight">Gravar série para o coach</span>
+          {record?.requested && <span className="block text-[10px] font-bold uppercase tracking-[0.12em]" style={{ color: AMBER }}>Coach pediu vídeo</span>}
+        </span>
+      </span>
+      <span className="relative h-6 w-11 shrink-0 rounded-full transition-colors" style={{ background: recordOn ? YELLOW : 'rgba(255,255,255,.18)' }}>
+        <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all', recordOn ? 'left-[22px]' : 'left-0.5 bg-white')} />
+      </span>
+    </button>
+  );
+
   const content = (
     <div className="fixed inset-0 z-[130] flex flex-col overflow-hidden text-white" style={{ background: '#0B0D10' }} data-testid="rep-counter-screen" data-phase={phase} onPointerDownCapture={unlockVoice}>
       {stage !== 'error' && (
@@ -682,7 +764,7 @@ const RepCounterScreen: React.FC<Props> = ({
             <div className="absolute inset-0 rounded-3xl border-2 border-dashed" style={{ borderColor: checks.body ? YELLOW : 'rgba(245,196,0,.55)' }} />
             {bubble && <p className="absolute inset-x-3 bottom-3 rounded-xl bg-white px-3 py-2 text-center text-sm font-semibold text-black">{bubble}</p>}
           </div>
-          <div className="mt-3 space-y-3 rounded-t-3xl border-t border-white/10 px-4 pt-4" style={{ background: 'rgba(11,13,16,.94)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}>
+          <div className="mt-3 max-h-[78%] shrink-0 space-y-3 overflow-y-auto rounded-t-3xl border-t border-white/10 px-4 pt-4" style={{ background: 'rgba(11,13,16,.94)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}>
             <p className="text-[13px] leading-snug text-white/80">Celular no chão ou no banco, de lado, a 2–3 m. Corpo inteiro dentro da moldura.</p>
             <div className="grid grid-cols-1 gap-1.5" data-testid="rep-checklist">
               <CheckRow ok={checks.body} label="Corpo inteiro visível" />
@@ -700,13 +782,14 @@ const RepCounterScreen: React.FC<Props> = ({
                 <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all', voiceOn ? 'left-[22px]' : 'left-0.5 bg-white')} />
               </span>
             </button>
+            {recordSwitch}
             <p className="text-center text-sm font-semibold" style={{ color: YELLOW }} data-testid="rep-auto-hint">
               {checks.body ? 'Corpo visível · a série começa sozinha em 2 s' : 'Sem tocar: a série começa sozinha quando o corpo inteiro aparecer'}
             </p>
             <button type="button" onClick={startNow} className="min-h-12 w-full rounded-2xl border border-white/20 text-base uppercase text-white" style={anton}>
               Começar agora
             </button>
-            <p className="text-center text-[11px] text-white/50">O vídeo fica só no celular. Nada é gravado nem enviado.</p>
+            <p className="text-center text-[11px] text-white/50" data-testid="rep-privacy-note">{recordOn ? 'O vídeo vai só para o teu coach.' : 'O vídeo fica só no celular. Nada é gravado nem enviado.'}</p>
           </div>
         </div>
       )}
@@ -717,6 +800,7 @@ const RepCounterScreen: React.FC<Props> = ({
             <span className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-black/60 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] backdrop-blur">
               <span className="h-2 w-2 shrink-0 animate-pulse rounded-full" style={{ background: paused ? 'rgba(255,255,255,.5)' : '#FF3B30' }} />
               <span className="truncate">{paused ? 'Pausado' : 'Ao vivo'} · {shortName} · S{setNumber}</span>
+              {recording && <span className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] text-black" style={{ background: AMBER }} data-testid="rep-recording-badge">REC</span>}
             </span>
             <button type="button" aria-label={voiceOn ? 'Silenciar' : 'Ligar som'} onClick={toggleVoice} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/60 backdrop-blur">{voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}</button>
             <button type="button" aria-label={paused ? 'Continuar' : 'Pausar'} onClick={togglePause} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/60 backdrop-blur">{paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}</button>
@@ -819,6 +903,8 @@ const RepCounterScreen: React.FC<Props> = ({
               </>
             )}
             <p className="mt-1 text-[12px] text-white/60">Começa sozinha no fim do descanso, ou antes se você já começar.</p>
+            {recordSwitch && <div className="mt-2">{recordSwitch}</div>}
+            {recordOn && <p className="mt-1 text-[11px] text-white/50">O vídeo vai só para o teu coach.</p>}
             <div className="mt-3 flex gap-2">
               <button type="button" onClick={() => onRestAdd(15)} disabled={!activeRest} className="min-h-11 flex-1 rounded-xl bg-white/10 text-sm font-semibold disabled:opacity-40">+15s</button>
               <button type="button" onClick={onRestSkip} disabled={!activeRest} className="min-h-11 flex-1 rounded-xl bg-white/10 text-sm font-semibold disabled:opacity-40">Pular descanso</button>

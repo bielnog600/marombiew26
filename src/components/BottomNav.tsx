@@ -9,12 +9,14 @@ import {
   Home, Dumbbell, UtensilsCrossed, Apple, ChefHat, Settings2,
   CalendarDays, Wallet,
 } from 'lucide-react';
-import { Film } from 'lucide-react';
+import { Film, Video } from 'lucide-react';
+import { usePendingSetVideos } from '@/hooks/usePendingSetVideos';
 
 const adminItems = [
   { title: 'Dashboard', url: '/dashboard', icon: LayoutDashboard },
   { title: 'Alunos', url: '/alunos', icon: Users },
   { title: 'Consultoria', url: '/consultoria', icon: Briefcase },
+  { title: 'Vídeos', url: '/videos', icon: Video },
   { title: 'Agenda', url: '/agenda', icon: CalendarDays },
   { title: 'Financeiro', url: '/financeiro', icon: Wallet },
   { title: 'Alimentos', url: '/alimentos', icon: Apple },
@@ -39,6 +41,7 @@ const BottomNav: React.FC = () => {
   const items = role === 'admin' ? adminItems : alunoItems;
   const { dragProgress, isDragging } = useTabSwipe();
   const hiddenByOverlay = useBottomNavHidden();
+  const pendingVideos = usePendingSetVideos(role === 'admin');
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -138,6 +141,7 @@ const BottomNav: React.FC = () => {
                 key={item.title}
                 ref={(el) => (itemRefs.current[i] = el)}
                 onClick={() => navigate(item.url)}
+                aria-label={item.title}
                 className="relative flex items-center justify-center h-12 transition-all duration-300 outline-none"
                 style={{ minWidth: isActive ? 56 : 44 }}
               >
@@ -155,6 +159,9 @@ const BottomNav: React.FC = () => {
                     }`}
                     strokeWidth={isActive ? 2.5 : 1.8}
                   />
+                  {item.url === '/videos' && pendingVideos > 0 && (
+                    <span className="absolute -right-2 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[9px] font-bold leading-4 text-destructive-foreground tabular-nums" aria-label={`${pendingVideos} vídeos pendentes`}>{pendingVideos}</span>
+                  )}
                 </motion.div>
               </button>
             );

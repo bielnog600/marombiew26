@@ -44,7 +44,7 @@ import { MachineAdjustSheet } from '@/components/training/MachineAdjustSheet';
 import { ExerciseLoadHistorySheet } from '@/components/training/ExerciseLoadHistorySheet';
 import { SessionRpeDialog } from '@/components/training/SessionRpeDialog';
 import ExerciseVideoCapture from '@/components/training/ExerciseVideoCapture';
-import { Settings2, Info, BarChart3, Camera, Maximize2, ScanEye } from 'lucide-react';
+import { Settings2, Info, BarChart3, Camera, Maximize2, ScanEye, Video } from 'lucide-react';
 import { PainChip, PainReportSheet, PainStrip, useExercisePain } from '@/components/training/ExercisePain';
 import { usePremiumCamera } from '@/hooks/usePremiumCamera';
 import { matchExerciseRule } from '@/lib/liveCorrection/exercises';
@@ -54,6 +54,12 @@ import { repExerciseFor } from '@/lib/repCounter/exercises';
 import type { CameraMetrics } from '@/lib/repCounter/counter';
 import type { RepCounterCorrection, RepCounterResult } from '@/components/repCounter/RepCounterScreen';
 import { primeRepVoice } from '@/lib/repCounter/voice';
+const SetVideoRecorderScreen = lazyWithRetry(() => import('@/components/setVideo/SetVideoRecorderScreen'));
+import { SetVideoStrip, uploadStatusLabel } from '@/components/setVideo/CoachFeedback';
+import { useSetVideoQueueState, useSetVideoStudent } from '@/hooks/useSetVideoStudent';
+import { parseKg, parseRepsInt, recordDefaultOn, type RepMarks } from '@/lib/setVideo/core';
+import { setRecorderSupported, type RecordedVideo } from '@/lib/setVideo/recorder';
+import { getSetVideoQueue, queueSetVideo } from '@/lib/setVideo/queue';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { methodExplanation } from '@/lib/workoutExecutionMethods';
@@ -291,6 +297,11 @@ const TreinoExecucaoInner = () => {
   const premiumCamera = usePremiumCamera(user?.id);
   /** Série aberta no "Contar com câmera" (mesmo exercício da tela). */
   const [repCamera, setRepCamera] = useState<{ exIdx: number } | null>(null);
+  /** Vídeo da série para o coach: pedidos, feedbacks, envio e a tela só de gravação. */
+  const setVideo = useSetVideoStudent(user?.id);
+  const videoQueueState = useSetVideoQueueState();
+  const [recordOnly, setRecordOnly] = useState<{ exIdx: number; setIdx: number } | null>(null);
+  const videoBySet = useRef<Record<string, { id: string; sig: string }>>({});
   const [showLoadHistory, setShowLoadHistory] = useState(false);
   // Snapshot consultivo de progressão restaurado do session_state (retomada).
   const [restoredSnapshot, setRestoredSnapshot] = useState<ProgressionSnapshot | null>(null);
@@ -1280,6 +1291,32 @@ const TreinoExecucaoInner = () => {
     if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
   };
 
+  /** Vídeo da série pronto: guarda no aparelho e envia em segundo plano. Nunca bloqueia nem desfaz a série. */
+  const saveSetVideo = (exIdx: number, setIdx: number, name: string, setType: string, video: RecordedVideo, repMarks: RepMarks | null) => {
+    if (!user) return;
+    const row = sets[exIdx]?.[setIdx];
+    const reps = row?.reps ?? '', weight = row?.weight ?? '';
+    setVideo.markRecorded(name);
+    void queueSetVideo(video, {
+      studentId: user.id, sessionId, exerciseName: name, setNumber: setIdx + 1, setType, weight, reps, repMarks: repMarks ?? {},
+    }).then((id) => {
+      if (id) videoBySet.current[`${exIdx}:${setIdx}`] = { id, sig: `${reps}|${weight}` };
+      else toast.error('Não deu para guardar o vídeo neste aparelho. O treino segue normal.');
+    });
+  };
+  // Série confirmada ou corrigida depois de gravar: o vídeo acompanha reps e carga.
+  useEffect(() => {
+    for (const [key, v] of Object.entries(videoBySet.current)) {
+      const [e, i] = key.split(':').map(Number);
+      const row = sets[e]?.[i];
+      if (!row?.completed) continue;
+      const sig = `${row.reps}|${row.weight}`;
+      if (sig === v.sig) continue;
+      v.sig = sig;
+      void getSetVideoQueue().patch(v.id, { reps: parseRepsInt(row.reps), load_kg: parseKg(row.weight) });
+    }
+  }, [sets]);
+
   /** Sair do exercício contabiliza as séries preenchidas sem ✓. */
   const confirmFilledOnLeave = (exIdx: number) => {
     const ex = exercises[exIdx];
@@ -2043,6 +2080,12 @@ const TreinoExecucaoInner = () => {
           onSave={(region, intensity) => savePain(effectiveNameFor(exercise), region, intensity)}
         />
       )}
+      <SetVideoStrip
+        exerciseName={selectedExerciseName}
+        requested={recordDefaultOn(setVideo.requestedKeys, selectedExerciseName)}
+        feedback={setVideo.feedbackFor(selectedExerciseName)}
+        uploadLabel={uploadStatusLabel(videoQueueState, typeof navigator === 'undefined' ? true : navigator.onLine)}
+      />
       <div className="shrink-0 mx-4 grid grid-cols-[32px_1fr_1fr_44px] gap-1.5 px-2 pb-1.5 border-b border-border" data-testid="workout-table-header">
         <span className="text-[10px] uppercase text-muted-foreground font-semibold text-center">Série</span>
         <span className="text-[10px] uppercase text-muted-foreground font-semibold text-center">Carga (kg)</span>
@@ -2054,6 +2097,8 @@ const TreinoExecucaoInner = () => {
           {(() => {
             const nextPendingIndex = currentSets.findIndex((s) => !s.completed);
             const repCameraConfig = user && repCameraSupported() ? repExerciseFor(selectedExerciseName) : null;
+            const canRecordForCoach = !!user && setRecorderSupported();
+            const coachAskedVideo = recordDefaultOn(setVideo.requestedKeys, selectedExerciseName);
             return currentSets.map((set, i) => {
             const planned = setPlan[i];
             const plannedType = planned?.type ?? 'work';
@@ -2098,6 +2143,12 @@ const TreinoExecucaoInner = () => {
                     <Check className="h-4 w-4" />
                   </Button>
                 </div>
+                {/* Exercício sem contagem pela câmera: só grava a série para o coach. */}
+                {canRecordForCoach && !(repCameraConfig && repsRequired) && !set.completed && i === nextPendingIndex && (
+                  <button type="button" onClick={() => setRecordOnly({ exIdx: currentIndex, setIdx: i })} className={`mx-2 mb-2 flex h-9 w-[calc(100%-1rem)] items-center justify-center gap-1.5 rounded-md border text-xs font-semibold touch-manipulation ${coachAskedVideo ? 'border-[#FF9F1C] bg-[#FF9F1C]/15 text-[#FF9F1C]' : 'border-border/60 text-muted-foreground'}`} data-testid="set-video-button">
+                    <Video className="h-3.5 w-3.5" /> Gravar para o coach
+                  </button>
+                )}
                 {set.completed && i === finalWorkingSetIndex(currentSets.map((_, idx) => setPlan[idx]?.type ?? 'work')) && <FinalSetRir value={set.rir} onChange={v => updateSet(i, 'rir', v)} />}
               </WorkoutSetCard>
             );
@@ -2169,6 +2220,11 @@ const TreinoExecucaoInner = () => {
                 if (inGroup) { setRepCamera(null); toast.success('Série salva'); }
               }}
               onCorrect={correctCameraSet}
+              record={setRecorderSupported() ? {
+                requested: recordDefaultOn(setVideo.requestedKeys, selectedExerciseName),
+                status: uploadStatusLabel(videoQueueState, navigator.onLine),
+                onVideo: (setIdx, video, repMarks) => saveSetVideo(currentIndex, setIdx, selectedExerciseName, types[setIdx] ?? 'work', video, repMarks),
+              } : undefined}
               // Carga mudada na câmera: mesma linha da lista (só enquanto a série não foi confirmada).
               onWeightChange={(setIdx, value) => { if (!currentSets[setIdx]?.completed) updateSet(setIdx, 'weight', value); }}
               onRestSkip={() => inlineRest.skip()}
@@ -2184,6 +2240,23 @@ const TreinoExecucaoInner = () => {
           </React.Suspense>
         );
       })()}
+      {recordOnly && user && exercise && recordOnly.exIdx === currentIndex && (
+        <React.Suspense fallback={null}>
+          <SetVideoRecorderScreen
+            exerciseName={selectedExerciseName}
+            setNumber={recordOnly.setIdx + 1}
+            typeLabel={SET_TYPE_LABEL[setPlan[recordOnly.setIdx]?.type ?? 'work']}
+            requested={recordDefaultOn(setVideo.requestedKeys, selectedExerciseName)}
+            onClose={() => setRecordOnly(null)}
+            onCameraDenied={(message) => { setRecordOnly(null); toast.error(message); }}
+            onSend={(video) => {
+              saveSetVideo(recordOnly.exIdx, recordOnly.setIdx, selectedExerciseName, setPlan[recordOnly.setIdx]?.type ?? 'work', video, null);
+              setRecordOnly(null);
+              toast.success('Vídeo guardado. Vai para o coach em segundo plano.');
+            }}
+          />
+        </React.Suspense>
+      )}
       {liveCorrectionName && user && (
         <React.Suspense fallback={null}>
           <LiveCorrectionScreen

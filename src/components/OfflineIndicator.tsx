@@ -1,6 +1,8 @@
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
 import { Cloud, CloudOff, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useEffect } from 'react';
+import { startSetVideoSync } from '@/lib/setVideo/queue';
 
 /**
  * Indicador discreto de status de conexão e sincronização.
@@ -8,6 +10,8 @@ import { cn } from '@/lib/utils';
  */
 const OfflineIndicator = () => {
   const { online, pending, syncing, synced } = useOnlineStatus();
+  // Vídeos das séries guardados no aparelho também sobem quando o app abre ou a internet volta.
+  useEffect(() => { startSetVideoSync(); }, []);
 
   if (online && !syncing && !synced && pending === 0) return null;
 

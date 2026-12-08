@@ -30,6 +30,7 @@ const CorrecaoAoVivoTeste = lazyWithRetry(() => import("./pages/CorrecaoAoVivoTe
 const PesarRefeicaoTeste = lazyWithRetry(() => import("./pages/PesarRefeicaoTeste"));
 const VozCorrecaoAoVivo = lazyWithRetry(() => import("./pages/VozCorrecaoAoVivo"));
 const CustosIA = lazyWithRetry(() => import("./pages/CustosIA"));
+const Videos = lazyWithRetry(() => import("./pages/Videos"));
 const Alunos = lazyWithRetry(() => import("./pages/Alunos"));
 const AlunoDetail = lazyWithRetry(() => import("./pages/AlunoDetail"));
 const NovaAvaliacao = lazyWithRetry(() => import("./pages/NovaAvaliacao"));
@@ -196,6 +197,7 @@ const App = () => {
               <Route path="/consultoria" element={<ProtectedRoute requiredRole="admin"><Consultoria /></ProtectedRoute>} />
               <Route path="/agenda" element={<ProtectedRoute requiredRole="admin"><Agenda /></ProtectedRoute>} />
               <Route path="/financeiro" element={<ProtectedRoute requiredRole="admin"><Financeiro /></ProtectedRoute>} />
+              <Route path="/videos" element={<ProtectedRoute requiredRole="admin"><Videos /></ProtectedRoute>} />
               <Route path="/custos-ia" element={<ProtectedRoute requiredRole="admin"><CustosIA /></ProtectedRoute>} />
               <Route path="/rede-social" element={<ProtectedRoute requiredRole="admin"><RedeSocial /></ProtectedRoute>} />
               

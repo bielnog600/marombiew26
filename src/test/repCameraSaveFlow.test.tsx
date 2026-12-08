@@ -19,6 +19,18 @@ const mock = vi.hoisted(() => ({
   sets: { 0: [{ weight: '40', reps: '10', completed: true }, { weight: '', reps: '', completed: false }, { weight: '', reps: '', completed: false }] } as Record<number, any[]>,
   currentIndex: 0,
   screenProps: null as any,
+  videoRequests: [] as any[],
+  queueState: { pending: 0, sending: false, lastSentAt: null },
+  queueVideo: vi.fn(async (..._args: any[]): Promise<string | null> => 'video-1'),
+  patchVideo: vi.fn(async (..._args: any[]) => {}),
+}));
+const VIDEO = { blob: new Blob(['v'], { type: 'video/mp4' }), mime: 'video/mp4', durationS: 31.2, truncated: false };
+const MARKS = { reps: [{ n: 1, t: 3.2, ida: 1.1, volta: 1.8, amplitude: 1, lenta: false, curta: false }], rir_estimado: '1–2', queda_velocidade: 0.4, exercicio_config: 'row' };
+// A fila real usa IndexedDB e o storage: aqui só importa o que o treino pede a ela.
+vi.mock('@/lib/setVideo/queue', () => ({
+  startSetVideoSync: () => {},
+  getSetVideoQueue: () => ({ subscribe: () => () => {}, state: () => mock.queueState, patch: mock.patchVideo }),
+  queueSetVideo: (...args: any[]) => mock.queueVideo(...args),
 }));
 vi.mock('react-router-dom', () => ({
   useNavigate: () => mock.noop,
@@ -47,6 +59,7 @@ vi.mock('@/components/repCounter/RepCounterScreen', () => ({
         <button type="button" onClick={() => props.onWeightChange(2, '47,5')}>stub mudar carga</button>
         <button type="button" onClick={() => props.onSave(2, { reps: 7, weight: props.sets[2].weight, rir: null, metrics: METRICS })}>stub salvar série 3</button>
         <button type="button" onClick={() => props.onCorrect(1, { reps: 8, weight: '40', metrics: { ...METRICS, reps_salvas: 8 } })}>stub corrigir</button>
+        <button type="button" onClick={() => props.record?.onVideo(1, VIDEO, MARKS)}>stub vídeo pronto</button>
       </div>
     );
   },
@@ -60,11 +73,12 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
         day_name: 'SEGUNDA-FEIRA', phase: 'semana_2', status: 'in_progress',
         session_state: { currentIndex: mock.currentIndex, sets: mock.sets },
       }, error: null };
+      if (table === 'video_requests') return { data: mock.videoRequests, error: null };
       if (table === 'exercises') return { data: mock.exercises.map(ex => ({ id: ex.exercise, nome: ex.exercise, imagem_url: null, video_embed: null, grupo_muscular: 'COSTAS' })), error: null };
       return { data: operation === 'select' ? [] : null, error: null };
     };
     const q: any = {};
-    for (const method of ['select', 'eq', 'neq', 'ilike', 'order', 'limit', 'lt', 'gte', 'in', 'range']) q[method] = () => q;
+    for (const method of ['select', 'eq', 'neq', 'ilike', 'order', 'limit', 'lt', 'gte', 'in', 'range', 'is']) q[method] = () => q;
     q.update = (value: any) => { operation = 'update'; if (table === 'workout_sessions') mock.updates.push(value); return q; };
     q.upsert = () => { operation = 'upsert'; return q; };
     q.insert = () => { operation = 'insert'; return q; };
@@ -82,7 +96,13 @@ const withCamera = (on: boolean) => {
 const lastSets = () => [...mock.updates].reverse().find((u) => u.session_state?.sets?.[0]?.[1]?.completed)?.session_state;
 
 beforeEach(() => { HTMLElement.prototype.scrollIntoView = vi.fn(); withCamera(true); mock.currentIndex = 0; mock.screenProps = null; });
-afterEach(() => { cleanup(); localStorage.clear(); mock.updates.length = 0; });
+afterEach(() => {
+  cleanup(); localStorage.clear(); mock.updates.length = 0; mock.videoRequests = [];
+  mock.queueVideo.mockReset(); mock.queueVideo.mockResolvedValue('video-1'); mock.patchVideo.mockClear();
+  delete (window as any).MediaRecorder;
+});
+/** Aparelho que consegue gravar (o jsdom não tem MediaRecorder). */
+const withRecorder = () => { (window as any).MediaRecorder = Object.assign(function MediaRecorder() {}, { isTypeSupported: (m: string) => m === 'video/mp4' }); };
 
 describe('Contar com câmera — salvar série', () => {
   it('"Salvar série" segue o mesmo caminho do ✓ manual (sessão, descanso e próxima série)', async () => {
@@ -170,5 +190,84 @@ describe('Contar com câmera — salvar série', () => {
     render(<TreinoExecucao />);
     await screen.findByRole('heading', { name: 'LEG PRESS' });
     expect(screen.queryByTestId('rep-camera-button')).toBeNull();
+  });
+
+  it('vídeo da série entra na fila sem bloquear o salvar; falha no vídeo não desfaz a série', async () => {
+    withRecorder();
+    // O envio nunca termina: a série tem de ficar salva do mesmo jeito.
+    mock.queueVideo.mockImplementation(() => new Promise(() => {}));
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'REMADA BAIXA' });
+    await waitFor(() => expect(mock.local).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Contar série 2 com câmera' }));
+    await screen.findByRole('button', { name: 'stub salvar série' });
+    // Sem pedido do coach a chave vem desligada.
+    expect(mock.screenProps.record.requested).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'stub salvar série' }));
+    await waitFor(() => expect(mock.screenProps.sets[1]).toMatchObject({ completed: true, reps: '9', weight: '42,5' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub vídeo pronto' }));
+    expect(mock.queueVideo).toHaveBeenCalledTimes(1);
+    expect(mock.queueVideo.mock.calls[0][0]).toBe(VIDEO);
+    expect(mock.queueVideo.mock.calls[0][1]).toMatchObject({
+      studentId: 'camera-student', sessionId: 'df07c002-ca46-4cbc-b3fe-6f49f85e71c8', exerciseName: 'REMADA BAIXA',
+      setNumber: 2, setType: 'work', reps: '9', weight: '42,5', repMarks: MARKS,
+    });
+    expect(lastSets().sets[0][1]).toMatchObject({ completed: true, reps: '9', weight: '42,5' });
+    expect(await screen.findByTestId('inline-rest')).toBeInTheDocument();
+
+    // Aparelho não conseguiu guardar o vídeo (null): a próxima série salva normalmente.
+    mock.queueVideo.mockResolvedValue(null);
+    fireEvent.click(screen.getByRole('button', { name: 'stub salvar série 3' }));
+    await waitFor(() => expect(mock.screenProps.sets[2]).toMatchObject({ completed: true, reps: '7' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub vídeo pronto' }));
+    await waitFor(() => expect(mock.queueVideo).toHaveBeenCalledTimes(2));
+    expect(lastSets().sets[0][2]).toMatchObject({ completed: true, reps: '7' });
+  });
+
+  it('série corrigida depois de gravar acerta reps e carga do vídeo enviado', async () => {
+    withRecorder();
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'REMADA BAIXA' });
+    await waitFor(() => expect(mock.local).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Contar série 2 com câmera' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub salvar série' }));
+    await waitFor(() => expect(mock.screenProps.sets[1].completed).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'stub vídeo pronto' }));
+    await waitFor(() => expect(mock.queueVideo).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(mock.patchVideo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'stub corrigir' }));
+    await waitFor(() => expect(mock.patchVideo).toHaveBeenCalledWith('video-1', { reps: 8, load_kg: 40 }));
+  });
+
+  it('pedido de vídeo do coach liga a chave e mostra o selo só naquele exercício', async () => {
+    withRecorder();
+    mock.videoRequests = [{ id: 'r1', student_id: 'camera-student', exercise_name: 'Remada baixa', exercise_key: 'remada baixa', note: null, fulfilled_at: null }];
+    const first = render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'REMADA BAIXA' });
+    expect(await screen.findByTestId('coach-requested-badge')).toHaveTextContent('Coach pediu vídeo');
+    fireEvent.click(screen.getByRole('button', { name: 'Contar série 2 com câmera' }));
+    await screen.findByRole('button', { name: 'stub salvar série' });
+    expect(mock.screenProps.record.requested).toBe(true);
+    // Vídeo gravado atende o pedido: o selo some.
+    fireEvent.click(screen.getByRole('button', { name: 'stub salvar série' }));
+    fireEvent.click(screen.getByRole('button', { name: 'stub vídeo pronto' }));
+    await waitFor(() => expect(screen.queryByTestId('coach-requested-badge')).toBeNull());
+    first.unmount(); cleanup(); mock.updates.length = 0;
+
+    // Outro exercício (sem contagem pela câmera): sem selo, com o botão só de gravar na série atual.
+    mock.currentIndex = 1;
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'LEG PRESS' });
+    expect(await screen.findByTestId('set-video-button')).toHaveTextContent('Gravar para o coach');
+    expect(screen.queryByTestId('coach-requested-badge')).toBeNull();
+    expect(screen.queryByTestId('rep-camera-button')).toBeNull();
+  });
+
+  it('sem suporte a gravação no aparelho, nada de vídeo aparece', async () => {
+    mock.currentIndex = 1;
+    render(<TreinoExecucao />);
+    await screen.findByRole('heading', { name: 'LEG PRESS' });
+    expect(screen.queryByTestId('set-video-button')).toBeNull();
   });
 });

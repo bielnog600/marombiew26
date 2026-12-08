@@ -26,6 +26,8 @@ import { Sparkles } from 'lucide-react';
 import KarvonenZones from '@/components/KarvonenZones';
 import StudentFinancialTab from '@/components/financial/StudentFinancialTab';
 import StudentExerciseVideos from '@/components/admin/StudentExerciseVideos';
+import SetVideoList from '@/components/setVideo/admin/SetVideoList';
+import { VideoRequestProvider } from '@/components/setVideo/admin/VideoRequestControl';
 import { Wallet, Bug } from 'lucide-react';
 import ClientErrorsTab from '@/components/admin/ClientErrorsTab';
 import PainAndMissedTab from '@/components/admin/PainAndMissedTab';
@@ -466,7 +468,8 @@ const AlunoDetail = () => {
                   </Button>
                 </CardContent>
               </Card>
-              <StudentTrainingTab studentId={id!} />
+              <VideoRequestProvider studentId={id!}><StudentTrainingTab studentId={id!} /></VideoRequestProvider>
+              <SetVideoList studentId={id!} title="Vídeos" />
               <StudentExerciseVideos
                 studentId={id!}
                 studentPhone={profile?.telefone ?? studentProfile?.telefone ?? null}

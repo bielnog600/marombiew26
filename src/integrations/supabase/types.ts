@@ -3780,6 +3780,85 @@ export type Database = {
           },
         ]
       }
+      set_video_reviews: {
+        Row: {
+          coach_comment: string | null
+          coach_marks: NonNullable<Json>
+          created_at: string
+          duration_s: number | null
+          exercise_key: string
+          exercise_name: string
+          exercise_set_log_id: string | null
+          id: string
+          load_kg: number | null
+          mime: string | null
+          rep_marks: NonNullable<Json>
+          reps: number | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          session_id: string | null
+          set_number: number
+          set_type: string | null
+          size_bytes: number | null
+          status: string
+          student_id: string
+          tags: string[]
+          video_deleted_at: string | null
+          video_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          coach_comment?: string | null
+          coach_marks?: NonNullable<Json>
+          created_at?: string
+          duration_s?: number | null
+          exercise_key: string
+          exercise_name: string
+          exercise_set_log_id?: string | null
+          id?: string
+          load_kg?: number | null
+          mime?: string | null
+          rep_marks?: NonNullable<Json>
+          reps?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          session_id?: string | null
+          set_number?: number
+          set_type?: string | null
+          size_bytes?: number | null
+          status?: string
+          student_id: string
+          tags?: string[]
+          video_deleted_at?: string | null
+          video_path: string
+        }
+        Update: {
+          coach_comment?: string | null
+          coach_marks?: NonNullable<Json>
+          created_at?: string
+          duration_s?: number | null
+          exercise_key?: string
+          exercise_name?: string
+          exercise_set_log_id?: string | null
+          id?: string
+          load_kg?: number | null
+          mime?: string | null
+          rep_marks?: NonNullable<Json>
+          reps?: number | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          session_id?: string | null
+          set_number?: number
+          set_type?: string | null
+          size_bytes?: number | null
+          status?: string
+          student_id?: string
+          tags?: string[]
+          video_deleted_at?: string | null
+          video_path?: string
+        }
+        Relationships: []
+      }
       skinfold_measurements: {
         Row: {
           assessment_id: string
@@ -4500,6 +4579,40 @@ export type Database = {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
+        }
+        Relationships: []
+      }
+      video_requests: {
+        Row: {
+          created_at: string
+          exercise_key: string
+          exercise_name: string
+          fulfilled_at: string | null
+          id: string
+          note: string | null
+          requested_by: string | null
+          student_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          exercise_key: string
+          exercise_name: string
+          fulfilled_at?: string | null
+          id?: string
+          note?: string | null
+          requested_by?: string | null
+          student_id: string
+        }
+        Update: {
+          created_at?: string
+          exercise_key?: string
+          exercise_name?: string
+          fulfilled_at?: string | null
+          id?: string
+          note?: string | null
+          requested_by?: string | null
+          student_id?: string
         }
         Relationships: []
       }
