@@ -491,6 +491,13 @@
       "when": 1796640515838,
       "tag": "0069_student_year_recap_volatile",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796764155523,
+      "tag": "0070_exercise_set_logs_camera_metrics",
+      "breakpoints": true
     }
   ]
 }

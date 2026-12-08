@@ -2358,6 +2358,7 @@ export type Database = {
       }
       exercise_set_logs: {
         Row: {
+          camera_metrics: Json | null
           created_at: string
           day_name: string | null
           exercise_name: string
@@ -2380,6 +2381,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          camera_metrics?: Json | null
           created_at?: string
           day_name?: string | null
           exercise_name: string
@@ -2401,6 +2403,7 @@ export type Database = {
           weight_kg?: number | null
         }
         Update: {
+          camera_metrics?: Json | null
           created_at?: string
           day_name?: string | null
           exercise_name?: string

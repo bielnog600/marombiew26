@@ -1,5 +1,11 @@
 # Roadmap
 
+## Contar com câmera (treino do aluno)
+- [x] Contagem ao vivo para remadas, puxadas, agachamentos e roscas, com alertas (rep curta, ficando lento, pausa), RIR estimado, voz e fim automático.
+- [x] Telas Posicionar, Contando, Alerta e Série concluída; "Salvar série" pelo mesmo caminho do ✓ manual; medições em camera_metrics.
+- [x] Testes da contagem com sinais simulados e do salvar; telas conferidas no navegador com movimento simulado.
+- [ ] Conferir com câmera e pessoa de verdade em iPhone e Android (contagem, voz, luz, celular fraco) — depende de um aparelho.
+
 ## Compartilhar cardio e TABATA
 - [x] "Compartilhar resultado" depois do Concluir cardio (imagem com tipo, tempo, protocolo, números que existirem, data e @marombiew).
 - [x] Compartilhar depois em Meu Progresso: "Meus cardios" e "Meus TABATAs".

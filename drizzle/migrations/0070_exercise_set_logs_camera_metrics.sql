@@ -1,0 +1,2 @@
+ALTER TABLE public.exercise_set_logs ADD COLUMN IF NOT EXISTS camera_metrics jsonb;
+COMMENT ON COLUMN public.exercise_set_logs.camera_metrics IS 'Contar com câmera: reps_detectadas, reps_salvas, tempos (ida/volta), amplitudes, queda_velocidade, rir_estimado, exercicio_config. Null = registro manual.';

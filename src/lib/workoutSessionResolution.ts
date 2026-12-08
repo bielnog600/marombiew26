@@ -103,6 +103,8 @@ interface SessionStateSet extends Partial<MethodSetEntry> {
   rpe?: string;
   /** RIR opcional informado na execução (string vazia = desconhecido). */
   rir?: string;
+  /** Medições do "Contar com câmera" (vão para exercise_set_logs.camera_metrics). */
+  cameraMetrics?: Record<string, unknown>;
   completed?: boolean;
 }
 
@@ -251,6 +253,8 @@ export const buildSessionStateLogRows = (
       }
       rows.push({
         ...(s.subRecords?.length ? { sub_records: s.subRecords, training_method: state?.executionMethods?.[idx] ?? null, exercise_slot_id: state?.exerciseSlotIds?.[idx] ?? null } : {}),
+        // Contar com câmera: as medições acompanham a série também na recuperação.
+        ...(s.cameraMetrics ? { camera_metrics: { ...s.cameraMetrics, reps_salvas: reps } } : {}),
         student_id: row.student_id,
         session_id: row.id,
         exercise_name: normalizeExName(name),

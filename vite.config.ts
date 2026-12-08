@@ -73,6 +73,17 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
+            // Reconhecimento de pose (Contar com câmera / Correção ao vivo): versão fixa na URL,
+            // baixado no primeiro uso e depois disponível sem internet.
+            urlPattern: /^https:\/\/(cdn\.jsdelivr\.net\/npm\/@mediapipe\/|storage\.googleapis\.com\/mediapipe-models\/).*/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "pose-model",
+              expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             // Voz gravada da Correção ao vivo: cada arquivo tem data no nome e nunca muda.
             urlPattern: /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/(authenticated\/)?coach-voice\/.*\.mp3$/i,
             handler: "CacheFirst",
