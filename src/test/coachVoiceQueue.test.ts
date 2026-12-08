@@ -16,7 +16,6 @@ function fakeOutputs(clips: string[], failing: string[] = []) {
   const out: VoiceOutputs = {
     hasClip: (k) => clips.includes(k),
     playClip: (k) => (failing.includes(k) ? Promise.reject(new Error('fail')) : start(`clip:${k}`)),
-    speakTts: (t) => start(`tts:${t}`),
     stop: () => { if (active) { log.push(`stop ${active.name}`); active.resolve(); } },
   };
   const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -34,13 +33,12 @@ describe('Voz da Correção ao vivo — fila sem sobreposição', () => {
     const done = q.say(['dois', 'Desce mais. Controla a descida']);
     await f.finish();
     await f.finish();
-    await f.finish();
     await done;
     expect(f.log).toEqual([
       'start clip:numero_2', 'end clip:numero_2',
       'start clip:desce_mais', 'end clip:desce_mais',
-      'start tts:Controla a descida', 'end tts:Controla a descida',
     ]);
+    // "Controla a descida" não tem gravação: fica muda, nunca voz sintética.
     expect(f.maxConcurrent).toBe(1);
   });
 
@@ -53,26 +51,25 @@ describe('Voz da Correção ao vivo — fila sem sobreposição', () => {
     await f.finish();
     await second;
     expect(f.log).toEqual(['start clip:numero_1', 'stop clip:numero_1', 'end clip:numero_1', 'start clip:numero_2', 'end clip:numero_2']);
-    expect(f.log).not.toContain('start tts:Desce mais');
     expect(f.maxConcurrent).toBe(1);
   });
 
-  it('áudio que não toca cai na voz do celular', async () => {
-    const f = fakeOutputs(['desce_mais'], ['desce_mais']);
+  it('áudio que não toca fica mudo (nunca voz sintética) e a fila segue', async () => {
+    const f = fakeOutputs(['desce_mais', 'numero_2'], ['desce_mais']);
     const q = new VoiceQueue(f.out);
-    const done = q.say(['Desce mais']);
+    const done = q.say(['Desce mais', 'dois']);
     await f.finish();
     await done;
-    expect(f.log).toEqual(['start tts:Desce mais', 'end tts:Desce mais']);
+    expect(f.log).toEqual(['start clip:numero_2', 'end clip:numero_2']);
   });
 
   it('desligar a voz para tudo e não fala o resto', async () => {
-    const f = fakeOutputs([]);
+    const f = fakeOutputs(['numero_1', 'numero_2']);
     const q = new VoiceQueue(f.out);
     const done = q.say(['um', 'dois']);
     await f.tick();
     q.cancel();
     await done;
-    expect(f.log).toEqual(['start tts:um', 'stop tts:um', 'end tts:um']);
+    expect(f.log).toEqual(['start clip:numero_1', 'stop clip:numero_1', 'end clip:numero_1']);
   });
 });

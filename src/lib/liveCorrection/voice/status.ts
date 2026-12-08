@@ -49,12 +49,12 @@ const PROBLEM_LABELS: Record<Exclude<CoachVoiceProblem, null>, string> = {
   download_error: 'erro ao baixar',
 };
 
-/** Texto do selo: "Voz: Fabiew · audio (N/77)", "Voz: Fabiew · webaudio (N/77)" ou "Voz: celular · motivo". */
+/** Texto do selo: "Voz: Fabiew · audio (N/77)", "Voz: Fabiew · webaudio (N/77)" ou "Voz: sem som · motivo" (nunca voz sintética). */
 export function coachVoiceBadgeLabel(s: CoachVoiceStatus, total: number, voiceName = 'Fabiew'): string {
   const problem = coachVoiceProblem(s);
   const mode = s.playedMode ?? s.mode ?? 'webaudio';
   if (problem == null) return `Voz: ${voiceName} · ${mode} (${s.ready}/${total})`;
-  return `Voz: celular · ${PROBLEM_LABELS[problem]}`;
+  return `Voz: sem som · ${PROBLEM_LABELS[problem]}`;
 }
 
 /** Contas que veem o selo de diagnóstico da voz além do admin (conta de aluno do Fabiew Aires). */

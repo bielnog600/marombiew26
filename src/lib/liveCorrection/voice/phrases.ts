@@ -12,8 +12,9 @@ import {
   PLANK_FINISH_MESSAGE, PLANK_KNEE_DOWN_MESSAGE, PLANK_NOT_HORIZONTAL_MESSAGE,
   type ExerciseRuleId,
 } from '../exercises';
+import { REP_VOICE_PHRASES } from '@/lib/repCounter/voiceLines';
 
-export type VoiceCategory = 'numeros' | 'inicio_fim' | 'posicao' | 'pernas' | 'bracos' | 'prancha' | 'tabata';
+export type VoiceCategory = 'numeros' | 'inicio_fim' | 'posicao' | 'pernas' | 'bracos' | 'prancha' | 'tabata' | 'contador';
 
 export const VOICE_CATEGORY_ORDER: VoiceCategory[] = ['numeros', 'inicio_fim', 'posicao', 'pernas', 'bracos', 'prancha'];
 export const VOICE_CATEGORY_LABELS: Record<VoiceCategory, string> = {
@@ -24,11 +25,12 @@ export const VOICE_CATEGORY_LABELS: Record<VoiceCategory, string> = {
   bracos: 'Correções de braços/ombros',
   prancha: 'Prancha',
   tabata: 'TABATA',
+  contador: 'Contar com câmera',
 };
 
 export interface VoicePhrase {
   key: string;
-  /** Texto que a câmera fala hoje (casa a fala com o áudio e é o texto da voz do celular). */
+  /** Texto que a câmera fala hoje (casa a fala com o áudio). */
   text: string;
   /** Texto inicial da gravação (o admin pode editar). */
   voiceText: string;
@@ -104,6 +106,8 @@ export function buildVoiceCatalog(): VoicePhrase[] {
   for (const id of ARM_RULES) for (const m of Object.values(byId.get(id)?.messages ?? {})) add(m, 'bracos');
   add(PLANK_NOT_HORIZONTAL_MESSAGE, 'prancha');
   add(PLANK_KNEE_DOWN_MESSAGE, 'prancha');
+  // Falas do "Contar com câmera" (chave própria: o contador toca pela chave, não pelo texto).
+  for (const p of REP_VOICE_PHRASES) add(p.text, 'contador', p.key);
   // Regras novas, ainda fora das listas acima, entram aqui para nunca faltar fala.
   for (const r of EXERCISE_RULES) {
     const cat: VoiceCategory = r.timed ? 'prancha' : r.view === 'front' || ARM_RULES.includes(r.id) ? 'bracos' : 'pernas';
@@ -114,7 +118,8 @@ export function buildVoiceCatalog(): VoicePhrase[] {
 
 export const VOICE_CATALOG: VoicePhrase[] = buildVoiceCatalog();
 
-const KEY_BY_TEXT = new Map(VOICE_CATALOG.map((p) => [normalizeSpeech(p.text), p.key]));
+// O contador toca pela chave; os textos dele não entram na busca por texto da Correção ao vivo.
+const KEY_BY_TEXT = new Map(VOICE_CATALOG.filter((p) => p.category !== 'contador').map((p) => [normalizeSpeech(p.text), p.key]));
 
 /** Chave da fala para um texto falado pela câmera; null = fala fora do catálogo. */
 export function phraseKeyForText(text: string): string | null {

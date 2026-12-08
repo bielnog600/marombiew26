@@ -56,7 +56,7 @@ interface Props {
   exercisePicker?: boolean;
   /** Regra a usar; sem isto, vem do nome do exercício (sem casar = agachamento). */
   exerciseRule?: ExerciseRuleId;
-  /** Admin/conta do personal: selo "Voz: Fabiew (N/77)" ou "Voz: celular · motivo". */
+  /** Admin/conta do personal: selo "Voz: Fabiew (N/77)" ou "Voz: sem som · motivo". */
   voiceDiagnostic?: boolean;
   /** Meta de reps da série do plano (penúltima/última); sem meta, esse momento não toca. */
   targetReps?: number | null;
@@ -443,7 +443,7 @@ const LiveCorrectionScreen: React.FC<Props> = ({
   const finishRef = useRef<(auto: boolean) => void>(() => undefined);
   const timedViewRef = useRef<TimedView | null>(null);
   const issueTextRef = useRef<string | null>(null);
-  /** Voz gravada do personal (áudios aprovados) com a voz do celular como fallback. */
+  /** Voz gravada do personal (só áudios aprovados; sem áudio a fala fica muda, nunca voz sintética). */
   const voiceRef = useRef<CoachVoice | null>(null);
   if (!voiceRef.current) voiceRef.current = createCoachVoice({ studentId });
   /** Falas de motivação aprovadas (sorteio por momento, no máximo 1 a cada 3 reps). */

@@ -5,6 +5,7 @@
  */
 import type { RepExerciseConfig } from './exercises';
 import { RepCounter, type RepEvent, type RepRecord } from './counter';
+import { nextLine, prepareLine, savedLine, startLine, type RepLine } from './voiceLines';
 
 /** Corpo visível por este tempo arma a série sozinho. */
 export const AUTO_START_STABLE_MS = 2000;
@@ -23,7 +24,8 @@ export interface FlowSet {
 export type FlowPhase = 'position' | 'counting' | 'rest' | 'finished';
 
 export type FlowAction =
-  | { type: 'speak'; text: string }
+  /** Fala: `text` vai para o balão; `line` diz quais áudios gravados tocam. */
+  | { type: 'speak'; text: string; line: RepLine }
   | { type: 'events'; events: RepEvent[] }
   /** Grava a série uma única vez, pelo mesmo caminho do ✓ manual. */
   | { type: 'save'; setIndex: number; reps: RepRecord[]; last: boolean }
@@ -34,23 +36,7 @@ export type FlowAction =
   /** Movimento solto no descanso (1 rep só): descartado, descanso segue. */
   | { type: 'discard' };
 
-const durationWords = (seconds: number): string => {
-  const m = Math.floor(seconds / 60), s = Math.round(seconds % 60);
-  const min = m === 1 ? '1 minuto' : m > 1 ? `${m} minutos` : '';
-  const sec = s === 30 && m ? 'meio' : s ? `${s} segundos` : '';
-  return [min, sec].filter(Boolean).join(' e ');
-};
-
-/** "Série 2. Valendo." */
-export const seriesStartSpeech = (setNumber: number): string => `Série ${setNumber}. Valendo.`;
-/** "Série 3." (fim do descanso) */
-export const seriesNextSpeech = (setNumber: number): string => `Série ${setNumber}.`;
-/** "Série 2: 9 reps. Descansa 3 minutos." · na última: "… Exercício concluído." */
-export const seriesSavedSpeech = (setNumber: number, reps: number, restSeconds: number, last: boolean): string => {
-  const head = `Série ${setNumber}: ${reps} ${reps === 1 ? 'rep' : 'reps'}.`;
-  if (last) return `${head} Exercício concluído.`;
-  return restSeconds > 0 ? `${head} Descansa ${durationWords(restSeconds)}.` : head;
-};
+const speak = (line: RepLine): FlowAction => ({ type: 'speak', text: line.text, line });
 
 export class RepSessionFlow {
   phase: FlowPhase = 'position';
@@ -104,7 +90,7 @@ export class RepSessionFlow {
     this.resetCounter();
     this.provisional = false;
     this.phase = 'counting';
-    return [{ type: 'speak', text: seriesStartSpeech(this.activeIndex + 1) }];
+    return [speak(startLine(this.activeIndex + 1))];
   }
 
   /** Um quadro da câmera: `visible` = pontos do exercício visíveis; `angle` null = ilegível. */
@@ -162,7 +148,7 @@ export class RepSessionFlow {
     this.prepared = false;
     return [
       { type: 'save', setIndex, reps, last },
-      { type: 'speak', text: seriesSavedSpeech(setIndex + 1, reps.length, this.sets[setIndex]?.restSeconds ?? 0, last && allDone) },
+      speak(savedLine(setIndex + 1, reps.length, this.sets[setIndex]?.restSeconds ?? 0, last && allDone)),
     ];
   }
 
@@ -173,7 +159,7 @@ export class RepSessionFlow {
       if (!this.restSeen) { this.restSeen = true; if (remainingS <= PREPARE_AT_S) this.prepared = true; }
       if (this.phase === 'rest' && !this.prepared && remainingS <= PREPARE_AT_S) {
         this.prepared = true;
-        return [{ type: 'speak', text: 'Prepara.' }];
+        return [speak(prepareLine())];
       }
       return [];
     }
@@ -183,6 +169,6 @@ export class RepSessionFlow {
     if (this.activeIndex == null) { this.phase = 'finished'; return []; }
     this.resetCounter();
     this.phase = 'counting';
-    return [{ type: 'speak', text: seriesNextSpeech(this.activeIndex + 1) }];
+    return [speak(nextLine(this.activeIndex + 1))];
   }
 }

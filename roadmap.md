@@ -514,3 +514,5 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 - [x] Início automático (corpo visível 2 s), fim salva sozinho uma vez, resumo com Corrigir, descanso e próxima série dentro da câmera, resumo do exercício e Próximo exercício.
 - [x] Testes do fluxo (8) e do salvamento/correção; conferido no navegador com movimento simulado em 390×844.
 - [ ] Teste com câmera e pessoa de verdade em iPhone/Android (voz sem toque no iPhone não verificada) — depende do Fabiew.
+- [x] Carga − / + dentro da câmera (antes da série e no descanso) na mesma linha da lista; só voz gravada do Fabiew no contador e na Correção ao vivo, voz sintética removida (teste falha se voltar).
+- [ ] Fabiew gerar e aprovar as 16 falas "Contar com câmera" na tela de voz (aba Comandos); até lá o contador usa as falas já gravadas ou fica mudo.

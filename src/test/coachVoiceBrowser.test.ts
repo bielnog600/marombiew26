@@ -44,7 +44,6 @@ function deps(ctx: any, el: any, rows = [{ phrase_key: 'desce_mais', file_path: 
     download: async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }) as unknown as Blob,
     createAudioElement: () => el,
     createObjectURL: () => 'blob:clip-desce-mais',
-    speech: () => null,
     log: () => undefined,
     cache: new Map(),
     resumeTimeoutMs: 50,
@@ -54,18 +53,16 @@ function deps(ctx: any, el: any, rows = [{ phrase_key: 'desce_mais', file_path: 
 }
 
 describe('Voz da Correção ao vivo — tocar no iPhone', () => {
-  it('contexto suspenso: chama resume() e toca o áudio gravado, sem voz do celular', async () => {
+  it('contexto suspenso: chama resume() e toca o áudio gravado', async () => {
     const { ctx, started } = fakeContext('suspended');
     const el = fakeElement();
     const voice = createCoachVoice(deps(ctx, el));
     await voice.preload();
     expect(voice.outputs.hasClip('desce_mais')).toBe(true);
-    const tts = vi.spyOn(voice.outputs, 'speakTts');
     await voice.outputs.playClip('desce_mais');
     expect(ctx.resume).toHaveBeenCalled();
     expect(started).toEqual(['buffer']);
     expect(el.play).not.toHaveBeenCalled();
-    expect(tts).not.toHaveBeenCalled();
   });
 
   it('contexto interrompido que não volta: nunca usa <audio> de mídia (não pausa a música)', async () => {
@@ -79,14 +76,14 @@ describe('Voz da Correção ao vivo — tocar no iPhone', () => {
     expect(el.play).not.toHaveBeenCalled();
   });
 
-  it('nenhum dos dois toca: rejeita (a fila cai na voz do celular) e o selo mostra "áudio bloqueado"', async () => {
+  it('nenhum dos dois toca: rejeita (a fala fica muda) e o selo mostra "áudio bloqueado"', async () => {
     const { ctx } = fakeContext('suspended', { canResume: false });
     const el = fakeElement();
     el.play = vi.fn(() => Promise.reject(Object.assign(new Error('not allowed'), { name: 'NotAllowedError' })));
     const voice = createCoachVoice(deps(ctx, el));
     await voice.preload();
     await expect(voice.outputs.playClip('desce_mais')).rejects.toThrow('clip_unavailable');
-    expect(coachVoiceBadgeLabel(voice.getStatus(), 77)).toBe('Voz: celular · áudio bloqueado');
+    expect(coachVoiceBadgeLabel(voice.getStatus(), 77)).toBe('Voz: sem som · áudio bloqueado');
   });
 
   it('cada decode recebe um ArrayBuffer novo', async () => {
@@ -113,15 +110,15 @@ describe('Voz da Correção ao vivo — tocar no iPhone', () => {
     const { ctx } = fakeContext('running');
     const failing = createCoachVoice({ ...deps(ctx, fakeElement()), fetchApproved: async () => { throw new Error('rpc'); } });
     await failing.preload();
-    expect(coachVoiceBadgeLabel(failing.getStatus(), 77)).toBe('Voz: celular · erro ao baixar');
+    expect(coachVoiceBadgeLabel(failing.getStatus(), 77)).toBe('Voz: sem som · erro ao baixar');
     const ok = createCoachVoice(deps(ctx, fakeElement()));
     await ok.preload();
     ok.unlock();
     expect(coachVoiceBadgeLabel(ok.getStatus(), 77)).toBe('Voz: Fabiew · webaudio (1/77)');
     const none = createCoachVoice(deps(ctx, fakeElement(), []));
     await none.preload();
-    expect(coachVoiceBadgeLabel(none.getStatus(), 77)).toBe('Voz: celular · sem áudios');
-    expect(coachVoiceBadgeLabel(INITIAL_COACH_VOICE_STATUS, 77)).toBe('Voz: celular · baixando áudios');
+    expect(coachVoiceBadgeLabel(none.getStatus(), 77)).toBe('Voz: sem som · sem áudios');
+    expect(coachVoiceBadgeLabel(INITIAL_COACH_VOICE_STATUS, 77)).toBe('Voz: sem som · baixando áudios');
   });
 });
 

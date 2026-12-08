@@ -3,7 +3,7 @@
  * - Sempre Web Audio (decodificada antes, toca por cima da música de outros apps) com a
  *   sessão de áudio 'ambient' (Safari/iOS 16.4+). Não usa <audio> de mídia: ele tomaria a
  *   sessão de áudio e pausaria o Spotify. No iPhone em modo silencioso a voz não toca.
- * - A voz do celular só entra quando a Web Audio não tocar.
+ * - Nunca a voz sintética do celular: fala sem áudio aprovado (ou que não tocar) fica muda.
  * iPhone: `unlock()` roda síncrono no toque (botões e qualquer toque na tela da câmera);
  * o contexto pode ficar 'suspended'/'interrupted' depois da câmera, de uma ligação ou
  * de ir para segundo plano, então a Web Audio tenta `resume()` antes de desistir.
@@ -52,7 +52,6 @@ export interface CoachVoiceDeps {
   download(path: string): Promise<Blob>;
   createAudioElement(): HTMLAudioElement | null;
   createObjectURL(blob: Blob): string;
-  speech(): SpeechSynthesis | null;
   log(message: string, detail?: unknown): void;
   /** Arquivos já baixados (caminho → áudio); os arquivos nunca mudam (caminho com data). */
   cache: Map<string, Promise<LoadedClip | null>>;
@@ -106,7 +105,6 @@ export const defaultCoachVoiceDeps = (studentId?: string | null): CoachVoiceDeps
     return el;
   },
   createObjectURL: (blob) => URL.createObjectURL(blob),
-  speech: () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null),
   log: (message, detail) => { if (detail === undefined) console.info(LOG_PREFIX, message); else console.warn(LOG_PREFIX, message, detail); },
   cache: sharedCache,
   resumeTimeoutMs: 800,
@@ -176,13 +174,15 @@ function loadClip(deps: CoachVoiceDeps, path: string): Promise<LoadedClip | null
 }
 
 export interface CoachVoice {
-  /** Chamar SÍNCRONO no toque do usuário (sem await antes): libera Web Audio, <audio> e voz do celular. */
+  /** Chamar SÍNCRONO no toque do usuário (sem await antes): libera a Web Audio (áudio mudo no iPhone). */
   unlock(): void;
-  /** Busca os áudios aprovados (prioridade primeiro); falas sem áudio continuam na voz do celular. */
+  /** Busca os áudios aprovados (prioridade primeiro); falas sem áudio não são faladas. */
   preload(priorityKeys?: readonly string[]): Promise<void>;
   /** Sem toque (ex.: 3-2-1 automático, voltar do segundo plano): tenta reativar o áudio. */
   prepare(): Promise<void>;
   say(texts: readonly VoiceItem[]): void;
+  /** Bipe curto pelo mesmo contexto de áudio (aviso sem gravação). */
+  beep(): void;
   cancel(): void;
   /** Quantas falas do sistema têm áudio pronto para tocar. */
   readonly readyCount: number;
@@ -214,7 +214,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
   };
 
   let source: AudioBufferSourceNode | null = null;
-  let speechPrimed = false;
   /** Sobe a cada stop(): áudio que ainda esperava o resume() não toca depois de parado. */
   let epoch = 0;
   const pending = new Set<() => void>();
@@ -295,31 +294,10 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
       update({ lastPlayFailed: true });
       throw new Error('clip_unavailable');
     },
-    speakTts: (text) => new Promise<void>((resolve) => {
-      const synth = deps.speech();
-      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { resolve(); return; }
-      let timer = 0 as unknown as ReturnType<typeof setTimeout>;
-      const done = () => { clearTimeout(timer); pending.delete(done); resolve(); };
-      pending.add(done);
-      try {
-        const voices = synth.getVoices();
-        const voice = voices.find((v) => v.lang?.toLowerCase() === 'pt-br') ?? voices.find((v) => v.lang?.toLowerCase().startsWith('pt'));
-        const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'pt-BR';
-        u.rate = 1.05;
-        if (voice) u.voice = voice;
-        u.onend = done;
-        u.onerror = done;
-        // Alguns aparelhos nunca avisam o fim: segue a fila mesmo assim.
-        timer = setTimeout(done, 1500 + text.length * 90);
-        synth.speak(u);
-      } catch { done(); }
-    }),
     stop: () => {
       epoch++;
       try { source?.stop(); } catch { /* já parou */ }
       source = null;
-      try { deps.speech()?.cancel(); } catch { /* ignore */ }
       settleAll();
     },
   };
@@ -344,17 +322,6 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
           s.start(0);
         } catch (e) { deps.log('desbloqueio do Web Audio falhou', e); }
         update({ contextState: ctx.state });
-      }
-      if (!speechPrimed) {
-        try {
-          const synth = deps.speech();
-          if (synth && typeof SpeechSynthesisUtterance !== 'undefined') {
-            const u = new SpeechSynthesisUtterance(' ');
-            u.volume = 0;
-            synth.speak(u);
-            speechPrimed = true;
-          }
-        } catch { /* ignore */ }
       }
     },
     preload(priorityKeys = []) {
@@ -417,6 +384,23 @@ export function createCoachVoice(overrides: Partial<CoachVoiceDeps> & { studentI
       if (ctx) await ensureRunning(ctx);
     },
     say: (texts) => { void queue.say(texts); },
+    beep() {
+      const ctx = context();
+      if (!ctx) return;
+      void ensureRunning(ctx).then((ok) => {
+        if (!ok) return;
+        try {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.frequency.value = 880;
+          gain.gain.value = 0.2;
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.12);
+        } catch (e) { deps.log('bipe não tocou', e); }
+      });
+    },
     cancel: () => queue.cancel(),
     get readyCount() { return systemReady; },
     motivationClips: () => (motivationEnabled ? [...motivationRows.values()].filter((m) => clips.has(m.key)) : []),

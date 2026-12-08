@@ -9,12 +9,14 @@ import {
   type BodySide, type PosePoint, type RepExerciseConfig,
 } from '@/lib/repCounter/exercises';
 import {
-  buildCameraMetrics, formatSecondsPt, repSpeech, slowSpeech, summarizeSeries,
-  targetComparison, targetRepRange, numberWord,
+  buildCameraMetrics, formatSecondsPt, summarizeSeries,
+  targetComparison, targetRepRange,
   type CameraMetrics, type RepEvent, type RepRecord, type RepSeriesSummary,
 } from '@/lib/repCounter/counter';
 import { RepSessionFlow, type FlowAction, type FlowPhase } from '@/lib/repCounter/sessionFlow';
-import { REP_VOICE_KEY, repVoiceEnabled } from '@/lib/repCounter/voice';
+import { REP_VOICE_KEY, getRepVoice, repVoiceEnabled } from '@/lib/repCounter/voice';
+import { REP_VOICE_PRIORITY, repLine, resolveRepLine, slowLine, type RepLine } from '@/lib/repCounter/voiceLines';
+import { loadStepFor } from '@/lib/setTypes';
 
 const MP_VERSION = '0.10.17';
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
@@ -44,6 +46,8 @@ export interface RepCounterSet {
   weight: string;
   /** Meta do plano como está escrita (ex.: "6-8"). */
   targetLabel: string | null;
+  /** Tipo da série como o treino mostra ("Aquecimento", "Preparatória", "Trabalho"). */
+  typeLabel: string;
   /** Descanso que o app usa depois desta série. */
   restSeconds: number;
 }
@@ -54,6 +58,8 @@ export interface RepCounterRest { remaining: number; total: number; setIndex: nu
 export interface RepCounterCorrection { reps: number; weight: string; metrics: CameraMetrics }
 
 interface Props {
+  /** Aluno do treino: baixa as gravações do personal liberadas para ele. */
+  studentId?: string | null;
   exerciseName: string;
   config: RepExerciseConfig;
   sets: RepCounterSet[];
@@ -63,6 +69,8 @@ interface Props {
   onSave: (setIndex: number, result: RepCounterResult) => void;
   /** Regrava a MESMA série já salva (sem duplicar nem reiniciar o descanso). */
   onCorrect: (setIndex: number, correction: RepCounterCorrection) => void;
+  /** Carga mudada na câmera: atualiza a mesma linha da lista (mesmo estado das séries). */
+  onWeightChange: (setIndex: number, weight: string) => void;
   onRestSkip: () => void;
   onRestAdd: (seconds: number) => void;
   onNextExercise: () => void;
@@ -81,13 +89,6 @@ const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.m
 
 const mono = 'font-mono tabular-nums';
 const anton: React.CSSProperties = { fontFamily: "'Anton', 'Inter', sans-serif", letterSpacing: '0.02em' };
-
-const Chip: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex-1 min-w-0 rounded-xl border border-white/10 bg-white/5 px-2.5 py-2 text-center">
-    <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-white/50">{label}</p>
-    <p className={cn('text-sm font-bold text-white truncate', mono)}>{value}</p>
-  </div>
-);
 
 const CheckRow: React.FC<{ ok: boolean; label: string }> = ({ ok, label }) => (
   <div className="flex items-center gap-2" data-ok={ok}>
@@ -114,8 +115,8 @@ const SpeedBars: React.FC<{ summary: RepSeriesSummary; height?: number }> = ({ s
 );
 
 const RepCounterScreen: React.FC<Props> = ({
-  exerciseName, config, sets, rest, nextExercise,
-  onSave, onCorrect, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied,
+  studentId, exerciseName, config, sets, rest, nextExercise,
+  onSave, onCorrect, onWeightChange, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied,
 }) => {
   useHoldAppUpdate(true);
 
@@ -181,19 +182,16 @@ const RepCounterScreen: React.FC<Props> = ({
     bubbleTimer.current = window.setTimeout(() => setBubble(null), ms);
   }, []);
 
-  const speak = useCallback((text: string, show = true) => {
-    if (show) showBubble(text);
+  /** Só a voz gravada do personal (mesmo player da Correção ao vivo); sem gravação fica muda ou dá um bipe. */
+  const coachRef = useRef(getRepVoice(studentId));
+  const say = useCallback((line: RepLine, show = true) => {
+    if (show) showBubble(line.text);
     if (!voiceRef.current) return;
     try {
-      const synth = window.speechSynthesis;
-      if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return;
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'pt-BR';
-      u.rate = 1.15;
-      const voice = synth.getVoices().find((v) => /^pt[-_]BR/i.test(v.lang)) ?? synth.getVoices().find((v) => /^pt/i.test(v.lang));
-      if (voice) u.voice = voice;
-      synth.cancel();
-      synth.speak(u);
+      const voice = coachRef.current;
+      const keys = resolveRepLine(line, (k) => voice.outputs.hasClip(k));
+      if (keys.length) voice.say(keys.map((clip) => ({ clip, text: '' })));
+      else if (line.beep) voice.beep();
     } catch { /* voz é opcional */ }
   }, [showBubble]);
 
@@ -202,7 +200,7 @@ const RepCounterScreen: React.FC<Props> = ({
     voiceRef.current = next;
     setVoiceOn(next);
     try { localStorage.setItem(REP_VOICE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
-    if (!next) { try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } }
+    if (!next) { try { coachRef.current.cancel(); } catch { /* ignore */ } }
   };
 
   const stopLoop = () => { if (rafRef.current != null) cancelAnimationFrame(rafRef.current); rafRef.current = null; };
@@ -305,24 +303,23 @@ const RepCounterScreen: React.FC<Props> = ({
     if (alertTimer.current) { window.clearTimeout(alertTimer.current); alertTimer.current = null; }
     if (slow && slow.type === 'slow') {
       setAlert({ kind: 'slow', concentricS: slow.concentricS, baselineS: slow.baselineS });
-      const phrase = slowSpeech(slow.rep.n, goal);
-      speak(rep ? `${numberWord(slow.rep.n)}. ${phrase}` : phrase);
+      say(slowLine(slow.rep.n, goal, !!rep));
     } else if (rep) {
       if (short) {
         setAlert({ kind: 'short' });
         alertTimer.current = window.setTimeout(() => setAlert((a) => (a?.kind === 'short' ? null : a)), 3000);
-        speak(repSpeech(rep.rep.n, goal), false);
+        say(repLine(rep.rep.n, goal), false);
         showBubble('Rep curta · vai até o fim');
       } else {
         setAlert(null);
-        speak(repSpeech(rep.rep.n, goal));
+        say(repLine(rep.rep.n, goal));
       }
     }
   };
 
   const runActions = (actions: FlowAction[]) => {
     for (const a of actions) {
-      if (a.type === 'speak') speak(a.text, true);
+      if (a.type === 'speak') say(a.line);
       else if (a.type === 'events') handleRepEvents(a.events);
       else if (a.type === 'skipRest') propsRef.current.onRestSkip();
       else if (a.type === 'empty') showBubble('Nenhuma rep contada. Confere a posição e tenta de novo.', 4000);
@@ -484,7 +481,7 @@ const RepCounterScreen: React.FC<Props> = ({
       stopLoop(); stopStream();
       try { landmarkerRef.current?.close(); } catch { /* ignore */ }
       landmarkerRef.current = null;
-      try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+      try { coachRef.current.cancel(); } catch { /* ignore */ }
       if (bubbleTimer.current) window.clearTimeout(bubbleTimer.current);
       if (alertTimer.current) window.clearTimeout(alertTimer.current);
     };
@@ -510,6 +507,47 @@ const RepCounterScreen: React.FC<Props> = ({
     runActions(flowRef.current!.rest(flowNow(), restRemaining()));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, rest?.remaining, rest?.setIndex, last?.setIndex]);
+
+  // Gravações do personal: baixa ao abrir a câmera e reativa o áudio ao voltar para o app.
+  useEffect(() => {
+    const voice = coachRef.current;
+    void voice.preload(REP_VOICE_PRIORITY);
+    const onVisible = () => { if (document.visibilityState === 'visible') void voice.prepare(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
+  /** Qualquer toque na tela libera o áudio no iPhone (síncrono, dentro do toque). */
+  const unlockVoice = () => { try { coachRef.current.unlock(); } catch { /* ignore */ } };
+
+  /** Carga da série que vai ser contada: − / + no degrau do equipamento, ou digitada. */
+  const weightStep = loadStepFor(exerciseName);
+  const stepWeight = (setIndex: number, delta: number) => {
+    const n = parseFloat((propsRef.current.sets[setIndex]?.weight ?? '').replace(',', '.'));
+    const next = Math.max(0, Math.round(((Number.isFinite(n) ? n : 0) + delta) * 2) / 2);
+    onWeightChange(setIndex, String(next).replace('.', ','));
+  };
+  const typeWeight = (setIndex: number, raw: string) => {
+    const v = raw.replace('.', ',');
+    if (/^\d{0,3}(,\d{0,2})?$/.test(v)) onWeightChange(setIndex, v);
+  };
+  const weightField = (setIndex: number) => {
+    const value = sets[setIndex]?.weight ?? '';
+    const btn = 'flex h-14 w-16 shrink-0 items-center justify-center rounded-2xl bg-white/10 active:bg-white/20';
+    return (
+      <div className="flex items-center gap-2" data-testid="rep-weight-field">
+        <button type="button" aria-label={`Diminuir carga ${String(weightStep).replace('.', ',')} kg`} onClick={() => stepWeight(setIndex, -weightStep)} className={btn}><Minus className="h-6 w-6" /></button>
+        <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-black/50 px-2">
+          <input
+            aria-label="Carga da série em kg" type="text" inputMode="decimal" value={value} placeholder="—"
+            onChange={(e) => typeWeight(setIndex, e.target.value)}
+            className={cn('w-24 min-w-0 bg-transparent text-right text-4xl font-black text-white outline-none placeholder:text-white/30', mono)}
+          />
+          <span className="text-lg font-bold text-white/60">kg</span>
+        </label>
+        <button type="button" aria-label={`Aumentar carga ${String(weightStep).replace('.', ',')} kg`} onClick={() => stepWeight(setIndex, weightStep)} className={btn}><Plus className="h-6 w-6" /></button>
+      </div>
+    );
+  };
 
   /** Atalho: não é preciso tocar, a série começa sozinha. */
   const startNow = () => runActions(flowRef.current!.begin());
@@ -604,7 +642,7 @@ const RepCounterScreen: React.FC<Props> = ({
   );
 
   const content = (
-    <div className="fixed inset-0 z-[130] flex flex-col overflow-hidden text-white" style={{ background: '#0B0D10' }} data-testid="rep-counter-screen" data-phase={phase}>
+    <div className="fixed inset-0 z-[130] flex flex-col overflow-hidden text-white" style={{ background: '#0B0D10' }} data-testid="rep-counter-screen" data-phase={phase} onPointerDownCapture={unlockVoice}>
       {stage !== 'error' && (
         <>
           <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" style={facing === 'user' ? { transform: 'scaleX(-1)' } : undefined} />
@@ -651,11 +689,11 @@ const RepCounterScreen: React.FC<Props> = ({
               <CheckRow ok={checks.light} label="Luz boa" />
               <CheckRow ok={checks.still} label="Celular parado" />
             </div>
-            <div className="flex gap-2">
-              <Chip label="Meta" value={activeSet?.targetLabel ? `${activeSet.targetLabel} reps` : '—'} />
-              <Chip label="Carga" value={activeSet?.weight.trim() ? `${activeSet.weight} kg` : '—'} />
-              <Chip label="Descanso" value={activeSet ? clock(activeSet.restSeconds) : '—'} />
-            </div>
+            <p className="text-center text-sm font-bold uppercase tracking-[0.12em]" data-testid="rep-set-info">
+              <span style={{ color: YELLOW }}>{activeSet?.typeLabel ?? 'Trabalho'}</span>
+              <span className="text-white/85"> · meta {activeSet?.targetLabel ? `${activeSet.targetLabel} reps` : '—'} · descanso {activeSet ? clock(activeSet.restSeconds) : '—'}</span>
+            </p>
+            {view.active != null && weightField(view.active)}
             <button type="button" role="switch" aria-checked={voiceOn} onClick={toggleVoice} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3">
               <span className="flex items-center gap-2 text-sm">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />} Voz contando as reps</span>
               <span className="relative h-6 w-11 rounded-full transition-colors" style={{ background: voiceOn ? YELLOW : 'rgba(255,255,255,.18)' }}>
@@ -773,9 +811,12 @@ const RepCounterScreen: React.FC<Props> = ({
             <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/55">Descanso{activeRest?.label ? ` · ${activeRest.label}` : ''}</p>
             <p role="timer" className={cn('text-[5.5rem] font-black leading-none', mono)} style={{ color: YELLOW }}>{activeRest ? clock(activeRest.remaining) : '0:00'}</p>
             {activeSet && view.active != null && (
-              <p className="mt-2 text-base font-bold text-white" data-testid="rep-next-set">
-                Próxima: Série {view.active + 1}{activeSet.weight.trim() ? ` · ${activeSet.weight} kg` : ''}{activeSet.targetLabel ? ` · meta ${activeSet.targetLabel}` : ''}
-              </p>
+              <>
+                <p className="mb-2 mt-2 text-base font-bold text-white" data-testid="rep-next-set">
+                  Próxima: Série {view.active + 1} · {activeSet.typeLabel}{activeSet.targetLabel ? ` · meta ${activeSet.targetLabel}` : ''}
+                </p>
+                {weightField(view.active)}
+              </>
             )}
             <p className="mt-1 text-[12px] text-white/60">Começa sozinha no fim do descanso, ou antes se você já começar.</p>
             <div className="mt-3 flex gap-2">

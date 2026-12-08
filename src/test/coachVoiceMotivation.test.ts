@@ -92,7 +92,6 @@ describe('Falas de motivação — prioridade na fila', () => {
         ends.add(end);
         setTimeout(() => { if (ends.has(end)) end(); }, 5);
       }),
-      speakTts: async () => undefined,
       stop: () => { for (const e of [...ends]) e(); },
     };
     return { out, played, max: () => maxActive };
@@ -150,7 +149,7 @@ describe('Falas com nome — cada aluno só com as dele', () => {
       getContext: () => null,
       fetchApproved: async () => rows,
       download: async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }) as unknown as Blob,
-      createAudioElement: () => null, createObjectURL: () => 'blob:x', speech: () => null, log: () => undefined,
+      createAudioElement: () => null, createObjectURL: () => 'blob:x', log: () => undefined,
       cache: new Map(), resumeTimeoutMs: 10, decodeTimeoutMs: 10, preferMediaElement: true,
     };
     const on = createCoachVoice({ ...base, fetchMotivationEnabled: async () => true, fetchNamePhrasesEnabled: async () => true });
@@ -175,7 +174,7 @@ describe('Falas com nome — cada aluno só com as dele', () => {
       fetchMotivationEnabled: async () => true,
       fetchNamePhrasesEnabled: names,
       download: async () => ({ arrayBuffer: async () => new ArrayBuffer(8) }) as unknown as Blob,
-      createAudioElement: () => null, createObjectURL: () => 'blob:x', speech: () => null, log: () => undefined,
+      createAudioElement: () => null, createObjectURL: () => 'blob:x', log: () => undefined,
       cache: new Map(), resumeTimeoutMs: 10, decodeTimeoutMs: 10, preferMediaElement: true,
     });
 

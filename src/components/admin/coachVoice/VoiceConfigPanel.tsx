@@ -52,7 +52,7 @@ const VoiceConfigPanel: React.FC<Props> = ({
         <span className="text-sm" data-testid="coach-voice-counter">
           <span className="font-bold text-primary">{approved}</span> de {total} aprovadas
         </span>
-        <span className="text-xs text-muted-foreground text-right">Só as aprovadas tocam na câmera; as outras usam a voz do celular.</span>
+        <span className="text-xs text-muted-foreground text-right">Só as aprovadas tocam na câmera; as outras ficam sem voz (nunca voz sintética).</span>
       </CardContent>
     </Card>
 

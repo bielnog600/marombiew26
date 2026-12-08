@@ -33,22 +33,20 @@ describe('Voz da Correção ao vivo — fala → áudio aprovado', () => {
   const approved = new Set(['numero_3', 'desce_mais']);
   const has = (k: string) => approved.has(k);
 
-  it('fala com áudio aprovado toca o áudio; sem áudio usa a voz do celular', () => {
+  it('fala com áudio aprovado toca o áudio; sem áudio fica muda', () => {
     expect(resolveVoiceSegments(['três', 'Controla a descida'], has)).toEqual([
       { kind: 'clip', key: 'numero_3', text: 'três' },
-      { kind: 'tts', text: 'Controla a descida' },
     ]);
   });
 
-  it('correções juntas viram uma fala por arquivo, cada uma com o seu fallback', () => {
+  it('correções juntas viram uma fala por arquivo; só as gravadas tocam', () => {
     expect(resolveVoiceSegments(['Desce mais. Controla a descida'], has)).toEqual([
       { kind: 'clip', key: 'desce_mais', text: 'Desce mais' },
-      { kind: 'tts', text: 'Controla a descida' },
     ]);
   });
 
-  it('fala fora do catálogo continua inteira na voz do celular', () => {
-    expect(resolveVoiceSegments(['cento e trinta'], has)).toEqual([{ kind: 'tts', text: 'cento e trinta' }]);
+  it('fala fora do catálogo não é falada', () => {
+    expect(resolveVoiceSegments(['cento e trinta'], has)).toEqual([]);
   });
 
   it('o texto editado da gravação não muda a chave que a câmera procura', () => {

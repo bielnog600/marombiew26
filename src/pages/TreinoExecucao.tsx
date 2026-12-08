@@ -2089,7 +2089,7 @@ const TreinoExecucaoInner = () => {
                     <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', 1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                     {repCameraConfig && repsRequired && !set.completed && i === nextPendingIndex && (
-                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => { primeRepVoice(); setRepCamera({ exIdx: currentIndex }); }} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
+                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => { primeRepVoice(user?.id); setRepCamera({ exIdx: currentIndex }); }} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
                         <Camera className="h-4 w-4" />
                       </button>
                     )}
@@ -2138,6 +2138,7 @@ const TreinoExecucaoInner = () => {
             reps: s.reps ?? '',
             weight: (s.weight ?? '').trim() || assumedSetValues(i).weight,
             targetLabel,
+            typeLabel: SET_TYPE_LABEL[types[i] ?? 'work'],
             restSeconds: inGroup ? planSecs : restAfterSet({ setTypes: types, setIndex: i, planPauseSeconds: planSecs }).seconds,
           };
         });
@@ -2153,6 +2154,7 @@ const TreinoExecucaoInner = () => {
           <React.Suspense fallback={null}>
             <RepCounterScreen
               key={repCamera.exIdx}
+              studentId={user.id}
               exerciseName={selectedExerciseName}
               config={cfg}
               sets={cameraSets}
@@ -2167,11 +2169,14 @@ const TreinoExecucaoInner = () => {
                 if (inGroup) { setRepCamera(null); toast.success('Série salva'); }
               }}
               onCorrect={correctCameraSet}
+              // Carga mudada na câmera: mesma linha da lista (só enquanto a série não foi confirmada).
+              onWeightChange={(setIdx, value) => { if (!currentSets[setIdx]?.completed) updateSet(setIdx, 'weight', value); }}
               onRestSkip={() => inlineRest.skip()}
               onRestAdd={inlineRest.adjust}
               onNextExercise={() => {
                 if (!nextBlock) return;
                 confirmFilledOnLeave(currentIndex);
+                primeRepVoice(user.id);
                 setCurrentIndex(nextBlock.indices[0]);
                 setRepCamera(nextCamera ? { exIdx: nextBlock.indices[0] } : null);
               }}

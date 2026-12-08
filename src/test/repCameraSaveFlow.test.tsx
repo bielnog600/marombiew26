@@ -44,6 +44,8 @@ vi.mock('@/components/repCounter/RepCounterScreen', () => ({
     return (
       <div>
         <button type="button" onClick={() => props.onSave(1, { reps: 9, weight: '42,5', rir: 1, metrics: METRICS })}>stub salvar série</button>
+        <button type="button" onClick={() => props.onWeightChange(2, '47,5')}>stub mudar carga</button>
+        <button type="button" onClick={() => props.onSave(2, { reps: 7, weight: props.sets[2].weight, rir: null, metrics: METRICS })}>stub salvar série 3</button>
         <button type="button" onClick={() => props.onCorrect(1, { reps: 8, weight: '40', metrics: { ...METRICS, reps_salvas: 8 } })}>stub corrigir</button>
       </div>
     );
@@ -143,6 +145,17 @@ describe('Contar com câmera — salvar série', () => {
     expect(fixedRows.filter((r: any) => r.set_number === 2)).toHaveLength(1);
     expect(fixedRows[1]).toMatchObject({ set_number: 2, reps: 8, weight_kg: 40, camera_metrics: { reps_detectadas: 9, reps_salvas: 8 } });
     expect(fixedRows).toHaveLength(2);
+
+    // Carga mudada na câmera: vai para a mesma linha da lista e para a série salva.
+    expect(mock.screenProps.sets[2]).toMatchObject({ completed: false, typeLabel: 'Trabalho', targetLabel: '8-10' });
+    fireEvent.click(screen.getByRole('button', { name: 'stub mudar carga' }));
+    await waitFor(() => expect(mock.screenProps.sets[2].weight).toBe('47,5'));
+    expect(screen.getByRole('button', { name: 'Série 3 diminuir carga' }).parentElement!.querySelector('input')!.value).toBe('47,5');
+    fireEvent.click(screen.getByRole('button', { name: 'stub salvar série 3' }));
+    await waitFor(() => expect(mock.screenProps.sets[2]).toMatchObject({ completed: true, reps: '7', weight: '47,5' }));
+    // Série já confirmada não muda mais pela carga da câmera (só pelo "Corrigir").
+    fireEvent.click(screen.getByRole('button', { name: 'stub mudar carga' }));
+    expect(mock.screenProps.sets[2].weight).toBe('47,5');
   });
 
   it('botão só aparece em exercício suportado e com câmera disponível', async () => {

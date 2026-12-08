@@ -20,7 +20,7 @@ export const isVoiceTab = (v: unknown): v is VoiceTab => typeof v === 'string' &
 
 const TAB_CATEGORIES: Partial<Record<VoiceTab, VoiceCategory[]>> = {
   numeros: ['numeros'],
-  comandos: ['inicio_fim', 'posicao'],
+  comandos: ['inicio_fim', 'posicao', 'contador'],
   correcoes: ['pernas', 'bracos', 'prancha'],
   tabata: ['tabata'],
 };

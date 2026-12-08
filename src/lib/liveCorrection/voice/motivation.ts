@@ -38,7 +38,7 @@ export const isVoiceFrequency = (v: unknown): v is VoiceFrequency =>
 
 export interface MotivationClip {
   key: string;
-  /** Texto gravado (voz do celular se o áudio não tocar). */
+  /** Texto gravado. */
   text: string;
   moment: VoiceMoment;
   frequency: VoiceFrequency;
