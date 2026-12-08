@@ -509,3 +509,8 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 ## Retrospectiva 2026 — janela liberada para todos os alunos
 - [x] RECAP_WINDOW inicia em 07/12/2026 (fim 15/01/2027); card segue abaixo do resumo do dia, com X e prévia do admin.
 - [x] Card só com ≥1 treino válido no ano (regra nova em recapCardVisible); 9 testes passaram, conta temporária confirmou card com treinos e ausência sem treinos, compilação OK.
+
+## Contar com câmera — sem toque
+- [x] Início automático (corpo visível 2 s), fim salva sozinho uma vez, resumo com Corrigir, descanso e próxima série dentro da câmera, resumo do exercício e Próximo exercício.
+- [x] Testes do fluxo (8) e do salvamento/correção; conferido no navegador com movimento simulado em 390×844.
+- [ ] Teste com câmera e pessoa de verdade em iPhone/Android (voz sem toque no iPhone não verificada) — depende do Fabiew.

@@ -52,8 +52,8 @@ const LiveCorrectionScreen = lazyWithRetry(() => import('@/components/liveCorrec
 const RepCounterScreen = lazyWithRetry(() => import('@/components/repCounter/RepCounterScreen'));
 import { repExerciseFor } from '@/lib/repCounter/exercises';
 import type { CameraMetrics } from '@/lib/repCounter/counter';
-import type { RepCounterResult } from '@/components/repCounter/RepCounterScreen';
-import { formatRestDuration } from '@/lib/setTypeRest';
+import type { RepCounterCorrection, RepCounterResult } from '@/components/repCounter/RepCounterScreen';
+import { primeRepVoice } from '@/lib/repCounter/voice';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { methodExplanation } from '@/lib/workoutExecutionMethods';
@@ -290,7 +290,7 @@ const TreinoExecucaoInner = () => {
   const [liveCorrectionTarget, setLiveCorrectionTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
   const premiumCamera = usePremiumCamera(user?.id);
   /** Série aberta no "Contar com câmera" (mesmo exercício da tela). */
-  const [repCamera, setRepCamera] = useState<{ exIdx: number; setIdx: number } | null>(null);
+  const [repCamera, setRepCamera] = useState<{ exIdx: number } | null>(null);
   const [showLoadHistory, setShowLoadHistory] = useState(false);
   // Snapshot consultivo de progressão restaurado do session_state (retomada).
   const [restoredSnapshot, setRestoredSnapshot] = useState<ProgressionSnapshot | null>(null);
@@ -1269,6 +1269,17 @@ const TreinoExecucaoInner = () => {
     }
   };
 
+  /** "Corrigir" na câmera: regrava a MESMA série já salva, sem duplicar nem reiniciar o descanso. */
+  const correctCameraSet = (setIndex: number, fix: RepCounterCorrection) => {
+    const row = sets[currentIndex]?.[setIndex];
+    if (!row?.completed) return;
+    const current = [...(sets[currentIndex] ?? [])];
+    current[setIndex] = { ...row, reps: String(fix.reps), weight: fix.weight, cameraMetrics: fix.metrics };
+    const next = { ...sets, [currentIndex]: current };
+    setSets(next); syncLocalActiveSession(next, currentIndex);
+    if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
+  };
+
   /** Sair do exercício contabiliza as séries preenchidas sem ✓. */
   const confirmFilledOnLeave = (exIdx: number) => {
     const ex = exercises[exIdx];
@@ -2078,7 +2089,7 @@ const TreinoExecucaoInner = () => {
                     <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', 1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                     {repCameraConfig && repsRequired && !set.completed && i === nextPendingIndex && (
-                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => setRepCamera({ exIdx: currentIndex, setIdx: i })} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
+                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => { primeRepVoice(); setRepCamera({ exIdx: currentIndex }); }} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
                         <Camera className="h-4 w-4" />
                       </button>
                     )}
@@ -2114,33 +2125,55 @@ const TreinoExecucaoInner = () => {
 
       {repCamera && user && exercise && repCamera.exIdx === currentIndex && (() => {
         const cfg = repExerciseFor(selectedExerciseName);
-        const { setIdx } = repCamera;
-        if (!cfg || !currentSets[setIdx]) return null;
+        if (!cfg || !currentSets.length) return null;
         const planSecs = parseInt(String(exercise.pause ?? '').match(/(\d+)/)?.[1] ?? '60', 10);
-        const rest = groupFlow.indices.length === 2 ? { seconds: planSecs, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex: setIdx, planPauseSeconds: planSecs });
-        const nextIdx = currentSets.findIndex((s, i) => i > setIdx && !s.completed);
+        const inGroup = groupFlow.indices.length === 2;
+        const types = setPlan.map((p) => p.type);
+        // As séries como o treino as tem agora: carga pré-preenchida, meta e descanso de cada uma.
+        const cameraSets = currentSets.map((s, i) => {
+          const targetLabel = setPlan[i]?.reps || exercise.reps || null;
+          return {
+            completed: !!s.completed,
+            countable: requiresExecutedReps(selectedExerciseName, targetLabel ?? '') && !methodOnSet(exercise, i, currentSets.length, (types[i] ?? 'work') !== 'work'),
+            reps: s.reps ?? '',
+            weight: (s.weight ?? '').trim() || assumedSetValues(i).weight,
+            targetLabel,
+            restSeconds: inGroup ? planSecs : restAfterSet({ setTypes: types, setIndex: i, planPauseSeconds: planSecs }).seconds,
+          };
+        });
+        const blocks = exerciseBlocks(exercises);
+        const nextBlock = blocks[blocks.findIndex((b) => b.indices.includes(currentIndex)) + 1];
+        const nextEx = nextBlock ? exercises[nextBlock.indices[0]] : null;
+        const nextName = nextEx ? effectiveNameFor(nextEx) : '';
+        const nextPlan = nextEx ? buildSetPlan(nextEx.series, nextEx.series2, nextEx.reps, nextEx.setScheme) : [];
+        const nextCamera = !!nextEx && nextBlock.indices.length === 1 && !!repExerciseFor(nextName)
+          && Array.from({ length: nextPlan.length || 3 }).some((_, i) => requiresExecutedReps(nextName, nextPlan[i]?.reps || nextEx.reps || '') && !methodOnSet(nextEx, i, nextPlan.length || 3, (nextPlan[i]?.type ?? 'work') !== 'work'));
+        const rest = inlineRest.rest && inlineRest.rest.exIdx === currentIndex ? inlineRest.rest : null;
         return (
           <React.Suspense fallback={null}>
             <RepCounterScreen
+              key={repCamera.exIdx}
               exerciseName={selectedExerciseName}
               config={cfg}
-              setNumber={setIdx + 1}
-              totalSets={currentSets.length}
-              targetLabel={setPlan[setIdx]?.reps || exercise.reps || null}
-              initialWeight={(currentSets[setIdx].weight ?? '').trim() || assumedSetValues(setIdx).weight}
-              restSeconds={rest.seconds}
-              restLabel={formatRestDuration(rest.seconds)}
+              sets={cameraSets}
+              rest={rest ? { remaining: rest.remaining, total: rest.total, setIndex: rest.setIndex, label: rest.label } : null}
+              nextExercise={nextEx ? { name: nextName, camera: nextCamera } : null}
               onClose={() => setRepCamera(null)}
               onCameraDenied={(message) => { setRepCamera(null); toast.error(message); }}
-              onSave={(result) => {
-                setRepCamera(null);
+              onSave={(setIdx, result) => {
                 // Mesmo caminho do ✓ manual: valida, grava a sessão e inicia o descanso.
                 toggleSetComplete(setIdx, result);
-                if (nextIdx >= 0) {
-                  const nextWeight = (currentSets[nextIdx].weight ?? '').trim() || assumedSetValues(nextIdx).weight;
-                  const nextMeta = setPlan[nextIdx]?.reps || exercise.reps || '';
-                  toast.success(['Série salva', `Série ${nextIdx + 1}`, nextWeight ? `${nextWeight} kg` : null, nextMeta ? `meta ${nextMeta}` : null].filter(Boolean).join(' · '));
-                } else toast.success('Série salva');
+                // Bi-set/superset: a transição do grupo assume, como antes.
+                if (inGroup) { setRepCamera(null); toast.success('Série salva'); }
+              }}
+              onCorrect={correctCameraSet}
+              onRestSkip={() => inlineRest.skip()}
+              onRestAdd={inlineRest.adjust}
+              onNextExercise={() => {
+                if (!nextBlock) return;
+                confirmFilledOnLeave(currentIndex);
+                setCurrentIndex(nextBlock.indices[0]);
+                setRepCamera(nextCamera ? { exIdx: nextBlock.indices[0] } : null);
               }}
             />
           </React.Suspense>

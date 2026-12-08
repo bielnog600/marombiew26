@@ -41,7 +41,12 @@ vi.mock('@/lib/workoutSessionResolution', async importOriginal => ({
 vi.mock('@/components/repCounter/RepCounterScreen', () => ({
   default: (props: any) => {
     mock.screenProps = props;
-    return <button type="button" onClick={() => props.onSave({ reps: 9, weight: '42,5', rir: 1, metrics: METRICS })}>stub salvar série</button>;
+    return (
+      <div>
+        <button type="button" onClick={() => props.onSave(1, { reps: 9, weight: '42,5', rir: 1, metrics: METRICS })}>stub salvar série</button>
+        <button type="button" onClick={() => props.onCorrect(1, { reps: 8, weight: '40', metrics: { ...METRICS, reps_salvas: 8 } })}>stub corrigir</button>
+      </div>
+    );
   },
 }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {
@@ -100,8 +105,13 @@ describe('Contar com câmera — salvar série', () => {
     await screen.findByRole('heading', { name: 'REMADA BAIXA' });
     await waitFor(() => expect(mock.local.mock.calls.length).toBeGreaterThan(1));
     fireEvent.click(screen.getByRole('button', { name: 'Contar série 2 com câmera' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'stub salvar série' }));
-    expect(mock.screenProps).toMatchObject({ setNumber: 2, totalSets: 3, targetLabel: '8-10', restSeconds: 90 });
+    await screen.findByRole('button', { name: 'stub salvar série' });
+    // A câmera recebe as séries do treino: a 2ª é a próxima pendente, com meta e descanso do plano.
+    expect(mock.screenProps.sets).toHaveLength(3);
+    expect(mock.screenProps.sets[0]).toMatchObject({ completed: true, weight: '40' });
+    expect(mock.screenProps.sets[1]).toMatchObject({ completed: false, countable: true, targetLabel: '8-10', restSeconds: 90 });
+    expect(mock.screenProps.nextExercise).toEqual({ name: 'LEG PRESS', camera: false });
+    fireEvent.click(screen.getByRole('button', { name: 'stub salvar série' }));
     const state = lastSets();
     const saved = state.sets[0][1];
     expect(saved).toMatchObject({ reps: '9', weight: '42,5', completed: true, rir: '1', cameraMetrics: METRICS });
@@ -109,14 +119,30 @@ describe('Contar com câmera — salvar série', () => {
     expect(Object.keys(state).sort()).toEqual(manualKeys);
     expect(await restOf()).toEqual(manualRest);
     expect(state.sets[0][0]).toEqual(manualState.sets[0][0]);
-    // A tela da câmera fecha e a série aparece confirmada.
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'stub salvar série' })).toBeNull());
+    // A câmera continua aberta, com a série confirmada e o descanso do app rodando nela.
+    await waitFor(() => expect(mock.screenProps.sets[1]).toMatchObject({ completed: true, reps: '9', weight: '42,5' }));
+    expect(screen.getByRole('button', { name: 'stub salvar série' })).toBeInTheDocument();
+    expect(mock.screenProps.rest).toMatchObject({ setIndex: 1, total: 90 });
     expect(screen.queryByRole('button', { name: 'Contar série 2 com câmera' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Contar série 3 com câmera' })).toBeInTheDocument();
     // As medições seguem para o registro da série.
     const { rows } = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...state, exerciseNames: ['REMADA BAIXA', 'LEG PRESS'] }, '2026-12-08T21:00:00Z');
     expect(rows[1]).toMatchObject({ set_number: 2, reps: 9, weight_kg: 42.5, rir: 1, camera_metrics: { ...METRICS, reps_salvas: 9 } });
     expect(rows[0].camera_metrics).toBeUndefined();
+
+    // "Corrigir" regrava a MESMA série: sem série nova, sem desmarcar e sem reiniciar o descanso.
+    const restBefore = mock.screenProps.rest;
+    fireEvent.click(screen.getByRole('button', { name: 'stub corrigir' }));
+    await waitFor(() => expect(mock.screenProps.sets[1]).toMatchObject({ completed: true, reps: '8', weight: '40' }));
+    const fixed = lastSets();
+    expect(fixed.sets[0]).toHaveLength(3);
+    expect(fixed.sets[0][1]).toMatchObject({ reps: '8', weight: '40', completed: true, rir: '1' });
+    expect(fixed.sets[0][2].completed).toBe(false);
+    expect(mock.screenProps.rest).toMatchObject({ setIndex: restBefore.setIndex, total: restBefore.total });
+    const fixedRows = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...fixed, exerciseNames: ['REMADA BAIXA', 'LEG PRESS'] }, '2026-12-08T21:00:00Z').rows;
+    expect(fixedRows.filter((r: any) => r.set_number === 2)).toHaveLength(1);
+    expect(fixedRows[1]).toMatchObject({ set_number: 2, reps: 8, weight_kg: 40, camera_metrics: { reps_detectadas: 9, reps_salvas: 8 } });
+    expect(fixedRows).toHaveLength(2);
   });
 
   it('botão só aparece em exercício suportado e com câmera disponível', async () => {

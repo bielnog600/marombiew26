@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PoseLandmarker } from '@mediapipe/tasks-vision';
-import { Check, Loader2, Minus, Pause, Play, Plus, SwitchCamera, Volume2, VolumeX, X } from 'lucide-react';
+import { Camera, Check, ChevronRight, Loader2, Minus, Pause, Pencil, Play, Plus, SwitchCamera, Volume2, VolumeX, X } from 'lucide-react';
 import { useHoldAppUpdate } from '@/hooks/useHoldAppUpdate';
 import { cn } from '@/lib/utils';
 import {
@@ -9,10 +9,12 @@ import {
   type BodySide, type PosePoint, type RepExerciseConfig,
 } from '@/lib/repCounter/exercises';
 import {
-  RepCounter, buildCameraMetrics, formatSecondsPt, repSpeech, restSpeech, slowSpeech, summarizeSeries,
+  buildCameraMetrics, formatSecondsPt, repSpeech, slowSpeech, summarizeSeries,
   targetComparison, targetRepRange, numberWord,
-  type CameraMetrics, type RepRecord, type RepSeriesSummary,
+  type CameraMetrics, type RepEvent, type RepRecord, type RepSeriesSummary,
 } from '@/lib/repCounter/counter';
+import { RepSessionFlow, type FlowAction, type FlowPhase } from '@/lib/repCounter/sessionFlow';
+import { REP_VOICE_KEY, repVoiceEnabled } from '@/lib/repCounter/voice';
 
 const MP_VERSION = '0.10.17';
 const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
@@ -20,7 +22,6 @@ const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmark
 
 const YELLOW = '#F5C400';
 const AMBER = '#FF9F1C';
-const VOICE_KEY = 'mw_rep_counter_voice';
 /** Abaixo disto (≈15 fps) a câmera cai para 480p. */
 const SLOW_FRAME_MS = 66;
 const CURVE_MS = 6000;
@@ -33,27 +34,50 @@ export interface RepCounterResult {
   metrics: CameraMetrics;
 }
 
+/** Uma série do exercício como o treino a tem agora. */
+export interface RepCounterSet {
+  completed: boolean;
+  /** Série comum por repetições; cluster/rest-pause/drop set ficam fora. */
+  countable: boolean;
+  reps: string;
+  /** Carga já preenchida (ou a sugerida pelo app para esta série). */
+  weight: string;
+  /** Meta do plano como está escrita (ex.: "6-8"). */
+  targetLabel: string | null;
+  /** Descanso que o app usa depois desta série. */
+  restSeconds: number;
+}
+
+/** O cronômetro de descanso do próprio treino (o mesmo do card da série). */
+export interface RepCounterRest { remaining: number; total: number; setIndex: number; label?: string | null }
+
+export interface RepCounterCorrection { reps: number; weight: string; metrics: CameraMetrics }
+
 interface Props {
   exerciseName: string;
   config: RepExerciseConfig;
-  setNumber: number;
-  totalSets: number;
-  /** Meta do plano como está escrita (ex.: "6-8"). */
-  targetLabel?: string | null;
-  initialWeight: string;
-  restSeconds: number;
-  restLabel: string;
-  onSave: (result: RepCounterResult) => void;
+  sets: RepCounterSet[];
+  rest: RepCounterRest | null;
+  nextExercise: { name: string; camera: boolean } | null;
+  /** Grava a série pelo mesmo caminho do ✓ manual (uma vez por série). */
+  onSave: (setIndex: number, result: RepCounterResult) => void;
+  /** Regrava a MESMA série já salva (sem duplicar nem reiniciar o descanso). */
+  onCorrect: (setIndex: number, correction: RepCounterCorrection) => void;
+  onRestSkip: () => void;
+  onRestAdd: (seconds: number) => void;
+  onNextExercise: () => void;
   onClose: () => void;
   /** Câmera negada ou indisponível: volta ao registro manual. */
   onCameraDenied: (message: string) => void;
 }
 
-type Phase = 'loading' | 'position' | 'counting' | 'done' | 'error';
+type Stage = 'loading' | 'ready' | 'error';
+type View = { phase: FlowPhase; active: number | null; provisional: boolean };
+type LastSet = { setIndex: number; records: RepRecord[]; summary: RepSeriesSummary; reps: number; weight: string };
 type Facing = 'environment' | 'user';
 type Alert = { kind: 'slow'; concentricS: number; baselineS: number } | { kind: 'short' } | null;
 
-const readVoicePref = () => { try { return localStorage.getItem(VOICE_KEY) !== '0'; } catch { return true; } };
+const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
 const mono = 'font-mono tabular-nums';
 const anton: React.CSSProperties = { fontFamily: "'Anton', 'Inter', sans-serif", letterSpacing: '0.02em' };
@@ -90,20 +114,20 @@ const SpeedBars: React.FC<{ summary: RepSeriesSummary; height?: number }> = ({ s
 );
 
 const RepCounterScreen: React.FC<Props> = ({
-  exerciseName, config, setNumber, totalSets, targetLabel, initialWeight, restSeconds, restLabel,
-  onSave, onClose, onCameraDenied,
+  exerciseName, config, sets, rest, nextExercise,
+  onSave, onCorrect, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied,
 }) => {
   useHoldAppUpdate(true);
-  const range = useMemo(() => targetRepRange(targetLabel), [targetLabel]);
-  const target = range?.max ?? null;
 
-  const [phase, setPhase] = useState<Phase>('loading');
-  const phaseRef = useRef<Phase>('loading');
-  const goPhase = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+  const [stage, setStage] = useState<Stage>('loading');
+  const flowRef = useRef<RepSessionFlow | null>(null);
+  if (!flowRef.current) flowRef.current = new RepSessionFlow(config, sets);
+  const [view, setView] = useState<View>(() => ({ phase: flowRef.current!.phase, active: flowRef.current!.activeIndex, provisional: false }));
+  const viewRef = useRef(view);
   const [errorText, setErrorText] = useState('');
   const [facing, setFacing] = useState<Facing>('environment');
   const facingRef = useRef<Facing>('environment');
-  const [voiceOn, setVoiceOn] = useState(readVoicePref);
+  const [voiceOn, setVoiceOn] = useState(repVoiceEnabled);
   const voiceRef = useRef(voiceOn);
   voiceRef.current = voiceOn;
   const [checks, setChecks] = useState({ body: false, light: false, still: false });
@@ -112,17 +136,27 @@ const RepCounterScreen: React.FC<Props> = ({
   const [live, setLive] = useState<{ count: number; last: RepRecord | null; status: string; interval: number | null; curve: string; ampRatio: number | null }>({ count: 0, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
   const [alert, setAlert] = useState<Alert>(null);
   const [bubble, setBubble] = useState<string | null>(null);
-  const [summary, setSummary] = useState<RepSeriesSummary | null>(null);
   const [liveSummary, setLiveSummary] = useState<RepSeriesSummary | null>(null);
-  const [savedReps, setSavedReps] = useState(0);
-  const [weight, setWeight] = useState(initialWeight);
+  const [last, setLast] = useState<LastSet | null>(null);
+  const lastRef = useRef<LastSet | null>(null);
+  const [edit, setEdit] = useState<{ reps: number; weight: string } | null>(null);
+
+  // Sempre os valores do render atual dentro do laço da câmera.
+  const propsRef = useRef({ sets, rest, onSave, onRestSkip });
+  propsRef.current = { sets, rest, onSave, onRestSkip };
+
+  const activeSet = view.active != null ? sets[view.active] : null;
+  const setNumber = (view.active ?? 0) + 1;
+  const range = useMemo(() => targetRepRange(activeSet?.targetLabel), [activeSet?.targetLabel]);
+  const target = range?.max ?? null;
+  const targetRef = useRef(target);
+  targetRef.current = target;
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef<number | null>(null);
-  const counterRef = useRef(new RepCounter(config));
   const sideRef = useRef<BodySide | null>(null);
   const lastSideRef = useRef<BodySide>('left');
   const processRef = useRef<(lms: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => void>(() => {});
@@ -137,7 +171,9 @@ const RepCounterScreen: React.FC<Props> = ({
   const bubbleTimer = useRef<number | null>(null);
   const alertTimer = useRef<number | null>(null);
   const aliveRef = useRef(true);
-  const repsRef = useRef<RepRecord[]>([]);
+
+  /** Relógio do fluxo: tempo real menos o que ficou no Pausar. */
+  const flowNow = () => performance.now() - pausedTotalRef.current - (pausedRef.current ? performance.now() - pauseStartRef.current : 0);
 
   const showBubble = useCallback((text: string, ms = 2600) => {
     setBubble(text);
@@ -165,7 +201,7 @@ const RepCounterScreen: React.FC<Props> = ({
     const next = !voiceRef.current;
     voiceRef.current = next;
     setVoiceOn(next);
-    try { localStorage.setItem(VOICE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+    try { localStorage.setItem(REP_VOICE_KEY, next ? '1' : '0'); } catch { /* ignore */ }
     if (!next) { try { window.speechSynthesis?.cancel(); } catch { /* ignore */ } }
   };
 
@@ -245,34 +281,80 @@ const RepCounterScreen: React.FC<Props> = ({
     return l.ok;
   };
 
-  const finishSeries = useCallback(() => {
-    if (phaseRef.current !== 'counting') return;
-    const reps = counterRef.current.finish();
-    if (!reps.length) {
-      // Nada contado: volta a posicionar, sem tela de confirmação vazia.
-      counterRef.current = new RepCounter(config);
-      curveRef.current = [];
-      setAlert(null);
-      sideRef.current = null;
-      goPhase('position');
-      showBubble('Nenhuma rep contada. Confere a posição e tenta de novo.', 4000);
-      return;
+  const syncView = () => {
+    const f = flowRef.current!, v = viewRef.current;
+    if (v.phase === f.phase && v.active === f.activeIndex && v.provisional === f.provisional) return;
+    if (v.phase !== f.phase) {
+      // Lado do corpo fica fixo durante a série; fora dela volta a escolher.
+      sideRef.current = f.phase === 'counting' ? lastSideRef.current : null;
+      if (f.phase !== 'counting') { curveRef.current = []; stillRef.current = []; }
+      if (f.phase === 'counting' && !f.provisional) curveRef.current = [];
+      setLiveSummary(null);
+      setLive({ count: f.counter.count, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
+      if (pausedRef.current) { pausedTotalRef.current += performance.now() - pauseStartRef.current; pausedRef.current = false; setPaused(false); }
     }
-    stopLoop();
-    stopStream();
-    repsRef.current = reps;
-    const s = summarizeSeries(reps, config.concentric);
-    setSummary(s);
-    setSavedReps(reps.length);
-    goPhase('done');
-    speak(restSpeech(restSeconds), false);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config, restSeconds, speak]);
+    viewRef.current = { phase: f.phase, active: f.activeIndex, provisional: f.provisional };
+    setView(viewRef.current);
+  };
+
+  const handleRepEvents = (events: RepEvent[]) => {
+    const rep = events.find((e) => e.type === 'rep');
+    const slow = events.find((e) => e.type === 'slow');
+    const short = events.find((e) => e.type === 'short');
+    const goal = targetRef.current;
+    if (alertTimer.current) { window.clearTimeout(alertTimer.current); alertTimer.current = null; }
+    if (slow && slow.type === 'slow') {
+      setAlert({ kind: 'slow', concentricS: slow.concentricS, baselineS: slow.baselineS });
+      const phrase = slowSpeech(slow.rep.n, goal);
+      speak(rep ? `${numberWord(slow.rep.n)}. ${phrase}` : phrase);
+    } else if (rep) {
+      if (short) {
+        setAlert({ kind: 'short' });
+        alertTimer.current = window.setTimeout(() => setAlert((a) => (a?.kind === 'short' ? null : a)), 3000);
+        speak(repSpeech(rep.rep.n, goal), false);
+        showBubble('Rep curta · vai até o fim');
+      } else {
+        setAlert(null);
+        speak(repSpeech(rep.rep.n, goal));
+      }
+    }
+  };
+
+  const runActions = (actions: FlowAction[]) => {
+    for (const a of actions) {
+      if (a.type === 'speak') speak(a.text, true);
+      else if (a.type === 'events') handleRepEvents(a.events);
+      else if (a.type === 'skipRest') propsRef.current.onRestSkip();
+      else if (a.type === 'empty') showBubble('Nenhuma rep contada. Confere a posição e tenta de novo.', 4000);
+      else if (a.type === 'discard') setAlert(null);
+      else if (a.type === 'save') {
+        // Salva sozinho, com as reps contadas e a carga já preenchida da série.
+        const summary = summarizeSeries(a.reps, config.concentric);
+        const weight = (propsRef.current.sets[a.setIndex]?.weight ?? '').trim();
+        const saved: LastSet = { setIndex: a.setIndex, records: a.reps, summary, reps: a.reps.length, weight };
+        lastRef.current = saved;
+        setLast(saved);
+        setEdit(null);
+        setAlert(null);
+        propsRef.current.onSave(a.setIndex, {
+          reps: saved.reps, weight, rir: summary.rir?.value ?? null,
+          metrics: buildCameraMetrics(a.reps, config, saved.reps),
+        });
+      }
+    }
+    syncView();
+  };
+
+  /** Segundos que faltam no descanso da série que a câmera acabou de salvar. */
+  const restRemaining = (): number | null => {
+    const r = propsRef.current.rest;
+    return r && lastRef.current && r.setIndex === lastRef.current.setIndex ? r.remaining : null;
+  };
 
   const refreshLive = (now: number, force = false) => {
     if (!force && now - lastUiRef.current < 120) return;
     lastUiRef.current = now;
-    const c = counterRef.current;
+    const c = flowRef.current!.counter;
     const pts = curveRef.current;
     let curve = '';
     if (pts.length > 1) {
@@ -295,11 +377,13 @@ const RepCounterScreen: React.FC<Props> = ({
   };
 
   const processFrame = (lms: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => {
+    const flow = flowRef.current!;
     const side = sideRef.current ?? (lms ? pickRepSide(config, lms) : lastSideRef.current);
     lastSideRef.current = side;
     const visible = isRepBodyVisible(config, lms, side);
 
-    if (phaseRef.current === 'position') {
+    if (flow.phase === 'position') {
+      // Checklist só informa; a série arma sozinha com o corpo visível por 2 s.
       let still = false;
       if (lms && visible) {
         const [, b] = config.landmarks[side];
@@ -313,50 +397,23 @@ const RepCounterScreen: React.FC<Props> = ({
       } else stillRef.current = [];
       const light = checkLight(video, now);
       setChecks((prev) => (prev.body === visible && prev.light === light && prev.still === still ? prev : { body: visible, light, still }));
-      drawSkeleton(visible ? lms! : null, side, false);
-      return;
     }
+    if (flow.phase === 'finished' || pausedRef.current) { drawSkeleton(lms && visible ? lms : null, side, false); return; }
 
-    if (phaseRef.current !== 'counting') return;
-    const c = counterRef.current;
     const tc = now - pausedTotalRef.current;
-    let amber = false;
-    if (!pausedRef.current) {
-      const triple = config.landmarks[side];
-      const usable = !!lms && triple.every((i) => (lms[i]?.visibility ?? 1) >= 0.3);
-      if (usable) {
-        const events = c.push(tc, jointAngle(lms!, triple, video.videoWidth / Math.max(1, video.videoHeight)));
-        curveRef.current.push({ t: tc, a: c.smoothed });
-        while (curveRef.current.length > 1 && tc - curveRef.current[0].t > CURVE_MS) curveRef.current.shift();
-        if (events.length) {
-          const rep = events.find((e) => e.type === 'rep');
-          const slow = events.find((e) => e.type === 'slow');
-          const short = events.find((e) => e.type === 'short');
-          if (alertTimer.current) { window.clearTimeout(alertTimer.current); alertTimer.current = null; }
-          if (slow && slow.type === 'slow') {
-            setAlert({ kind: 'slow', concentricS: slow.concentricS, baselineS: slow.baselineS });
-            const phrase = slowSpeech(slow.rep.n, target);
-            speak(rep ? `${numberWord(slow.rep.n)}. ${phrase}` : phrase);
-          } else if (rep) {
-            if (short) {
-              setAlert({ kind: 'short' });
-              alertTimer.current = window.setTimeout(() => setAlert((a) => (a?.kind === 'short' ? null : a)), 3000);
-              speak(repSpeech(rep.rep.n, target), false);
-              showBubble('Rep curta · vai até o fim');
-            } else {
-              setAlert(null);
-              speak(repSpeech(rep.rep.n, target));
-            }
-          }
-          refreshLive(now, true);
-        }
-      }
-      if (c.status(tc) === 'ended') { finishSeries(); return; }
+    const triple = config.landmarks[side];
+    const usable = !!lms && triple.every((i) => (lms[i]?.visibility ?? 1) >= 0.3);
+    const angle = usable ? jointAngle(lms!, triple, video.videoWidth / Math.max(1, video.videoHeight)) : null;
+    const actions = [...flow.frame(tc, visible, angle), ...flow.rest(tc, restRemaining())];
+    if (angle != null && flow.phase === 'counting') {
+      curveRef.current.push({ t: tc, a: flow.counter.smoothed });
+      while (curveRef.current.length > 1 && tc - curveRef.current[0].t > CURVE_MS) curveRef.current.shift();
     }
-    const lastRep = c.reps[c.reps.length - 1];
-    amber = !!lastRep && (lastRep.slow || lastRep.short);
-    drawSkeleton(lms && visible ? lms : null, side, amber);
-    refreshLive(now);
+    if (actions.length) runActions(actions);
+    const counting = flow.phase === 'counting';
+    const lastRep = counting ? flow.counter.reps[flow.counter.reps.length - 1] : undefined;
+    drawSkeleton(lms && visible ? lms : null, side, !!lastRep && (lastRep.slow || lastRep.short));
+    if (counting) refreshLive(now, actions.some((a) => a.type === 'events'));
   };
 
   processRef.current = processFrame;
@@ -385,7 +442,7 @@ const RepCounterScreen: React.FC<Props> = ({
   }, []);
 
   const begin = useCallback(async (mode: Facing) => {
-    goPhase('loading');
+    setStage('loading');
     try {
       const cameraPromise = startCamera(mode);
       if (!landmarkerRef.current) {
@@ -402,7 +459,7 @@ const RepCounterScreen: React.FC<Props> = ({
       if (!aliveRef.current) return;
       sideRef.current = null;
       stillRef.current = [];
-      goPhase('position');
+      setStage('ready');
       stopLoop();
       rafRef.current = requestAnimationFrame(loop);
     } catch (e: any) {
@@ -414,7 +471,7 @@ const RepCounterScreen: React.FC<Props> = ({
       setErrorText(navigator.onLine
         ? 'Não foi possível carregar o contador. Tente de novo.'
         : 'O contador precisa de internet no primeiro uso. Depois funciona sem internet.');
-      goPhase('error');
+      setStage('error');
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loop]);
@@ -440,19 +497,23 @@ const RepCounterScreen: React.FC<Props> = ({
     void startCamera(next).catch(() => {});
   };
 
-  const startSeries = () => {
-    counterRef.current = new RepCounter(config);
-    // Lado do corpo fica fixo durante a série.
-    sideRef.current = lastSideRef.current;
-    curveRef.current = [];
-    pausedTotalRef.current = 0;
-    pausedRef.current = false; setPaused(false);
-    setAlert(null); setLiveSummary(null);
-    setLive({ count: 0, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
-    goPhase('counting');
-    // Dentro do toque: libera a voz no iPhone.
-    speak('Pode começar');
-  };
+  // O treino mudou (série salva, corrigida, carga nova): o fluxo acompanha.
+  useEffect(() => {
+    flowRef.current!.setSets(sets);
+    syncView();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sets]);
+
+  // O descanso do app manda: acabou (ou foi pulado) → a próxima série arma.
+  useEffect(() => {
+    if (stage !== 'ready') return;
+    runActions(flowRef.current!.rest(flowNow(), restRemaining()));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, rest?.remaining, rest?.setIndex, last?.setIndex]);
+
+  /** Atalho: não é preciso tocar, a série começa sozinha. */
+  const startNow = () => runActions(flowRef.current!.begin());
+  const endSeries = () => runActions(flowRef.current!.end(flowNow()));
 
   const togglePause = () => {
     const now = performance.now();
@@ -460,27 +521,91 @@ const RepCounterScreen: React.FC<Props> = ({
     else { pauseStartRef.current = now; pausedRef.current = true; setPaused(true); }
   };
 
-  const save = () => {
-    const reps = Math.max(1, savedReps);
-    onSave({
-      reps,
-      weight: weight.trim(),
-      rir: summary?.rir?.value ?? null,
-      metrics: buildCameraMetrics(repsRef.current, config, reps),
-    });
+  const saveCorrection = () => {
+    if (!last || !edit) return;
+    const reps = Math.max(1, edit.reps);
+    const fixed: LastSet = { ...last, reps, weight: edit.weight.trim() };
+    lastRef.current = fixed;
+    setLast(fixed);
+    setEdit(null);
+    onCorrect(last.setIndex, { reps, weight: fixed.weight, metrics: buildCameraMetrics(last.records, config, reps) });
+    showBubble('Série corrigida');
   };
 
+  const phase: FlowPhase | Stage = stage === 'ready' ? view.phase : stage;
   const isAlert = phase === 'counting' && !!alert;
   const accent = isAlert ? AMBER : YELLOW;
   const left = target != null ? Math.max(0, target - live.count) : null;
   const shortName = exerciseName.length > 22 ? `${exerciseName.slice(0, 21)}…` : exerciseName;
   const closingS = live.last?.closingS ?? null;
   const openingS = live.last?.openingS ?? null;
-  const showVideo = phase === 'loading' || phase === 'position' || phase === 'counting';
+  const activeRest = rest && last && rest.setIndex === last.setIndex ? rest : null;
+  const doneSets = sets.map((s, i) => ({ ...s, i })).filter((s) => s.completed);
+  const iconBtn = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/60 backdrop-blur';
+
+  /** Resumo da série que acabou de ser salva, com "Corrigir". */
+  const lastCard = last && (
+    <div className="rounded-2xl border border-white/10 p-3" style={{ background: 'rgba(11,13,16,.9)' }} data-testid="rep-last-set">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-lg uppercase leading-tight" style={{ ...anton, color: YELLOW }}>Série {last.setIndex + 1} salva</p>
+        <p className={cn('text-[11px] text-white/55', mono)}>{Math.round(last.summary.durationS)} s de série</p>
+      </div>
+      {edit ? (
+        <>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-white/5 p-2">
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Reps</p>
+              <div className="mt-1 flex items-center justify-between gap-1">
+                <button type="button" aria-label="Diminuir reps" onClick={() => setEdit((e) => e && { ...e, reps: Math.max(1, e.reps - 1) })} className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10"><Minus className="h-4 w-4" /></button>
+                <span className={cn('text-3xl font-black', mono)} style={{ color: YELLOW }} data-testid="rep-edit-reps">{edit.reps}</span>
+                <button type="button" aria-label="Aumentar reps" onClick={() => setEdit((e) => e && { ...e, reps: Math.min(100, e.reps + 1) })} className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10"><Plus className="h-4 w-4" /></button>
+              </div>
+              <p className="mt-1 text-[10px] text-white/45">câmera contou {last.summary.reps}</p>
+            </div>
+            <label className="rounded-xl bg-white/5 p-2">
+              <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Carga (kg)</span>
+              <input
+                aria-label="Carga em kg" type="text" inputMode="decimal" value={edit.weight}
+                onChange={(e) => { const v = e.target.value.replace('.', ','); if (/^\d{0,3}(,\d{0,2})?$/.test(v)) setEdit((cur) => cur && { ...cur, weight: v }); }}
+                placeholder="kg"
+                className={cn('mt-1 h-11 w-full rounded-xl bg-white/10 text-center text-2xl font-black text-white outline-none focus:ring-2 focus:ring-[#F5C400]', mono)}
+              />
+            </label>
+          </div>
+          <div className="mt-2 flex gap-2">
+            <button type="button" onClick={() => setEdit(null)} className="min-h-11 flex-1 rounded-xl bg-white/10 text-sm font-semibold text-white/80">Cancelar</button>
+            <button type="button" onClick={saveCorrection} className="min-h-11 flex-[2] rounded-xl text-base uppercase text-black" style={{ ...anton, background: YELLOW }}>Salvar correção</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-white/5 p-2">
+              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">Reps</p>
+              <p className={cn('text-2xl font-black', mono)} style={{ color: YELLOW }} data-testid="rep-saved-reps">{last.reps}</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-2">
+              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">Carga</p>
+              <p className={cn('whitespace-nowrap text-xl font-black leading-8', mono)} data-testid="rep-saved-weight">{last.weight ? `${last.weight} kg` : '—'}</p>
+            </div>
+            <div className="rounded-xl bg-white/5 p-2">
+              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">RIR estim.</p>
+              <p className={cn('text-2xl font-black', mono)}>{last.summary.rir?.label ?? '—'}</p>
+            </div>
+          </div>
+          <div className="mt-2"><SpeedBars summary={last.summary} height={32} /></div>
+          <div className="mt-2 flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-[12px] text-white/75" data-testid="rep-target-comparison">{targetComparison(last.reps, targetRepRange(sets[last.setIndex]?.targetLabel))}</p>
+            <button type="button" onClick={() => setEdit({ reps: last.reps, weight: last.weight })} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/20 px-3 text-sm font-semibold"><Pencil className="h-4 w-4" /> Corrigir</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   const content = (
     <div className="fixed inset-0 z-[130] flex flex-col overflow-hidden text-white" style={{ background: '#0B0D10' }} data-testid="rep-counter-screen" data-phase={phase}>
-      {showVideo && (
+      {stage !== 'error' && (
         <>
           <video ref={videoRef} playsInline muted autoPlay className="absolute inset-0 h-full w-full object-cover" style={facing === 'user' ? { transform: 'scaleX(-1)' } : undefined} />
           <canvas ref={canvasRef} className="absolute inset-0 h-full w-full pointer-events-none" />
@@ -508,11 +633,11 @@ const RepCounterScreen: React.FC<Props> = ({
           <div className="flex items-start justify-between gap-3 bg-gradient-to-b from-black/80 to-transparent px-4 pb-6 pt-3">
             <div className="min-w-0">
               <h2 className="truncate text-2xl uppercase leading-tight" style={anton}>{exerciseName}</h2>
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ color: YELLOW }}>Série {setNumber} de {totalSets}</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ color: YELLOW }}>Série {setNumber} de {sets.length}</p>
             </div>
             <div className="flex shrink-0 gap-2">
-              <button type="button" aria-label="Trocar câmera" onClick={switchCamera} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 backdrop-blur"><SwitchCamera className="h-5 w-5" /></button>
-              <button type="button" aria-label="Fechar" onClick={onClose} className="flex h-11 w-11 items-center justify-center rounded-full bg-black/60 backdrop-blur"><X className="h-5 w-5" /></button>
+              <button type="button" aria-label="Trocar câmera" onClick={switchCamera} className={iconBtn}><SwitchCamera className="h-5 w-5" /></button>
+              <button type="button" aria-label="Fechar" onClick={onClose} className={iconBtn}><X className="h-5 w-5" /></button>
             </div>
           </div>
           <div className="relative mx-6 min-h-0 flex-1">
@@ -527,9 +652,9 @@ const RepCounterScreen: React.FC<Props> = ({
               <CheckRow ok={checks.still} label="Celular parado" />
             </div>
             <div className="flex gap-2">
-              <Chip label="Meta" value={targetLabel ? `${targetLabel} reps` : '—'} />
-              <Chip label="Carga" value={weight.trim() ? `${weight} kg` : '—'} />
-              <Chip label="Descanso" value={restLabel} />
+              <Chip label="Meta" value={activeSet?.targetLabel ? `${activeSet.targetLabel} reps` : '—'} />
+              <Chip label="Carga" value={activeSet?.weight.trim() ? `${activeSet.weight} kg` : '—'} />
+              <Chip label="Descanso" value={activeSet ? clock(activeSet.restSeconds) : '—'} />
             </div>
             <button type="button" role="switch" aria-checked={voiceOn} onClick={toggleVoice} className="flex min-h-11 w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-3">
               <span className="flex items-center gap-2 text-sm">{voiceOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />} Voz contando as reps</span>
@@ -537,8 +662,11 @@ const RepCounterScreen: React.FC<Props> = ({
                 <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all', voiceOn ? 'left-[22px]' : 'left-0.5 bg-white')} />
               </span>
             </button>
-            <button type="button" disabled={!checks.body} onClick={startSeries} className="min-h-14 w-full rounded-2xl text-xl uppercase text-black disabled:opacity-40" style={{ ...anton, background: YELLOW }}>
-              Começar série
+            <p className="text-center text-sm font-semibold" style={{ color: YELLOW }} data-testid="rep-auto-hint">
+              {checks.body ? 'Corpo visível · a série começa sozinha em 2 s' : 'Sem tocar: a série começa sozinha quando o corpo inteiro aparecer'}
+            </p>
+            <button type="button" onClick={startNow} className="min-h-12 w-full rounded-2xl border border-white/20 text-base uppercase text-white" style={anton}>
+              Começar agora
             </button>
             <p className="text-center text-[11px] text-white/50">O vídeo fica só no celular. Nada é gravado nem enviado.</p>
           </div>
@@ -554,6 +682,7 @@ const RepCounterScreen: React.FC<Props> = ({
             </span>
             <button type="button" aria-label={voiceOn ? 'Silenciar' : 'Ligar som'} onClick={toggleVoice} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/60 backdrop-blur">{voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}</button>
             <button type="button" aria-label={paused ? 'Continuar' : 'Pausar'} onClick={togglePause} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-black/60 backdrop-blur">{paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}</button>
+            <button type="button" aria-label="Fechar" onClick={onClose} className={iconBtn}><X className="h-5 w-5" /></button>
           </div>
 
           <div className="grid grid-cols-2 gap-2 px-3">
@@ -616,76 +745,85 @@ const RepCounterScreen: React.FC<Props> = ({
                 ) : live.status === 'paused' ? (
                   <p className="text-sm font-semibold text-white/85">Pausou · contagem segura</p>
                 ) : live.count === 0 ? (
-                  <p className="text-sm font-semibold text-white/85">Pronto · pode começar</p>
+                  <p className="text-sm font-semibold text-white/85">Valendo · pode começar</p>
                 ) : (
                   <p className={cn('text-sm font-semibold text-white/90', mono)}>
                     Contando · rep {live.count}{target != null ? ` de ${target}` : ''}{live.interval != null ? ` · ${formatSecondsPt(live.interval)} por rep` : ''}
                   </p>
                 )}
               </div>
-              <button type="button" onClick={finishSeries} className="min-h-12 shrink-0 rounded-xl px-4 text-base uppercase text-black" style={{ ...anton, background: accent }}>Encerrar</button>
+              <button type="button" onClick={endSeries} className="min-h-12 shrink-0 rounded-xl px-4 text-base uppercase text-black" style={{ ...anton, background: accent }}>Encerrar</button>
             </div>
           </div>
         </div>
       )}
 
-      {phase === 'done' && summary && (
-        <div className="relative z-10 flex h-full flex-col overflow-y-auto px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 16px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <p className="text-2xl uppercase leading-tight" style={{ ...anton, color: YELLOW }}>Série {setNumber} concluída</p>
-            <p className={cn('text-sm text-white/65', mono)}>{exerciseName} · {Math.round(summary.durationS)} s de série</p>
+      {phase === 'rest' && (
+        <div className="relative z-10 flex h-full flex-col" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+          <div className="flex items-center gap-2 bg-gradient-to-b from-black/85 to-transparent px-3 pb-4 pt-3">
+            <span className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-black/60 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.14em] backdrop-blur">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: YELLOW }} />
+              <span className="truncate">Descanso · {shortName}</span>
+            </span>
+            <button type="button" aria-label={voiceOn ? 'Silenciar' : 'Ligar som'} onClick={toggleVoice} className={iconBtn}>{voiceOn ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}</button>
+            <button type="button" aria-label="Fechar" onClick={onClose} className={iconBtn}><X className="h-5 w-5" /></button>
           </div>
 
-          <p className="mb-2 mt-4 text-[11px] font-bold uppercase tracking-[0.2em] text-white/55">Confere e salva</p>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Reps</p>
-              <div className="mt-1 flex items-center justify-between gap-1">
-                <button type="button" aria-label="Diminuir reps" onClick={() => setSavedReps((v) => Math.max(1, v - 1))} className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10"><Minus className="h-4 w-4" /></button>
-                <span className={cn('text-4xl font-black', mono)} style={{ color: YELLOW }} data-testid="rep-saved-reps">{savedReps}</span>
-                <button type="button" aria-label="Aumentar reps" onClick={() => setSavedReps((v) => Math.min(100, v + 1))} className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10"><Plus className="h-4 w-4" /></button>
-              </div>
-              <p className="mt-1 text-[10px] text-white/45">câmera contou {summary.reps}</p>
-            </div>
-            <label className="rounded-2xl border border-white/10 bg-white/5 p-3">
-              <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Carga (kg)</span>
-              <input
-                aria-label="Carga em kg" type="text" inputMode="decimal" value={weight}
-                onChange={(e) => { const v = e.target.value.replace('.', ','); if (/^\d{0,3}(,\d{0,2})?$/.test(v)) setWeight(v); }}
-                placeholder="kg"
-                className={cn('mt-1 h-11 w-full rounded-xl bg-white/10 text-center text-3xl font-black text-white outline-none focus:ring-2 focus:ring-[#F5C400]', mono)}
-              />
-              <span className="mt-1 block text-[10px] text-white/45">pode ajustar</span>
-            </label>
-          </div>
-
-          <div className="mt-2 grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-white/10 bg-white/5 p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">RIR estim.</p>
-              <p className={cn('text-lg font-black', mono)}>{summary.rir?.label ?? '—'}</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/5 p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">{config.verbs.concentricNoun} média</p>
-              <p className={cn('text-lg font-black', mono)}>{formatSecondsPt(summary.avgConcentricS)}</p>
-            </div>
-            <div className="rounded-xl border border-white/10 bg-white/5 p-2 text-center">
-              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-white/50">Amplitude média</p>
-              <p className={cn('text-lg font-black', mono)}>{summary.avgAmplitudeRatio != null ? `${Math.round(summary.avgAmplitudeRatio * 100)}%` : '—'}</p>
+          <div className="mx-3 rounded-2xl border border-white/10 bg-black/70 p-4 text-center backdrop-blur" data-testid="rep-rest-card">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/55">Descanso{activeRest?.label ? ` · ${activeRest.label}` : ''}</p>
+            <p role="timer" className={cn('text-[5.5rem] font-black leading-none', mono)} style={{ color: YELLOW }}>{activeRest ? clock(activeRest.remaining) : '0:00'}</p>
+            {activeSet && view.active != null && (
+              <p className="mt-2 text-base font-bold text-white" data-testid="rep-next-set">
+                Próxima: Série {view.active + 1}{activeSet.weight.trim() ? ` · ${activeSet.weight} kg` : ''}{activeSet.targetLabel ? ` · meta ${activeSet.targetLabel}` : ''}
+              </p>
+            )}
+            <p className="mt-1 text-[12px] text-white/60">Começa sozinha no fim do descanso, ou antes se você já começar.</p>
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => onRestAdd(15)} disabled={!activeRest} className="min-h-11 flex-1 rounded-xl bg-white/10 text-sm font-semibold disabled:opacity-40">+15s</button>
+              <button type="button" onClick={onRestSkip} disabled={!activeRest} className="min-h-11 flex-1 rounded-xl bg-white/10 text-sm font-semibold disabled:opacity-40">Pular descanso</button>
             </div>
           </div>
 
-          <div className="mt-2 rounded-2xl border border-white/10 bg-white/5 p-3">
-            <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Velocidade de cada rep</p>
-            <SpeedBars summary={summary} height={52} />
-            {summary.slowReps.length > 0 && <p className="mt-2 text-[11px]" style={{ color: AMBER }}>Em âmbar: reps mais lentas.</p>}
+          <div className="flex min-h-0 flex-1 items-end justify-center px-6 pb-3">
+            {bubble && <p className="max-w-full rounded-2xl rounded-bl-sm bg-white px-4 py-2.5 text-center text-lg font-bold text-black shadow-xl" data-testid="rep-bubble">{bubble}</p>}
           </div>
 
-          <p className="mt-3 text-sm text-white/85" data-testid="rep-target-comparison">{targetComparison(savedReps, range)}</p>
-          {summary.rir && <p className="text-[11px] text-white/45">RIR é estimativa pela queda de velocidade.</p>}
+          <div className="mx-3" style={{ marginBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>{lastCard}</div>
+        </div>
+      )}
+
+      {phase === 'finished' && (
+        <div className="relative z-10 flex h-full flex-col overflow-y-auto bg-[#0B0D10]/80 px-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-3xl uppercase leading-tight" style={{ ...anton, color: YELLOW }}>Exercício concluído</p>
+              <p className="truncate text-sm text-white/70">{exerciseName}</p>
+            </div>
+            <button type="button" aria-label="Fechar" onClick={onClose} className={iconBtn}><X className="h-5 w-5" /></button>
+          </div>
+
+          <div className="mt-4 rounded-2xl border border-white/10 p-3" style={{ background: 'rgba(11,13,16,.9)' }} data-testid="rep-exercise-summary">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white/55">{doneSets.length} {doneSets.length === 1 ? 'série' : 'séries'}</p>
+            {doneSets.map((s) => (
+              <p key={s.i} className={cn('flex items-baseline justify-between border-t border-white/5 py-1.5 text-base first:border-t-0', mono)}>
+                <span className="text-white/60">Série {s.i + 1}</span>
+                <span className="font-bold">{s.reps || '—'} reps × {s.weight.trim() ? `${s.weight} kg` : 'sem carga'}</span>
+              </p>
+            ))}
+          </div>
+
+          {last && <div className="mt-3">{lastCard}</div>}
+          {activeRest && <p className={cn('mt-3 text-center text-sm text-white/70', mono)}>Descanso {clock(activeRest.remaining)}</p>}
+          {bubble && <p className="mt-3 rounded-xl bg-white px-3 py-2 text-center text-sm font-semibold text-black">{bubble}</p>}
 
           <div className="mt-auto space-y-2 pt-4">
-            <button type="button" onClick={save} className="min-h-14 w-full rounded-2xl text-xl uppercase text-black" style={{ ...anton, background: YELLOW }}>Salvar série</button>
-            <button type="button" onClick={onClose} className="min-h-11 w-full rounded-2xl text-sm font-semibold text-white/65">Descartar</button>
+            {nextExercise && (
+              <button type="button" onClick={onNextExercise} className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl px-3 text-xl uppercase text-black" style={{ ...anton, background: YELLOW }}>
+                {nextExercise.camera && <Camera className="h-5 w-5 shrink-0" />} Próximo exercício <ChevronRight className="h-5 w-5 shrink-0" />
+              </button>
+            )}
+            {nextExercise && <p className="truncate text-center text-[12px] text-white/55">{nextExercise.name} · {nextExercise.camera ? 'abre já na câmera' : 'registro manual'}</p>}
+            <button type="button" onClick={onClose} className="min-h-12 w-full rounded-2xl border border-white/20 text-sm font-semibold text-white/85">Fechar</button>
           </div>
         </div>
       )}
