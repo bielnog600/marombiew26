@@ -195,3 +195,15 @@ describe('Vídeo da série — gravação', () => {
     expect(run(400, 0.001)).toBe('stop');
   });
 });
+
+describe('Vídeo da série — velocidade', () => {
+  it('player do admin e do aluno ficam sempre em 1x, sem seletor de velocidade', async () => {
+    const { readFileSync } = await import('node:fs');
+    for (const file of ['src/components/setVideo/admin/SetVideoReviewDialog.tsx', 'src/components/setVideo/CoachFeedback.tsx']) {
+      const src = readFileSync(file, 'utf8');
+      expect(src).toContain('controlsList="noplaybackrate"');
+      expect(src).toContain('onRateChange');
+      expect(src).not.toMatch(/0[.,]5x|playbackRate\s*=\s*[^1=\s]/);
+    }
+  });
+});

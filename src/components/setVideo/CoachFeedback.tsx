@@ -50,7 +50,7 @@ export const CoachFeedbackView: React.FC<{ review: SetVideoReview }> = ({ review
       ) : loading ? (
         <div className="flex aspect-video items-center justify-center rounded-xl bg-black"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
       ) : url ? (
-        <video ref={videoRef} src={url} controls playsInline muted preload="metadata" className="max-h-[46dvh] w-full rounded-xl bg-black" data-testid="coach-feedback-video" />
+        <video ref={videoRef} src={url} controls controlsList="noplaybackrate" onRateChange={(e) => { if (e.currentTarget.playbackRate !== 1) e.currentTarget.playbackRate = 1; }} playsInline muted preload="metadata" className="max-h-[46dvh] w-full rounded-xl bg-black" data-testid="coach-feedback-video" />
       ) : (
         <p className="rounded-xl border border-border bg-secondary/40 p-3 text-sm text-muted-foreground">Não deu para carregar o vídeo agora.</p>
       )}

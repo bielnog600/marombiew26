@@ -34,7 +34,6 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
   const [paused, setPaused] = useState(true);
   const [time, setTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState<number | null>(null);
-  const [rate, setRate] = useState(1);
   const [marks, setMarks] = useState<CoachMark[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [comment, setComment] = useState('');
@@ -47,7 +46,7 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
   useEffect(() => {
     if (!review) return;
     let alive = true;
-    setUrl(null); setLoading(!review.video_deleted_at); setPaused(true); setTime(0); setMediaDuration(null); setRate(1);
+    setUrl(null); setLoading(!review.video_deleted_at); setPaused(true); setTime(0); setMediaDuration(null);
     setMarks(parseCoachMarks(review.coach_marks));
     setTags(review.tags ?? []);
     setComment(review.coach_comment ?? '');
@@ -67,7 +66,8 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
   };
   const step = (dir: 1 | -1) => { videoRef.current?.pause(); seek((videoRef.current?.currentTime ?? time) + dir * FRAME_S); };
   const togglePlay = () => { const v = videoRef.current; if (!v) return; if (v.paused) void v.play().catch(() => {}); else v.pause(); };
-  const changeRate = (r: number) => { setRate(r); if (videoRef.current) videoRef.current.playbackRate = r; };
+  /** Sempre na velocidade original: o coach vê a cadência e a amplitude reais. */
+  const lockRate = (v: HTMLVideoElement) => { if (v.playbackRate !== 1) v.playbackRate = 1; };
   const addPoint = () => {
     const next = addCoachMark(marks, { t: videoRef.current?.currentTime ?? time, texto: pointText, tag: pointTag });
     if (next === marks) { toast.error('Escreva o comentário ou escolha uma tag.'); return; }
@@ -114,11 +114,12 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
               <div className="flex aspect-video items-center justify-center rounded-xl bg-black"><Loader2 className="h-7 w-7 animate-spin" style={{ color: YELLOW }} /></div>
             ) : url ? (
               <video
-                ref={videoRef} src={url} playsInline muted controls preload="auto"
+                ref={videoRef} src={url} playsInline muted controls controlsList="noplaybackrate" preload="auto"
+                onRateChange={(e) => lockRate(e.currentTarget)}
                 className="max-h-[52dvh] w-full rounded-xl bg-black"
                 onPlay={() => setPaused(false)} onPause={() => setPaused(true)}
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-                onLoadedMetadata={(e) => { const d = e.currentTarget.duration; setMediaDuration(Number.isFinite(d) && d > 0 ? d : null); e.currentTarget.playbackRate = rate; }}
+                onLoadedMetadata={(e) => { const d = e.currentTarget.duration; setMediaDuration(Number.isFinite(d) && d > 0 ? d : null); lockRate(e.currentTarget); }}
                 data-testid="set-video-player"
               />
             ) : (
@@ -129,9 +130,6 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
               <button type="button" aria-label="Voltar um quadro" onClick={() => step(-1)} disabled={!url} className={ctl}><ChevronLeft className="h-5 w-5" /></button>
               <button type="button" aria-label={paused ? 'Tocar' : 'Pausar'} onClick={togglePlay} disabled={!url} className={ctl}>{paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}</button>
               <button type="button" aria-label="Avançar um quadro" onClick={() => step(1)} disabled={!url} className={ctl}><ChevronRight className="h-5 w-5" /></button>
-              {[0.5, 1].map((r) => (
-                <button key={r} type="button" aria-pressed={rate === r} onClick={() => changeRate(r)} className={ctl} style={rate === r ? { background: YELLOW, color: '#000' } : undefined}>{String(r).replace('.', ',')}x</button>
-              ))}
               <span className={cn('ml-auto text-sm text-white/70', mono)} data-testid="set-video-time">{formatVideoTime(time)} / {formatVideoTime(duration)}</span>
             </div>
 
