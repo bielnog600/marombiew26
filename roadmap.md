@@ -1,5 +1,12 @@
 # Roadmap
 
+## Vídeo da série para feedback do coach
+- [x] Aluno: chave "Gravar série para o coach" na câmera, botão "Gravar para o coach" nos exercícios sem contagem, envio em segundo plano, selo "Coach pediu vídeo" e card "Feedback do coach".
+- [x] Admin: aba Vídeos com contador, seção na ficha do aluno, tela de revisão, "Enviar feedback", "Pedir novo vídeo" e "Pedir vídeo" no editor de treino.
+- [x] Dados: tabelas, pasta privada, regras de acesso conferidas com conta de aluno, limpeza dos arquivos 60 dias depois da revisão conferida.
+- [ ] Conferir gravação e envio em iPhone e Android de verdade (formato, tamanho, tela bloqueada) — depende de um aparelho.
+- [ ] Aviso ao aluno dentro do app: aguardando a resposta do Fabiew (hoje: push + card no exercício).
+
 ## Contar com câmera (treino do aluno)
 - [x] Contagem ao vivo para remadas, puxadas, agachamentos e roscas, com alertas (rep curta, ficando lento, pausa), RIR estimado, voz e fim automático.
 - [x] Telas Posicionar, Contando, Alerta e Série concluída; "Salvar série" pelo mesmo caminho do ✓ manual; medições em camera_metrics.

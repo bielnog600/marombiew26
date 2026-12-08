@@ -86,12 +86,12 @@ export function createSetVideoQueue(deps: { store: VideoStore; transport: VideoT
           await store.put({ ...((await store.get(item.id)) ?? item), uploaded: true });
         }
         // Reps/carga podem ter sido acertadas enquanto o arquivo subia: vale o último acerto.
-        const sent = { ...item.row, ...latest.get(item.id) };
-        await transport.insertRow(sent);
+        const rowSent = { ...item.row, ...latest.get(item.id) };
+        await transport.insertRow(rowSent);
         await store.remove(item.id);
         // Acerto que chegou enquanto a linha era criada.
         const late = latest.get(item.id);
-        if (late && (late.reps !== sent.reps || late.load_kg !== sent.load_kg)) await transport.patchRow(item.id, late).catch(() => {});
+        if (late && (late.reps !== rowSent.reps || late.load_kg !== rowSent.load_kg)) await transport.patchRow(item.id, late).catch(() => {});
         sent += 1;
         emit({ pending: Math.max(0, state.pending - 1), lastSentAt: now() });
       } catch {

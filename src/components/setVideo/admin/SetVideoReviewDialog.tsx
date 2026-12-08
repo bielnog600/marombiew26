@@ -89,7 +89,7 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
     } finally { setBusy(null); }
   };
 
-  const chip = (active: boolean) => cn('min-h-9 rounded-full border px-3 text-xs font-semibold transition-colors', active ? 'text-black' : 'border-white/20 text-white/75');
+  const chip = (active: boolean) => cn('min-h-9 rounded-full border px-3 text-xs font-semibold', active ? 'border-[#F5C400] bg-[#F5C400] text-black' : 'border-white/20 bg-transparent text-white/75');
   const ctl = 'flex h-11 min-w-11 items-center justify-center rounded-xl bg-white/10 px-3 text-sm font-semibold text-white active:bg-white/20 disabled:opacity-40';
   const typeLabel = SET_TYPE_LABEL[(review.set_type ?? 'work') as keyof typeof SET_TYPE_LABEL] ?? 'Trabalho';
 
@@ -159,7 +159,7 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
                 <>
                   <input aria-label="Comentário neste ponto" value={pointText} onChange={(e) => setPointText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addPoint(); }} placeholder="Ex.: desce mais devagar aqui" maxLength={300} className="h-11 w-full rounded-xl border border-white/15 bg-black/40 px-3 text-sm outline-none focus:border-[#F5C400]" />
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    {COACH_TAGS.map((t) => <button key={t} type="button" aria-pressed={pointTag === t} onClick={() => setPointTag((cur) => (cur === t ? null : t))} className={chip(pointTag === t)} style={pointTag === t ? { background: YELLOW, borderColor: YELLOW } : undefined}>{t}</button>)}
+                    {COACH_TAGS.map((t) => <button key={t} type="button" aria-pressed={pointTag === t} onClick={() => setPointTag((cur) => (cur === t ? null : t))} className={chip(pointTag === t)}>{t}</button>)}
                   </div>
                   <button type="button" onClick={addPoint} className="mt-2 min-h-11 w-full rounded-xl text-sm font-bold text-black" style={{ background: YELLOW }}>Adicionar comentário em {formatVideoTime(time)}</button>
                 </>
@@ -209,7 +209,7 @@ const SetVideoReviewDialog: React.FC<Props> = ({ review, onClose, onSaved }) => 
             <div className="rounded-xl border border-white/10 bg-white/5 p-3">
               <p className="mb-2 text-sm font-bold">Tags</p>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tags rápidas">
-                {COACH_TAGS.map((t) => <button key={t} type="button" aria-pressed={tags.includes(t)} onClick={() => toggleTag(t)} className={chip(tags.includes(t))} style={tags.includes(t) ? { background: YELLOW, borderColor: YELLOW } : undefined}>{t}</button>)}
+                {COACH_TAGS.map((t) => <button key={t} type="button" aria-pressed={tags.includes(t)} onClick={() => toggleTag(t)} className={chip(tags.includes(t))}>{t}</button>)}
               </div>
               <label className="mt-3 block text-sm font-bold" htmlFor="set-video-comment">Comentário geral</label>
               <textarea id="set-video-comment" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={1500} placeholder="O que o aluno deve ajustar na próxima série" className="mt-1 w-full rounded-xl border border-white/15 bg-black/40 p-3 text-sm outline-none focus:border-[#F5C400]" />

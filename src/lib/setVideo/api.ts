@@ -39,7 +39,7 @@ export async function listSetVideos(opts: { filter: 'pendentes' | 'revisados'; s
   const rows = data ?? [];
   const ids = [...new Set(rows.map((r) => r.student_id))];
   const { data: profs } = ids.length ? await supabase.from('profiles').select('user_id, nome').in('user_id', ids) : { data: [] as { user_id: string; nome: string | null }[] };
-  const names = new Map((profs ?? []).map((p) => [p.user_id, p.nome ?? 'Aluno']));
+  const names = new Map((profs ?? []).map((p) => [p.user_id, p.nome?.trim() || 'Aluno']));
   return rows.map((r) => ({ ...r, student_name: names.get(r.student_id) ?? 'Aluno' }));
 }
 
