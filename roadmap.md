@@ -1,5 +1,10 @@
 # Roadmap
 
+## Compartilhar cardio e TABATA
+- [x] "Compartilhar resultado" depois do Concluir cardio (imagem com tipo, tempo, protocolo, números que existirem, data e @marombiew).
+- [x] Compartilhar depois em Meu Progresso: "Meus cardios" e "Meus TABATAs".
+- [ ] Conferir o compartilhamento nativo num iPhone/Android de verdade — depende de um aparelho.
+
 ## Cardio e TABATA com o app minimizado
 - [x] Tempo pelo relógio real (minimizar/bloquear/fechar não pausa; volta na fase certa; fim pelo relógio abre o Finalizar).
 - [x] Faixa de bipes em segundo plano com interruptor "Bipes com o app minimizado" (padrão ligado), Media Session, vibração e tela ligada.

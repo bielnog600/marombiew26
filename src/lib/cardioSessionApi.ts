@@ -120,6 +120,8 @@ export interface CardioFinishInput {
   durationEdited?: boolean;
   /** Qual sessão do plano foi feita (tela Cardio). */
   protocolIndex?: number | null;
+  /** Resumo do roteiro (velocidade/cadência) para a imagem de compartilhar depois. */
+  share?: import('./cardioShare').CardioShareInfo | null;
 }
 
 const intIn = (v: unknown, min: number, max: number): number | null => {
@@ -155,7 +157,10 @@ export function cardioFinishRow(input: CardioFinishInput, now = new Date()) {
     distance_km: decIn(input.distanceKm, 0, 500),
     notes: notes || null,
     protocol_index: protocolIndexValue(input.protocolIndex),
-    session_state: { ended_early: !!input.endedEarly, duration_edited: !!input.durationEdited } as unknown as Json,
+    session_state: {
+      ended_early: !!input.endedEarly, duration_edited: !!input.durationEdited,
+      ...(input.share && Object.keys(input.share).length ? { share: input.share } : {}),
+    } as unknown as Json,
   };
 }
 
@@ -182,11 +187,12 @@ export interface CardioSessionSummary {
   modality: string | null;
   distance_km: number | null;
   notes: string | null;
+  session_state?: unknown;
 }
 
 export async function loadStudentCardioSessions(studentId: string, limit = 10): Promise<CardioSessionSummary[]> {
   const { data, error } = await supabase.from('cardio_sessions')
-    .select('id, protocol_name, completed_at, duration_seconds, completed_blocks, total_blocks, estimated_calories, average_heart_rate, rpe, rating, modality, distance_km, notes')
+    .select('id, protocol_name, completed_at, duration_seconds, completed_blocks, total_blocks, estimated_calories, average_heart_rate, rpe, rating, modality, distance_km, notes, session_state')
     .eq('student_id', studentId).eq('status', 'completed').not('completed_at', 'is', null)
     .order('completed_at', { ascending: false }).limit(limit);
   if (error) throw error;

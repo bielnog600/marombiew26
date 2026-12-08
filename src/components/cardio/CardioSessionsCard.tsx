@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
-import { HeartPulse, Star } from 'lucide-react';
+import { HeartPulse, Share2, Star } from 'lucide-react';
+import CardioSummaryShare from './CardioSummaryShare';
+import { cardioShareBadge, cardioShareStats, readShareInfo } from '@/lib/cardioShare';
 import { loadStudentCardioSessions, type CardioSessionSummary } from '@/lib/cardioSessionApi';
 import { mmss, ptNumber } from '@/lib/cardioIntervals';
 import { effortLabel, finishModalityLabel } from '@/lib/cardioPlayerView';
 
 /** Cardios concluídos pelo aluno, com o "Como foi?", estrelas e detalhes do fim (só leitura). */
-const CardioSessionsCard: React.FC<{ studentId: string; title?: string }> = ({ studentId, title = 'Cardios feitos' }) => {
+const CardioSessionsCard: React.FC<{ studentId: string; title?: string; shareable?: boolean }> = ({ studentId, title = 'Cardios feitos', shareable = false }) => {
   const [rows, setRows] = useState<CardioSessionSummary[] | null>(null);
+  const [share, setShare] = useState<CardioSessionSummary | null>(null);
   useEffect(() => {
     let off = false;
     loadStudentCardioSessions(studentId).then((r) => { if (!off) setRows(r); }, () => { if (!off) setRows([]); });
@@ -40,6 +43,16 @@ const CardioSessionsCard: React.FC<{ studentId: string; title?: string }> = ({ s
                       <Star className="h-3 w-3 fill-current" />{r.rating}
                     </span>
                   ) : null}
+                  {shareable ? (
+                    <button
+                      type="button"
+                      onClick={() => setShare(r)}
+                      aria-label={`Compartilhar ${r.protocol_name || 'cardio'}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 text-primary hover:bg-primary/25"
+                    >
+                      <Share2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
                 </div>
               </div>
               <p className="text-[11px] text-muted-foreground">
@@ -50,6 +63,20 @@ const CardioSessionsCard: React.FC<{ studentId: string; title?: string }> = ({ s
             </div>
           );
         })}
+        {share && (
+          <CardioSummaryShare
+            badge={cardioShareBadge(share.modality)}
+            title={share.protocol_name || 'Cardio'}
+            durationSeconds={share.duration_seconds || 0}
+            date={share.completed_at ? new Date(share.completed_at) : undefined}
+            stats={cardioShareStats({
+              modality: share.modality, durationSec: share.duration_seconds || 0, distanceKm: share.distance_km,
+              avgHeartRate: share.average_heart_rate, kcal: share.estimated_calories, rpe: share.rpe,
+              info: readShareInfo(share.session_state),
+            })}
+            onClose={() => setShare(null)}
+          />
+        )}
       </CardContent>
     </Card>
   );

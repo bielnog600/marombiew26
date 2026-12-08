@@ -131,6 +131,12 @@ describe('Execução do cardio — tela cheia', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Bike' }));
     click(/Concluir cardio/);
 
+    // Depois de salvo: resumo com "Compartilhar resultado"; Fechar volta para a tela anterior.
+    await waitFor(() => expect(screen.getByTestId('cardio-share')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /Compartilhar resultado/ })).toBeInTheDocument();
+    expect(screen.getByTestId('cardio-share-card')).toHaveTextContent('BIKE');
+    expect(screen.getByTestId('cardio-share-card')).toHaveTextContent('@marombiew');
+    fireEvent.click(screen.getByRole('button', { name: /^Fechar$/ }));
     await waitFor(() => expect(screen.getByText('home')).toBeInTheDocument());
     const saved = writes.filter(w => w.table === 'cardio_sessions' && w.op === 'upsert').pop()!.row;
     expect(saved).toMatchObject({ status: 'completed', rpe: 3, rating: 4, modality: 'bike', completed_blocks: 2, total_blocks: 18, plan_id: 'plan-c', student_id: 'aluno-1' });

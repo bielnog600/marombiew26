@@ -35,6 +35,8 @@ import {
 } from '@/lib/cardioSessionApi';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import CardioFinishScreen, { type CardioFinishValues } from '@/components/cardio/CardioFinishScreen';
+import CardioSummaryShare from '@/components/cardio/CardioSummaryShare';
+import { cardioShareBadge, cardioShareStats, protocolShareInfo, type ShareStat } from '@/lib/cardioShare';
 import CadenceBand from '@/components/cardio/CadenceBand';
 import { bikeCadenceRpm, readCadencePrefs, type CadencePrefs } from '@/lib/cadenceMetronome';
 import BackgroundBeepsSwitch from '@/components/cardio/BackgroundBeepsSwitch';
@@ -130,6 +132,7 @@ const CardioExecucao: React.FC = () => {
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [finishInfo, setFinishInfo] = useState<{ durationSec: number; completed: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [shareData, setShareData] = useState<{ badge: string; title: string; durationSec: number; stats: ShareStat[] } | null>(null);
   const [weightKg, setWeightKg] = useState<number | null>(null);
 
   const phaseRef = useRef<CardioPhase>('idle');
@@ -322,7 +325,7 @@ const CardioExecucao: React.FC = () => {
           durationSeconds: durationSec, pauseMs: totalPauseMsRef.current, completedBlocks: doneRef.current.size,
           totalBlocks: p.blocks.length, modality: p.modality, protocolIndex: protocolIndexRef.current,
           kcal: estimateCardioKcal({ modality: p.modality, protocol: p, durationSec, weightKg }),
-          endedEarly: doneRef.current.size < p.blocks.length,
+          endedEarly: doneRef.current.size < p.blocks.length, share: protocolShareInfo(p),
         }, sid).catch(() => { /* offline: o Concluir tenta de novo */ });
       }
     }
@@ -731,10 +734,17 @@ const CardioExecucao: React.FC = () => {
         durationSeconds: v.durationSec, pauseMs: totalPauseMsRef.current, completedBlocks: doneRef.current.size,
         totalBlocks: p.blocks.length, modality: v.modality, kcal: v.kcal, rpe: v.rpe, rating: v.rating,
         distanceKm: v.distanceKm, avgHeartRate: v.avgHeartRate, notes: v.notes, protocolIndex: protocolIndexRef.current,
-        endedEarly: doneRef.current.size < p.blocks.length, durationEdited: v.durationEdited,
+        endedEarly: doneRef.current.size < p.blocks.length, durationEdited: v.durationEdited, share: protocolShareInfo(p),
       }, sessionIdRef.current);
       toast.success('Cardio salvo! O Fabiew já consegue ver.');
-      navigate(-1);
+      // Depois de salvo: resumo com "Compartilhar resultado"; fechar volta como antes.
+      setShareData({
+        badge: cardioShareBadge(v.modality), title: p.title, durationSec: v.durationSec,
+        stats: cardioShareStats({
+          modality: v.modality, durationSec: v.durationSec, distanceKm: v.distanceKm, avgHeartRate: v.avgHeartRate,
+          kcal: v.kcal, rpe: v.rpe, info: protocolShareInfo(p),
+        }),
+      });
     } catch (e) {
       toast.error(e instanceof Error && e.message ? `Não foi possível salvar: ${e.message}` : 'Não foi possível salvar. Tente de novo.');
     } finally {
@@ -749,6 +759,18 @@ const CardioExecucao: React.FC = () => {
         <p className="text-tabata-soft mb-4">Nenhum cardio carregado.</p>
         <Button onClick={() => navigate(-1)}>Voltar</Button>
       </div>
+    );
+  }
+
+  if (shareData) {
+    return (
+      <CardioSummaryShare
+        badge={shareData.badge}
+        title={shareData.title}
+        durationSeconds={shareData.durationSec}
+        stats={shareData.stats}
+        onClose={() => navigate(-1)}
+      />
     );
   }
 

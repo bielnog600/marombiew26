@@ -23,6 +23,7 @@ import { WorkoutSummaryShare } from '@/components/training/WorkoutSummaryShare';
 import type { TrainingPhase } from '@/lib/trainingPhase';
 import { fetchWithCache } from '@/lib/offlineCache';
 import CardioSessionsCard from '@/components/cardio/CardioSessionsCard';
+import TabataSessionsCard from '@/components/tabata/TabataSessionsCard';
 
 type Period = '7d' | '1m' | '3m' | '6m' | '1y' | 'all';
 
@@ -375,7 +376,12 @@ const MeuProgresso: React.FC = () => {
         </div>
 
         {noData ? (
-          <EmptyState message="Ainda não há treinos registrados. Conclua um treino para começar a ver sua evolução." />
+          <>
+            <EmptyState message="Ainda não há treinos registrados. Conclua um treino para começar a ver sua evolução." />
+            {/* Quem só fez cardio/TABATA também vê o histórico e pode compartilhar. */}
+            {user?.id && <CardioSessionsCard studentId={user.id} title="Meus cardios" shareable />}
+            {user?.id && <TabataSessionsCard studentId={user.id} title="Meus TABATAs" shareable />}
+          </>
         ) : (
           <>
           {/* Compartilhar treinos recentes */}
@@ -424,7 +430,8 @@ const MeuProgresso: React.FC = () => {
             </Card>
           )}
 
-          {user?.id && <CardioSessionsCard studentId={user.id} title="Meus cardios" />}
+          {user?.id && <CardioSessionsCard studentId={user.id} title="Meus cardios" shareable />}
+          {user?.id && <TabataSessionsCard studentId={user.id} title="Meus TABATAs" shareable />}
 
           <Tabs defaultValue="cargas" className="space-y-4">
             <TabsList className="grid grid-cols-4 w-full">
