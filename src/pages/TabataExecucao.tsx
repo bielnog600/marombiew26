@@ -31,10 +31,19 @@ import {
 } from '@/lib/tabataSessionApi';
 import {
   RESUME_COUNTDOWN_SECONDS, STALE_WARMUP_TEXT, buildTabataSnapshot, clearLocalTabataSnapshot, isTabataSnapshot,
-  readLocalTabataSnapshot, restoredPhaseStart, restoredSecondsLeft, resumeStatus, snapshotLabel, snapshotMatchesPlan,
+  projectTabataSnapshot, readLocalTabataSnapshot, restoredPhaseStart, restoredSecondsLeft, resumeStatus, snapshotLabel, snapshotMatchesPlan,
   stoppedAgoText, writeLocalTabataSnapshot, type PauseReason, type TabataSnapshot,
 } from '@/lib/tabataResume';
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
+import BackgroundBeepsSwitch from '@/components/cardio/BackgroundBeepsSwitch';
+import {
+  onBeepTrackChange, pauseBeepTrack, primeBeepTrack, readBgBeepsEnabled, segmentTones, setBeepTrackHandlers,
+  setBeepTrackMeta, startBeepTrack, stopBeepTrack, syncBeepTrack, writeBgBeepsEnabled,
+} from '@/lib/backgroundBeepTrack';
+import { tabataPhaseSequence } from '@/lib/tabataPlayerView';
+
+/** Fase que terminou há mais que isso (voltou do segundo plano): pula sem bipe até a fase certa. */
+const LATE_PHASE_MS = 1500;
 import { getLocalUserId } from '@/lib/offlineAuth';
 import { setAmbientAudioSession, vibrateCue } from '@/lib/ambientAudio';
 import {
@@ -172,8 +181,22 @@ const TabataExecucao: React.FC = () => {
   const sessionStartRef = useRef<number | null>(null);
   const studentIdRef = useRef<string | null>(null);
   const uidPromiseRef = useRef<Promise<string | null> | null>(null);
-  /** Saiu do app com o treino rodando (pausa automática): quando saiu. */
-  const awayRef = useRef<{ at: number } | null>(null);
+  /** Quando o roteiro terminou (pelo relógio real, mesmo com o app minimizado). */
+  const finishAtRef = useRef<number | null>(null);
+  // Bipes com o app minimizado (faixa de áudio da sessão que falta).
+  const [bgBeeps, setBgBeeps] = useState<boolean>(() => readBgBeepsEnabled());
+  const [trackOn, setTrackOn] = useState(false);
+  const trackOnRef = useRef(false);
+  trackOnRef.current = trackOn;
+  /** Sobe quando o aluno pula/reinicia: a faixa é refeita a partir do ponto novo. */
+  const [timelineEpoch, setTimelineEpoch] = useState(0);
+  const bumpTimeline = () => setTimelineEpoch(n => n + 1);
+  useEffect(() => onBeepTrackChange(setTrackOn), []);
+  const toggleBgBeeps = (on: boolean) => {
+    writeBgBeepsEnabled(on);
+    setBgBeeps(on);
+    if (on) primeBeepTrack(); // dentro do toque: libera o <audio> no iPhone
+  };
   const resumeTimersRef = useRef<number[]>([]);
   const lastRemoteSaveRef = useRef(0);
   const finishedSessionRef = useRef<string | null>(null);
@@ -202,8 +225,9 @@ const TabataExecucao: React.FC = () => {
   // Freeze the total session duration once TABATA is done
   useEffect(() => {
     if (phase === 'done' && sessionStartMs) {
+      const endAt = finishAtRef.current ?? Date.now();
       const pausedMs = totalPauseMsRef.current + (pausedAtRef.current ? Date.now() - pausedAtRef.current : 0);
-      setSessionDurationSec(Math.max(1, Math.round((Date.now() - sessionStartMs - pausedMs) / 1000)));
+      setSessionDurationSec(Math.max(1, Math.round((endAt - sessionStartMs - pausedMs) / 1000)));
     }
   }, [phase, sessionStartMs]);
 
@@ -456,9 +480,12 @@ const TabataExecucao: React.FC = () => {
     }
   };
 
-  const beep = (frequency: number, duration: number, volume = 0.25, kind: 'countdown' | 'transition' = frequency >= 1000 ? 'transition' : 'countdown') => {
+  /** `direct`: toca mesmo com a faixa em segundo plano ativa (bipes que ela não tem, ex.: a voz falhou). */
+  const beep = (frequency: number, duration: number, volume = 0.25, kind: 'countdown' | 'transition' = frequency >= 1000 ? 'transition' : 'countdown', direct = false) => {
     if (mutedRef.current) return;
     vibrateCue(kind === 'transition' ? [120, 60, 120] : 60);
+    // Com a faixa tocando ela é a única fonte dos bipes: aqui só a vibração.
+    if (trackOnRef.current && !direct) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     scheduleAudioBeep(ctx, ctx.currentTime + 0.01, frequency, duration, volume, false);
@@ -488,12 +515,14 @@ const TabataExecucao: React.FC = () => {
     if (mutedRef.current || seconds <= 0 || voiceCountdownRef.current) return;
     const ctx = getAudioContext();
     const now = ctx?.currentTime ?? 0;
+    // A faixa em segundo plano já tem estes bipes: aqui fica só a vibração.
+    const viaTrack = trackOnRef.current;
 
     const scheduleSecond = (remainingSecond: 3 | 2 | 1) => {
       if (seconds < remainingSecond) return;
       const delaySeconds = Math.max(0, seconds - remainingSecond);
       const delayMs = Math.round(delaySeconds * 1000);
-      const scheduledOnAudioClock = ctx ? scheduleAudioBeep(ctx, now + delaySeconds, 880, 0.12, 0.28, true) : false;
+      const scheduledOnAudioClock = viaTrack || (ctx ? scheduleAudioBeep(ctx, now + delaySeconds, 880, 0.12, 0.28, true) : false);
       const timeoutId = window.setTimeout(() => {
         if (mutedRef.current || pausedRef.current) return;
         if (phaseRef.current === 'idle' || phaseRef.current === 'done') return;
@@ -567,8 +596,9 @@ const TabataExecucao: React.FC = () => {
     };
   }, [paused, phase, phaseStartTime, phaseTotalSeconds]);
 
-  const startPhase = (newPhase: Phase, secs: number) => {
-    const now = Date.now();
+  /** `startAt`: a fase começa exatamente quando a anterior terminou (relógio real, sem deriva). */
+  const startPhase = (newPhase: Phase, secs: number, startAt = Date.now()) => {
+    const now = startAt;
     phaseRef.current = newPhase;
     phaseStartTimeRef.current = now;
     phaseTotalSecondsRef.current = secs;
@@ -580,7 +610,9 @@ const TabataExecucao: React.FC = () => {
     setSecondsLeft(secs);
     setFraction(1);
     setPhaseStartTime(now);
-    scheduleCountdownFor(secs, newPhase);
+    const remaining = secs - Math.max(0, Date.now() - startAt) / 1000;
+    if (remaining > 0) scheduleCountdownFor(remaining, newPhase);
+    else { clearScheduledBeeps(); voiceCountdownRef.current = false; }
   };
 
   const markDone = (i: number) => {
@@ -589,7 +621,9 @@ const TabataExecucao: React.FC = () => {
     setDoneSteps([...doneStepsRef.current]);
   };
 
-  const finish = (early = false) => {
+  /** `endAt`: o roteiro terminou nesse horário (com o app minimizado/fechado), não agora. */
+  const finish = (early = false, endAt?: number) => {
+    finishAtRef.current = endAt ?? Date.now();
     if (early) {
       const left = Math.max(0, phaseTotalSecondsRef.current - Math.floor((Date.now() - phaseStartTimeRef.current) / 1000));
       setEndElapsed(elapsedSeconds(steps, phaseRef.current, stepIndexRef.current, pausedRef.current ? secondsLeft : left));
@@ -608,19 +642,22 @@ const TabataExecucao: React.FC = () => {
     startPhase('done', 0);
   };
 
-  const transitionToNextPhase = (sourcePhase = phaseRef.current, sourceStepIndex = stepIndexRef.current) => {
+  const transitionToNextPhase = (
+    sourcePhase = phaseRef.current, sourceStepIndex = stepIndexRef.current, opts: { startAt?: number; silent?: boolean } = {},
+  ) => {
     if (!steps.length || sourcePhase === 'idle' || sourcePhase === 'done') return;
+    const cue = () => { if (!opts.silent) beep(1320, 0.35, 0.3, 'transition'); };
 
     const step = steps[sourceStepIndex];
     if (!step) {
-      beep(1320, 0.35, 0.3, 'transition');
-      finish();
+      cue();
+      finish(false, opts.startAt);
       return;
     }
 
     if (sourcePhase === 'prep') {
-      beep(1320, 0.35, 0.3, 'transition');
-      startPhase('work', step.exercise.workSeconds);
+      cue();
+      startPhase('work', step.exercise.workSeconds, opts.startAt);
       return;
     }
 
@@ -630,19 +667,19 @@ const TabataExecucao: React.FC = () => {
       const isLastStep = sourceStepIndex === totalSteps - 1;
 
       if (isLastStep) {
-        beep(1320, 0.35, 0.3, 'transition');
-        finish();
+        cue();
+        finish(false, opts.startAt);
         return;
       }
 
       const pause = pauseAfter(steps, sourceStepIndex);
       if (pause <= 0) {
         // Sem pausa (ex.: aquecimento antigo, 1 min seguido): vai direto ao próximo exercício.
-        transitionToNextPhase('rest', sourceStepIndex);
+        transitionToNextPhase('rest', sourceStepIndex, opts);
         return;
       }
-      beep(1320, 0.35, 0.3, 'transition');
-      startPhase(isLastInBlock ? 'block_rest' : 'rest', pause);
+      cue();
+      startPhase(isLastInBlock ? 'block_rest' : 'rest', pause, opts.startAt);
       return;
     }
 
@@ -650,14 +687,31 @@ const TabataExecucao: React.FC = () => {
       const nextIndex = sourceStepIndex + 1;
       const next = steps[nextIndex];
       if (!next) {
-        beep(1320, 0.35, 0.3, 'transition');
-        finish();
+        cue();
+        finish(false, opts.startAt);
         return;
       }
-      beep(1320, 0.35, 0.3, 'transition');
+      cue();
       stepIndexRef.current = nextIndex;
       setStepIndex(nextIndex);
-      startPhase('work', next.exercise.workSeconds);
+      startPhase('work', next.exercise.workSeconds, opts.startAt);
+    }
+  };
+
+  /**
+   * Anda pelo relógio real: cada fase começa quando a anterior terminou. Se o app ficou minimizado
+   * ou fechado, pula direto (sem bipes nem falas) para a fase de agora — ou termina o TABATA.
+   */
+  const advanceByClock = () => {
+    for (let guard = 0; guard < 5000; guard++) {
+      const p = phaseRef.current;
+      if (p === 'idle' || p === 'done' || pausedRef.current) return;
+      const endAt = phaseStartTimeRef.current + phaseTotalSecondsRef.current * 1000;
+      const now = Date.now();
+      if (now < endAt) return;
+      const late = now - endAt > LATE_PHASE_MS;
+      if (late) voiceRef.current?.stop();
+      transitionToNextPhase(p, stepIndexRef.current, { startAt: endAt, silent: late });
     }
   };
 
@@ -665,7 +719,7 @@ const TabataExecucao: React.FC = () => {
   useEffect(() => {
     if (phase === 'idle' || phase === 'done' || secondsLeft > 0 || paused) return;
     if (phaseRef.current !== phase || stepIndexRef.current !== stepIndex) return;
-    transitionToNextPhase(phase, stepIndex);
+    advanceByClock();
   }, [secondsLeft, phase, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Bipes 3-2-1 a partir de agora (o áudio gravado não tocou). */
@@ -678,7 +732,7 @@ const TabataExecucao: React.FC = () => {
         if (seq !== phaseSeqRef.current || pausedRef.current || mutedRef.current) return;
         if (lastBeepedSecondRef.current === s) return;
         lastBeepedSecondRef.current = s;
-        beep(880, 0.12, 0.28, 'countdown');
+        beep(880, 0.12, 0.28, 'countdown', true);
       }, delay);
       scheduledBeepTimeoutsRef.current.push(id);
     }
@@ -735,6 +789,7 @@ const TabataExecucao: React.FC = () => {
 
   // Safari/iOS unlock: must be called synchronously inside a user gesture.
   const unlockAudio = (forceSound = false) => {
+    primeBeepTrack();
     try { voiceRef.current?.unlock(); } catch { /* noop */ }
     try {
       setAmbientAudioSession();
@@ -766,8 +821,8 @@ const TabataExecucao: React.FC = () => {
     clearResumeTimers();
     setResumeCount(null);
     setResumeOffer(null);
-    awayRef.current = null;
     lastRemoteSaveRef.current = 0;
+    bumpTimeline();
     if (persistEnabled) {
       // Sessão nova: qualquer outra em andamento (Recomeçar / outro plano) fecha como abandonada.
       const id = crypto.randomUUID();
@@ -795,6 +850,7 @@ const TabataExecucao: React.FC = () => {
     voiceRef.current?.stop();
     if (pausedRef.current) resume();
     transitionToNextPhase(phaseRef.current, stepIndexRef.current);
+    bumpTimeline();
   };
 
   /** Recomeça a rodada (ou o descanso) atual do zero. */
@@ -810,6 +866,7 @@ const TabataExecucao: React.FC = () => {
     const p = phaseRef.current;
     if (p === 'idle' || p === 'done') return;
     startPhase(p, phaseTotalSecondsRef.current);
+    bumpTimeline();
   };
 
   const restartAll = () => {
@@ -854,7 +911,6 @@ const TabataExecucao: React.FC = () => {
 
   const togglePause = () => {
     unlockAudio();
-    awayRef.current = null;
     if (pausedRef.current) {
       resume();
       persist('away', 'in_progress', true);
@@ -918,6 +974,8 @@ const TabataExecucao: React.FC = () => {
       doneSteps: doneStepsRef.current,
       pausedAt,
       reason,
+      // Rodando: o retrato continua pelo relógio real se o app for minimizado ou fechado.
+      running: !pausedRef.current,
     }, now);
   };
 
@@ -975,7 +1033,6 @@ const TabataExecucao: React.FC = () => {
     clearResumeTimers();
     clearScheduledBeeps();
     setResumeOffer(null);
-    awayRef.current = null;
     let lead = 0;
     if (withVoice) {
       lead = playPreparado() ? 1500 : 900;
@@ -1012,7 +1069,9 @@ const TabataExecucao: React.FC = () => {
     doneStepsRef.current = new Set(snap.doneSteps);
     setDoneSteps([...doneStepsRef.current]);
     totalPauseMsRef.current = snap.totalPauseMs;
-    pausedAtRef.current = snap.pausedAt;
+    // Retrato "rodando": o relógio não parou — o Player entra andando e pula para a fase de agora.
+    const live = snap.running === true;
+    pausedAtRef.current = live ? null : snap.pausedAt;
     setEndedEarly(false);
     setEndElapsed(null);
     setRpe(null);
@@ -1026,14 +1085,15 @@ const TabataExecucao: React.FC = () => {
     phaseCuesRef.current = cuePlannerRef.current.plan(snap.phase, snap.phaseTotalSeconds);
     splitCountdownRef.current = false;
     lastRemoteSaveRef.current = 0;
-    pausedRef.current = true;
+    pausedRef.current = !live;
     setPhase(snap.phase);
     setStepIndex(snap.stepIndex);
     setPhaseTotalSeconds(snap.phaseTotalSeconds);
     setSecondsLeft(restoredSecondsLeft(snap));
     setFraction(snap.phaseTotalSeconds > 0 ? snap.remainingMs / (snap.phaseTotalSeconds * 1000) : 0);
     setPhaseStartTime(startAt);
-    setPaused(true);
+    setPaused(!live);
+    bumpTimeline();
     return true;
   };
 
@@ -1047,7 +1107,9 @@ const TabataExecucao: React.FC = () => {
       toast.error('Não deu para retomar esse TABATA. Comece de novo.');
       return;
     }
-    runResumeCountdown(true);
+    // Rodando pelo relógio: já entra na fase de agora, sem contagem. Pausado: 3, 2, 1 e segue.
+    if (offer.snapshot.running && offer.restore) setResumeOffer(null);
+    else runResumeCountdown(true);
   };
 
   /** Volta para a pré-tela, sem sessão (o retrato já foi descartado por quem chama). */
@@ -1055,7 +1117,6 @@ const TabataExecucao: React.FC = () => {
     clearResumeTimers();
     setResumeCount(null);
     setResumeOffer(null);
-    awayRef.current = null;
     pausedAtRef.current = null;
     sessionIdRef.current = null;
     if (navTabata) setTabataOverride(null);
@@ -1079,45 +1140,37 @@ const TabataExecucao: React.FC = () => {
     resetToIdle();
   };
 
+  /** App minimizado, tela bloqueada ou app fechado: o tempo NÃO para — só guarda o ponto para continuar pelo relógio. */
   const handleHidden = () => {
     if (!persistEnabled) return;
     const p = phaseRef.current;
     if (p === 'idle' || p === 'done') return;
-    const counting = resumeTimersRef.current.length > 0;
-    if (counting) { clearResumeTimers(); setResumeCount(null); }
-    if (!pausedRef.current || counting || awayRef.current) {
-      if (!pausedRef.current) pause();
-      awayRef.current = { at: Date.now() };
-      persist('away', 'paused', true);
-    } else {
-      persist('manual', 'paused', true);
-    }
+    if (resumeTimersRef.current.length > 0) { clearResumeTimers(); setResumeCount(null); }
+    if (pausedRef.current) persist('manual', 'paused', true);
+    else persist('away', 'in_progress', true);
   };
 
+  /** Voltou para o app: recalcula pelo relógio e pula para a fase certa. */
   const handleVisible = () => {
-    if (!persistEnabled || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
-    const away = awayRef.current;
-    if (!away) return;
-    awayRef.current = null;
-    if (!pausedRef.current) return;
-    const now = Date.now();
-    const st = resumeStatus({ pausedAt: pausedAtRef.current ?? away.at, reason: 'away' }, now, { awayMs: now - away.at });
-    if (st.kind === 'quick') { runResumeCountdown(false); return; }
-    const snap = currentSnapshot('away', now);
-    if (st.kind === 'expired' || !snap) {
-      if (sessionIdRef.current) void discardActiveTabata({ sessionId: sessionIdRef.current });
-      resetToIdle();
-      if (st.kind === 'expired') toast.info('Esse TABATA ficou parado mais de 24 h e foi encerrado.');
-      return;
-    }
-    setResumeOffer({ snapshot: snap, stale: st.stale, restore: false });
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    advanceByClock();
+    syncBeepTrack();
+  };
+
+  /** Saiu do Player pelo app (X / voltar): fica pausado para continuar depois pelo card. */
+  const handleLeave = () => {
+    if (!persistEnabled) return;
+    const p = phaseRef.current;
+    if (p === 'idle' || p === 'done') return;
+    clearResumeTimers();
+    if (!pausedRef.current) pause();
+    persist('manual', 'paused', true);
   };
 
   // Ouvintes fixos chamando sempre a versão mais nova das funções.
-  const lifecycleRef = useRef({ hidden: handleHidden, visible: handleVisible });
-  lifecycleRef.current = { hidden: handleHidden, visible: handleVisible };
+  const lifecycleRef = useRef({ hidden: handleHidden, visible: handleVisible, leave: handleLeave });
+  lifecycleRef.current = { hidden: handleHidden, visible: handleVisible, leave: handleLeave };
   useEffect(() => {
-    if (!persistEnabled) return;
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') lifecycleRef.current.hidden();
       else lifecycleRef.current.visible();
@@ -1128,16 +1181,58 @@ const TabataExecucao: React.FC = () => {
     window.addEventListener('pagehide', onHide);
     window.addEventListener('beforeunload', onHide);
     window.addEventListener('pageshow', onShow);
+    window.addEventListener('focus', onShow);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('beforeunload', onHide);
       window.removeEventListener('pageshow', onShow);
+      window.removeEventListener('focus', onShow);
       // Saiu do Player com o treino rodando (Fechar / voltar): fica pausado para continuar depois.
-      lifecycleRef.current.hidden();
+      lifecycleRef.current.leave();
       clearResumeTimers();
     };
-  }, [persistEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Faixa de bipes em segundo plano: a sessão que falta, a partir do ponto de agora.
+  // Refeita ao iniciar, retomar, pular ou reiniciar a rodada; troca natural de fase não mexe nela.
+  // Onde a voz gravada faz a contagem ("3, 2, 1…"), a faixa não repete os bipes 3-2-1.
+  const trackLive = phase !== 'idle' && phase !== 'done';
+  useEffect(() => {
+    if (!bgBeeps || !trackLive || muted) { stopBeepTrack(); return; }
+    if (paused) { pauseBeepTrack(); return; }
+    const list = stepsRef.current;
+    const seq = tabataPhaseSequence(list, phaseRef.current, stepIndexRef.current, phaseTotalSecondsRef.current);
+    if (!seq.length) return;
+    const voiceCounts = countdownMode(currentBank()) !== 'beep';
+    const { tones, durationSec } = segmentTones(seq.map((x, i) => ({
+      durSec: x.durSec,
+      countdown: i === 0
+        ? !voiceCountdownRef.current
+        : !(voiceCounts && x.phase !== 'work' && x.durSec >= COUNTDOWN_VOICE_AT),
+    })), Math.max(0, (Date.now() - phaseStartTimeRef.current) / 1000));
+    startBeepTrack({ tones, durationSec, meta: { title: 'TABATA Marombiew', artist: tabataRef.current?.title || 'TABATA' } });
+  }, [bgBeeps, trackLive, paused, muted, timelineEpoch]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { stopBeepTrack(); setBeepTrackHandlers(null); }, []);
+
+  // Tela bloqueada: título, fase atual e botões pausar/retomar.
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+  useEffect(() => {
+    setBeepTrackHandlers({
+      onPause: () => { if (!pausedRef.current) togglePauseRef.current(); },
+      onPlay: () => { if (pausedRef.current) togglePauseRef.current(); },
+    });
+  }, []);
+  useEffect(() => {
+    if (!trackOn) return;
+    const step = stepsRef.current[stepIndex];
+    const name = (step?.exercise.name || '').replace(/\*+/g, '').trim();
+    setBeepTrackMeta({
+      title: 'TABATA Marombiew',
+      artist: phase === 'prep' ? 'Fique pronto' : phase === 'work' ? `${roundLabel(step)}${name ? ` · ${name}` : ''}` : 'Descanso',
+    });
+  }, [trackOn, phase, stepIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retomada vinda da home no iPhone: o primeiro toque em qualquer lugar libera o som.
   const unlockRef = useRef(unlockAudio);
@@ -1154,7 +1249,7 @@ const TabataExecucao: React.FC = () => {
     if (navResume) {
       if (restoreSnapshot(navResume)) {
         unlockAudio();
-        runResumeCountdown(true);
+        if (!navResume.running) runResumeCountdown(true);
       }
       return;
     }
@@ -1443,6 +1538,7 @@ const TabataExecucao: React.FC = () => {
         <Button variant="outline" onClick={() => finish(true)} className="h-11 w-full rounded-2xl font-bold border-destructive/50 bg-tabata-panel text-destructive hover:text-destructive">
           <Square className="h-4 w-4 fill-current" /> Encerrar treino
         </Button>
+        <BackgroundBeepsSwitch checked={bgBeeps} onChange={toggleBgBeeps} />
       </div>
     </div>
   );
@@ -1493,6 +1589,7 @@ const TabataExecucao: React.FC = () => {
           </div>
         );
       })}
+      <BackgroundBeepsSwitch checked={bgBeeps} onChange={toggleBgBeeps} />
     </div>
   );
 
@@ -1533,6 +1630,10 @@ const TabataExecucao: React.FC = () => {
 
   const offerSnap = resumeOffer?.snapshot;
   const offerSecs = offerSnap ? restoredSecondsLeft(offerSnap) : 0;
+  // Sessão que seguiu rodando com o app minimizado/fechado: mostra onde ela está agora pelo relógio.
+  const offerLive = offerSnap?.running
+    ? projectTabataSnapshot(offerSnap, tabataPlayerSteps(offerSnap.markdown === navTabata?.rawMarkdown ? navTabata : parseTabata(offerSnap.markdown)))
+    : null;
   const resumeCard = resumeOffer && offerSnap && (
     <div
       className="absolute inset-0 z-40 flex items-center justify-center px-5 backdrop-blur-md animate-fade-in"
@@ -1549,13 +1650,19 @@ const TabataExecucao: React.FC = () => {
           </span>
           <h2 className="text-xl font-black">TABATA em andamento</h2>
           <p className="text-sm font-bold" data-testid="tabata-resume-where">
-            {offerSnap.title}, {snapshotLabel(offerSnap)}
+            {offerSnap.title}, {snapshotLabel(offerLive?.snapshot ?? offerSnap)}
           </p>
+          {offerLive ? (
+            <p className="text-[12px] text-tabata-soft">
+              {offerLive.finishedAt != null ? 'O tempo do TABATA já terminou · toque em Continuar para registrar' : 'Rodando pelo relógio'}
+            </p>
+          ) : (
           <p className="text-[12px] text-tabata-soft">
             Parou {stoppedAgoText(Date.now() - offerSnap.pausedAt)} · faltavam {offerSecs}s
             {offerSnap.phase === 'work' && offerSnap.exerciseName ? ` de ${offerSnap.exerciseName.toUpperCase()}` : offerSnap.phase === 'prep' ? ' para começar' : ' de descanso'}
           </p>
-          {resumeOffer.stale && (
+          )}
+          {resumeOffer.stale && !offerLive && (
             <p className="rounded-xl px-3 py-2 text-[12px] font-bold" style={{ color: toneColor('forte'), background: toneColor('forte', 0.12) }} data-testid="tabata-resume-stale">
               {STALE_WARMUP_TEXT}
             </p>

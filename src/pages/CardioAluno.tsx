@@ -14,6 +14,7 @@ import {
   type OptionStatus,
 } from '@/lib/cardioChooser';
 import { unlockPlayerAudio } from '@/lib/playerBeeper';
+import { primeBeepTrack } from '@/lib/backgroundBeepTrack';
 import { CardioScreen, IntensityBars, ModalityIcon } from '@/components/cardio/choice/CardioChoiceParts';
 
 type NavState = { conteudo?: string | null; planId?: string | null; selected?: number } | null;
@@ -51,6 +52,7 @@ const CardioAluno: React.FC = () => {
     if (!protocol) return;
     // Dentro do toque: libera os bipes no iPhone antes de abrir o player, que já começa no "Prepare-se".
     unlockPlayerAudio();
+    primeBeepTrack(); // libera também a faixa que toca com o app minimizado
     navigate('/cardio-execucao', { replace, state: { protocol, planId: data.planId, protocolIndex: i, autoStart: true } });
   };
 

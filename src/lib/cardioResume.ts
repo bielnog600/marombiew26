@@ -2,7 +2,8 @@
 // Mesmas regras do TABATA (15 s retoma sozinho, aviso após 2 h, abandona após 24 h),
 // reaproveitadas de tabataResume; aqui só muda o formato do retrato (fase do cardio).
 import type { CardioProtocol } from './cardioParser';
-import type { PauseReason } from './tabataResume';
+import { cardioPhaseSequence, locateByClock } from './cardioPlayerView';
+import { restoredPhaseStart as phaseStartOf, stoppedAgoText as stoppedAgo, type PauseReason } from './tabataResume';
 
 export {
   QUICK_RESUME_MS, STALE_WARMUP_TEXT, ABANDON_AFTER_MS, RESUME_COUNTDOWN_SECONDS,
@@ -38,6 +39,11 @@ export interface CardioSnapshot {
   savedAt: number;
   /** Qual sessão do plano (posição em protocols) — retratos antigos não têm. */
   protocolIndex?: number | null;
+  /**
+   * true = o cardio seguia RODANDO quando o retrato foi tirado (app minimizado/fechado):
+   * o tempo continua pelo relógio real a partir de `pausedAt`. Ausente/false = pausado.
+   */
+  running?: boolean;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -62,6 +68,7 @@ export interface CardioSnapshotInput {
   remainingMs: number; phaseTotalSeconds: number; startedAt: number; totalPauseMs: number;
   doneBlocks: Iterable<number>; pausedAt: number; reason: PauseReason;
   protocolIndex?: number | null;
+  running?: boolean;
 }
 
 export function buildCardioSnapshot(input: CardioSnapshotInput, now = Date.now()): CardioSnapshot | null {
@@ -90,7 +97,47 @@ export function buildCardioSnapshot(input: CardioSnapshotInput, now = Date.now()
     totalBlocks: blocks.length,
     savedAt: now,
     ...(Number.isInteger(input.protocolIndex) ? { protocolIndex: input.protocolIndex } : {}),
+    ...(input.running ? { running: true } : {}),
   };
+}
+
+/**
+ * Retrato "rodando" levado até agora pelo relógio real: em que fase o cardio está neste momento
+ * (o tempo com o app minimizado ou fechado conta). `finishedAt` = quando o roteiro terminou, se já passou do fim.
+ * Retrato pausado volta igual.
+ */
+export function projectCardioSnapshot(s: CardioSnapshot, now = Date.now()): { snapshot: CardioSnapshot; finishedAt: number | null } {
+  if (!s.running) return { snapshot: s, finishedAt: null };
+  const blocks = s.protocol.blocks;
+  const seq = cardioPhaseSequence(blocks, s.phase, s.blockIndex, s.phaseTotalSeconds);
+  if (!seq.length) return { snapshot: s, finishedAt: null };
+  const loc = locateByClock(seq.map(x => x.durSec), phaseStartOf(s), Math.max(now, s.pausedAt));
+  const at = seq[loc.index];
+  const done = new Set(s.doneBlocks);
+  for (let i = 0; i < loc.index; i++) if (seq[i].phase === 'block') done.add(seq[i].blockIndex);
+  if (loc.finishedAtMs != null && at.phase === 'block') done.add(at.blockIndex);
+  const stopAt = loc.finishedAtMs ?? Math.max(now, s.pausedAt);
+  return {
+    finishedAt: loc.finishedAtMs,
+    snapshot: {
+      ...s,
+      phase: at.phase,
+      blockIndex: at.blockIndex,
+      phaseTotalSeconds: at.durSec,
+      remainingMs: Math.max(0, at.durSec * 1000 - (stopAt - loc.startMs)),
+      doneBlocks: [...done].sort((a, b) => a - b),
+      pausedAt: stopAt,
+      blockName: at.phase === 'prep' ? 'Prepare-se' : (blocks[at.blockIndex]?.name || '').trim(),
+    },
+  };
+}
+
+/** Linha do card: "Fase 3 de 20 · Pico · rodando" / "parou há 3 min" / tempo concluído. */
+export function cardioCardWhere(s: CardioSnapshot, now = Date.now()): string {
+  const p = projectCardioSnapshot(s, now);
+  if (p.finishedAt != null) return 'Tempo do cardio concluído · toque em Continuar para registrar';
+  if (s.running) return `${cardioSnapshotLabel(p.snapshot)} · rodando`;
+  return `${cardioSnapshotLabel(s)} · parou ${stoppedAgo(Math.max(0, now - s.pausedAt))}`;
 }
 
 /** "Fase 3 de 20 · Pico forte" (ou "Prepare-se"). */

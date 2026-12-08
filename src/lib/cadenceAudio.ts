@@ -6,7 +6,7 @@
  */
 export type CadenceTone = 'beep' | 'beepAccent' | 'click' | 'clickAccent';
 
-const TONES: Record<CadenceTone, { freq: number; dur: number; vol: number; wave: 'sine' | 'square' }> = {
+export const CADENCE_TONES: Record<CadenceTone, { freq: number; dur: number; vol: number; wave: 'sine' | 'square' }> = {
   beep: { freq: 1000, dur: 0.05, vol: 0.18, wave: 'sine' },
   beepAccent: { freq: 1568, dur: 0.07, vol: 0.3, wave: 'sine' },
   click: { freq: 2600, dur: 0.012, vol: 0.16, wave: 'square' },
@@ -33,7 +33,7 @@ export function createCadenceAudio(getContext: () => AudioContext | null): Caden
       const c = getContext();
       if (!c || c.state !== 'running') return;
       try {
-        const t = TONES[tone];
+        const t = CADENCE_TONES[tone];
         const at = c.currentTime + Math.max(0, delayMs) / 1000 + 0.005;
         const osc = c.createOscillator();
         const gain = c.createGain();

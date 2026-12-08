@@ -1,7 +1,8 @@
 // TABATA em andamento — regras puras da pausa ao sair e da retomada (sem React, sem banco).
 // O Player grava um "retrato" do ponto exato (fase, passo, ms restantes, pausas) e decide,
 // ao voltar, entre retomar sozinho (saída rápida), mostrar o card Continuar ou encerrar.
-import type { PlayerPhase } from './tabataPlayerView';
+import { tabataPhaseSequence, type PlayerPhase } from './tabataPlayerView';
+import { locateByClock } from './cardioPlayerView';
 import type { TabataPlayerStep } from './tabataProgression';
 
 /** Voltou em até 15 s (ex.: trocar a música): retoma sozinho com 3, 2, 1. */
@@ -50,6 +51,11 @@ export interface TabataSnapshot {
   rounds: number;
   exerciseName: string;
   savedAt: number;
+  /**
+   * true = o TABATA seguia RODANDO quando o retrato foi tirado (app minimizado/fechado):
+   * o tempo continua pelo relógio real a partir de `pausedAt`. Ausente/false = pausado.
+   */
+  running?: boolean;
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -84,6 +90,7 @@ export interface SnapshotInput {
   doneSteps: Iterable<number>;
   pausedAt: number;
   reason: PauseReason;
+  running?: boolean;
 }
 
 /** Monta o retrato; null quando não há nada para retomar (antes de iniciar / já terminou). */
@@ -113,6 +120,45 @@ export function buildTabataSnapshot(input: SnapshotInput, now = Date.now()): Tab
     rounds: step ? step.block.exercises.length : 1,
     exerciseName: (step?.exercise.name || '').replace(/\*+/g, '').trim(),
     savedAt: now,
+    ...(input.running ? { running: true } : {}),
+  };
+}
+
+/**
+ * Retrato "rodando" levado até agora pelo relógio real (o tempo com o app minimizado ou fechado conta).
+ * `finishedAt` = quando o roteiro terminou, se o relógio já passou do fim. Retrato pausado volta igual.
+ */
+export function projectTabataSnapshot(
+  s: TabataSnapshot, steps: TabataPlayerStep[], now = Date.now(),
+): { snapshot: TabataSnapshot; finishedAt: number | null } {
+  if (!s.running) return { snapshot: s, finishedAt: null };
+  const seq = tabataPhaseSequence(steps, s.phase, s.stepIndex, s.phaseTotalSeconds);
+  if (!seq.length) return { snapshot: s, finishedAt: null };
+  const at0 = Math.max(now, s.pausedAt);
+  const loc = locateByClock(seq.map(x => x.durSec), restoredPhaseStart(s), at0);
+  const at = seq[loc.index];
+  const done = new Set(s.doneSteps);
+  for (let i = 0; i < loc.index; i++) if (seq[i].phase === 'work') done.add(seq[i].stepIndex);
+  if (at.phase !== 'work' && at.phase !== 'prep') done.add(at.stepIndex);
+  if (loc.finishedAtMs != null) done.add(at.stepIndex);
+  const step = steps[at.stepIndex];
+  const stopAt = loc.finishedAtMs ?? at0;
+  return {
+    finishedAt: loc.finishedAtMs,
+    snapshot: {
+      ...s,
+      phase: at.phase,
+      stepIndex: at.stepIndex,
+      phaseTotalSeconds: at.durSec,
+      remainingMs: Math.max(0, at.durSec * 1000 - (stopAt - loc.startMs)),
+      doneSteps: [...done].sort((a, b) => a - b),
+      pausedAt: stopAt,
+      blockNumber: step?.blockNumber ?? s.blockNumber,
+      isWarmup: step?.isWarmup ?? s.isWarmup,
+      round: step ? step.exerciseIndex + 1 : s.round,
+      rounds: step ? step.block.exercises.length : s.rounds,
+      exerciseName: (step?.exercise.name || s.exerciseName || '').replace(/\*+/g, '').trim(),
+    },
   };
 }
 
@@ -212,4 +258,12 @@ export function clearLocalTabataSnapshot(sessionId?: string, storage: StorageLik
     }
     storage?.removeItem(TABATA_RESUME_STORAGE_KEY);
   } catch { /* sem storage */ }
+}
+
+/** Linha do card: "Bloco 2 · Round 3/8 · rodando" / "parou há 3 min" / tempo concluído. */
+export function tabataCardWhere(s: TabataSnapshot, steps: TabataPlayerStep[], now = Date.now()): string {
+  const p = projectTabataSnapshot(s, steps, now);
+  if (p.finishedAt != null) return 'Tempo do TABATA concluído · toque em Continuar para registrar';
+  if (s.running) return `${snapshotLabel(p.snapshot)} · rodando`;
+  return `${snapshotLabel(s)} · parou ${stoppedAgoText(Math.max(0, now - s.pausedAt))}`;
 }

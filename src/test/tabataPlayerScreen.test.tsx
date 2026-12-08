@@ -216,34 +216,81 @@ describe('Player do TABATA — sair e voltar', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('sair 5 s pausa, salva o ponto e retoma sozinho com 3, 2, 1', async () => {
+  it('sair 5 s: o tempo NÃO para, guarda o ponto como rodando e segue pelo relógio', async () => {
     open();
     await flush();
     goToFirstRound();
     expect(screen.getByTestId('tabata-player-block')).toHaveTextContent('BLOCO 1 · RODADA 1/2');
     setVisible('hidden');
     const snap = localSnapshot();
-    expect(snap).toMatchObject({ phase: 'work', stepIndex: 1, remainingMs: 20000, reason: 'away', planId: 'plan-q' });
-    expect(writes.some(w => w.op === 'upsert' && w.row.status === 'paused' && w.row.id === snap.sessionId)).toBe(true);
+    expect(snap).toMatchObject({ phase: 'work', stepIndex: 1, remainingMs: 20000, reason: 'away', planId: 'plan-q', running: true });
+    expect(writes.some(w => w.op === 'upsert' && w.row.status === 'in_progress' && w.row.id === snap.sessionId)).toBe(true);
+    expect(writes.some(w => w.op === 'upsert' && w.row.status === 'paused')).toBe(false);
     await advance(5000);
     setVisible('visible');
-    expect(screen.getByTestId('tabata-resume-countdown')).toHaveTextContent('3');
-    expect(screen.queryByTestId('tabata-resume-card')).toBeNull();
-    await advance(1000);
-    expect(screen.getByTestId('tabata-resume-countdown')).toHaveTextContent('2');
-    await advance(2100);
+    await flush();
     expect(screen.queryByTestId('tabata-resume-countdown')).toBeNull();
+    expect(screen.queryByTestId('tabata-resume-card')).toBeNull();
+    expect(screen.queryByTestId('tabata-paused')).toBeNull();
     expect(screen.getByRole('button', { name: /^Pausar$/ })).toBeInTheDocument();
-    expect(screen.getByTestId('tabata-ring-seconds')).toHaveTextContent('20');
+    expect(screen.getByTestId('tabata-ring-seconds')).toHaveTextContent('15');
   });
 
-  it('sair 1 min mostra o card; Continuar fala "Tá preparado?", conta 3, 2, 1 e volta no mesmo round', async () => {
+  it('sair 25 s e 1 min: ao voltar já está na fase certa pelo relógio, sem card nem contagem', async () => {
     open();
     await flush();
     goToFirstRound();
     setVisible('hidden');
-    await advance(60_000);
+    vi.setSystemTime(Date.now() + 25_000); // app suspenso: nenhum timer rodou
     setVisible('visible');
+    await flush();
+    expect(screen.queryByTestId('tabata-resume-card')).toBeNull();
+    // 20 s de SKIPS + 5 s do descanso de 10 s
+    expect(screen.getByTestId('tabata-player-block')).toHaveTextContent('BLOCO 1 · RODADA 2/2');
+    expect(screen.getByTestId('tabata-next-card')).toHaveTextContent('BURPEES');
+    expect(screen.getByTestId('tabata-ring-seconds')).toHaveTextContent('5');
+    setVisible('hidden');
+    vi.setSystemTime(Date.now() + 35_000); // total 60 s: 20 + 10 + 20 + 10 s do descanso do bloco
+    setVisible('visible');
+    await flush();
+    expect(screen.getByTestId('tabata-block-transition')).toHaveTextContent('Bloco 1 concluído ✓');
+    expect(screen.getByRole('button', { name: /^Pausar$/ })).toBeInTheDocument();
+  });
+
+  it('app fechado com o TABATA rodando: ao reabrir continua pelo relógio (sem 3, 2, 1) na fase de agora', async () => {
+    const first = open();
+    await flush();
+    goToFirstRound();
+    setVisible('hidden');
+    const running = localStorage.getItem('marombiew:tabata_active_session')!;
+    first.unmount();
+    localStorage.setItem('marombiew:tabata_active_session', running); // app morto: ficou o retrato "rodando"
+    setVisible('visible');
+    vi.setSystemTime(Date.now() + 25_000);
+    open();
+    await flush();
+    const card = screen.getByTestId('tabata-resume-card');
+    expect(card).toHaveTextContent('Rodando pelo relógio');
+    expect(within(card).getByTestId('tabata-resume-where')).toHaveTextContent('Bloco 1 · Round 1/2');
+    fireEvent.click(within(card).getByRole('button', { name: /Continuar/ }));
+    await flush();
+    expect(screen.queryByTestId('tabata-resume-countdown')).toBeNull();
+    await advance(300);
+    expect(screen.getByTestId('tabata-next-card')).toHaveTextContent('BURPEES');
+    expect(Number(screen.getByTestId('tabata-ring-seconds').textContent)).toBeGreaterThanOrEqual(4);
+    expect(Number(screen.getByTestId('tabata-ring-seconds').textContent)).toBeLessThanOrEqual(5);
+  });
+
+  it('sair pelo X do Player pausa; Continuar fala "Tá preparado?", conta 3, 2, 1 e volta no mesmo round', async () => {
+    const first = open();
+    await flush();
+    goToFirstRound();
+    first.unmount();
+    expect(localSnapshot()).toMatchObject({ reason: 'manual' });
+    expect(localSnapshot().running).toBeUndefined();
+    await advance(60_000);
+    open();
+    await flush();
     const card = screen.getByTestId('tabata-resume-card');
     expect(card).toHaveTextContent('TABATA em andamento');
     expect(within(card).getByTestId('tabata-resume-where')).toHaveTextContent('TABATA QUINTA, Bloco 1 · Round 1/2');
@@ -330,11 +377,10 @@ describe('Player do TABATA — sair e voltar', () => {
     open();
     await flush();
     goToFirstRound();
-    setVisible('hidden');
+    click(/^Pausar$/);
     await advance(60_000);
-    setVisible('visible');
-    fireEvent.click(within(screen.getByTestId('tabata-resume-card')).getByRole('button', { name: /Continuar/ }));
-    await advance(4100);
+    fireEvent.click(within(screen.getByTestId('tabata-paused')).getByRole('button', { name: /Continuar/ }));
+    await flush();
     for (let i = 0; i < 12 && !screen.queryByTestId('tabata-done'); i++) click(/Avançar/);
     expect(screen.getByTestId('tabata-done')).toHaveTextContent('TABATA concluído');
     await flush();
@@ -348,7 +394,7 @@ describe('Player do TABATA — sair e voltar', () => {
     expect(saved.row.duration_seconds).toBeLessThan(30);
   });
 
-  it('pré-visualização do admin: sair não pausa nem grava nada', async () => {
+  it('pré-visualização do admin: sair não pausa nem grava nada (o tempo segue)', async () => {
     open({ preview: true });
     await flush();
     goToFirstRound();

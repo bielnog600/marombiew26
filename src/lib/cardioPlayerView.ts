@@ -176,3 +176,43 @@ export const EFFORT_LABELS = ['Muito fácil', 'Fácil', 'Moderado', 'Difícil', 
 export const effortLabel = (v: number | null | undefined) => (v && v >= 1 && v <= 5 ? EFFORT_LABELS[v - 1] : '');
 
 // ───────────────────────── Voz do Fabiew ─────────────────────────
+
+// ───────────────────────── Relógio real (app minimizado / fechado) ─────────────────────────
+
+export interface CardioClockPhase { phase: 'prep' | 'block'; blockIndex: number; durSec: number }
+
+/** Fases que faltam a partir da atual (a atual vem primeiro, com a duração que ela tem agora). */
+export function cardioPhaseSequence(
+  blocks: CardioBlock[], phase: CardioPhase, blockIndex: number, currentTotalSec: number,
+): CardioClockPhase[] {
+  if ((phase !== 'prep' && phase !== 'block') || !blocks.length) return [];
+  const out: CardioClockPhase[] = [{ phase, blockIndex: phase === 'prep' ? 0 : blockIndex, durSec: Math.max(0, currentTotalSec) }];
+  for (let i = phase === 'prep' ? 0 : blockIndex + 1; i < blocks.length; i++) {
+    out.push({ phase: 'block', blockIndex: i, durSec: dur(blocks[i]) });
+  }
+  return out;
+}
+
+export interface ClockLocation {
+  /** Posição na lista de fases. */
+  index: number;
+  /** Quando essa fase começou (ms do relógio). */
+  startMs: number;
+  /** Preenchido quando o relógio já passou do fim da última fase. */
+  finishedAtMs: number | null;
+}
+
+/**
+ * Onde o relógio está agora numa lista de fases seguidas: a primeira começou em `firstStartMs`
+ * e cada uma começa exatamente quando a anterior termina (o tempo fora do app conta).
+ */
+export function locateByClock(durationsSec: number[], firstStartMs: number, now: number): ClockLocation {
+  let start = firstStartMs;
+  for (let i = 0; i < durationsSec.length; i++) {
+    const end = start + Math.max(0, durationsSec[i]) * 1000;
+    if (now < end) return { index: i, startMs: start, finishedAtMs: null };
+    if (i === durationsSec.length - 1) return { index: i, startMs: start, finishedAtMs: end };
+    start = end;
+  }
+  return { index: 0, startMs: firstStartMs, finishedAtMs: firstStartMs };
+}

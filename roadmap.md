@@ -1,5 +1,12 @@
 # Roadmap
 
+## Cardio e TABATA com o app minimizado
+- [x] Tempo pelo relógio real (minimizar/bloquear/fechar não pausa; volta na fase certa; fim pelo relógio abre o Finalizar).
+- [x] Faixa de bipes em segundo plano com interruptor "Bipes com o app minimizado" (padrão ligado), Media Session, vibração e tela ligada.
+- [x] Testes automáticos (cardio, TABATA, faixa) e faixa tocando no Chromium.
+- [ ] Conferir em iPhone (Safari e app instalado) e Android de verdade — depende de um aparelho; não dá para testar daqui.
+- [ ] Notificação na troca de fase: não feita (o push atual é de lembretes por hora).
+
 ## Ajustes pequenos — descontos e retrospectiva
 - [x] Descontos somente em percentual, sem euros ou tetos visíveis; cálculos internos preservados.
 - [x] Prévia da retrospectiva na Minha Área para admin fora da janela; Níveis oculto quando todo o histórico é Bronze.

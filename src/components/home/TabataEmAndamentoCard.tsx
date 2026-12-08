@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Play, RotateCcw, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { parseTabata } from '@/lib/tabataParser';
 import { fetchExerciseImageByNames, getCachedExerciseImage, TABATA_FALLBACK_IMAGES } from '@/lib/homeHeroImages';
 import {
-  STALE_WARMUP_TEXT, resumeStatus, snapshotLabel, stoppedAgoText, type TabataSnapshot,
+  STALE_WARMUP_TEXT, resumeStatus, tabataCardWhere, type TabataSnapshot,
 } from '@/lib/tabataResume';
+import { tabataPlayerSteps } from '@/lib/tabataProgression';
+import { primeBeepTrack } from '@/lib/backgroundBeepTrack';
 import workoutHero from '@/assets/workout-hero.jpg';
 
 interface Props {
@@ -32,8 +34,13 @@ const TabataEmAndamentoCard: React.FC<Props> = ({ snapshot, onDiscard }) => {
   }, [snapshot.exerciseName]);
 
   const plan = () => parseTabata(snapshot.markdown);
+  const where = useMemo(
+    () => tabataCardWhere(snapshot, snapshot.running ? tabataPlayerSteps(parseTabata(snapshot.markdown)) : []),
+    [snapshot],
+  );
 
   const continuar = () => {
+    primeBeepTrack(); // dentro do toque: libera a faixa que toca com o app minimizado
     navigate('/tabata-execucao', { state: { tabata: plan(), planId: snapshot.planId, resumeSnapshot: snapshot } });
   };
   const recomecar = async () => {
@@ -65,12 +72,12 @@ const TabataEmAndamentoCard: React.FC<Props> = ({ snapshot, onDiscard }) => {
           <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">TABATA em andamento</p>
           <h3 className="text-base font-bold text-foreground mt-0.5 uppercase truncate">{snapshot.title || 'TABATA'}</h3>
           <p className="text-xs text-primary font-bold mt-0.5" data-testid="home-active-tabata-where">
-            {snapshotLabel(snapshot)} · parou {stoppedAgoText(status.stoppedMs)}
+            {where}
           </p>
         </div>
       </div>
       <CardContent className="p-3 space-y-2">
-        {status.stale && (
+        {status.stale && !snapshot.running && (
           <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">{STALE_WARMUP_TEXT}</p>
         )}
         <div className="flex gap-2">

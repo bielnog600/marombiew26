@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { normalizeCardioIntervals } from '@/lib/cardioIntervals';
@@ -161,5 +161,114 @@ describe('Execução do cardio — tela cheia', () => {
     open(); // esteira
     click(/Iniciar/); click(/Próxima fase/); click(/Próxima fase/);
     expect(screen.queryByTestId('cadence-band')).toBeNull();
+  });
+});
+
+// ───────────── Cardio com o app minimizado / fechado (o tempo nunca para) ─────────────
+
+let visibility: DocumentVisibilityState = 'visible';
+Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+const setVisible = (v: DocumentVisibilityState) => {
+  visibility = v;
+  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+};
+const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(20); });
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const KEY = 'marombiew:cardio_active_session';
+const localSnap = () => JSON.parse(localStorage.getItem(KEY) || 'null');
+
+describe('Cardio em segundo plano — tempo pelo relógio real', () => {
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: false }); visibility = 'visible'; });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const d = protocol.blocks.map(b => b.durationSec);
+
+  it('minimizar 2 min não pausa: guarda o ponto como rodando e, ao voltar, tempo e fase estão certos', async () => {
+    open();
+    await flush();
+    click(/Iniciar/);
+    await advance(10_300); // Prepare-se → fase 1
+    expect(screen.getByTestId('cardio-phase-count')).toHaveTextContent('Fase 1 de');
+    setVisible('hidden');
+    expect(localSnap()).toMatchObject({ phase: 'block', blockIndex: 0, running: true });
+    expect(writes.some(w => w.op === 'upsert' && w.row.status === 'paused')).toBe(false);
+    // App suspenso pelo iPhone: nenhum timer roda; passa o resto da fase 1 + 30 s da fase 2.
+    vi.setSystemTime(Date.now() + d[0] * 1000 + 30_000 - 300);
+    setVisible('visible');
+    await flush();
+    expect(screen.queryByTestId('cardio-resume-offer')).toBeNull();
+    expect(screen.queryByTestId('cardio-resume-countdown')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Pausar$/ })).toBeInTheDocument();
+    expect(screen.getByTestId('cardio-phase-count')).toHaveTextContent('Fase 2 de');
+    expect(screen.getByTestId('cardio-ring-time')).toHaveTextContent(`${Math.floor((d[1] - 30) / 60)}:${String((d[1] - 30) % 60).padStart(2, '0')}`);
+  });
+
+  it('pausar pelo botão é a única coisa que para o tempo', async () => {
+    open();
+    await flush();
+    click(/Iniciar/);
+    await advance(10_300);
+    click(/^Pausar$/);
+    const before = screen.getByTestId('cardio-ring-time').textContent;
+    setVisible('hidden');
+    expect(localSnap().running).toBeUndefined();
+    vi.setSystemTime(Date.now() + 120_000);
+    setVisible('visible');
+    await flush();
+    expect(screen.getByTestId('cardio-ring-time').textContent).toBe(before);
+    expect(screen.getByRole('button', { name: /^Retomar$/ })).toBeInTheDocument();
+  });
+
+  it('app fechado e reaberto: continua pelo relógio na fase de agora, sem contagem', async () => {
+    const first = open();
+    await flush();
+    click(/Iniciar/);
+    await advance(10_300);
+    setVisible('hidden');
+    const running = localStorage.getItem(KEY)!;
+    first.unmount();
+    localStorage.setItem(KEY, running); // app morto: ficou o retrato "rodando"
+    setVisible('visible');
+    vi.setSystemTime(Date.now() + d[0] * 1000 + d[1] * 1000 + 20_000 - 300);
+    open();
+    await flush();
+    const offer = screen.getByTestId('cardio-resume-offer');
+    expect(offer).toHaveTextContent('Fase 3 de');
+    expect(offer).toHaveTextContent('rodando');
+    fireEvent.click(screen.getByRole('button', { name: /Continuar/ }));
+    await flush();
+    expect(screen.queryByTestId('cardio-resume-countdown')).toBeNull();
+    await advance(300);
+    expect(screen.getByTestId('cardio-phase-count')).toHaveTextContent('Fase 3 de');
+    expect(screen.getByRole('button', { name: /^Pausar$/ })).toBeInTheDocument();
+  });
+
+  it('ficou fora até depois do fim: abre o Finalizar com a duração do cardio (não o tempo fora)', async () => {
+    open();
+    await flush();
+    click(/Iniciar/);
+    await advance(10_300);
+    setVisible('hidden');
+    const total = d.reduce((a, b) => a + b, 0);
+    vi.setSystemTime(Date.now() + total * 1000 + 3 * 60 * 60 * 1000);
+    setVisible('visible');
+    await flush();
+    await flush();
+    expect(screen.queryByTestId('cardio-player')).toBeNull();
+    const done = writes.filter(w => w.table === 'cardio_sessions' && w.op === 'upsert' && w.row.status === 'completed').pop()!.row;
+    expect(done.duration_seconds).toBeGreaterThanOrEqual(total + 9);
+    expect(done.duration_seconds).toBeLessThanOrEqual(total + 11);
+    expect(done.completed_blocks).toBe(d.length);
+  });
+
+  it('interruptor "Bipes com o app minimizado" aparece ligado e lembra quando desligado', async () => {
+    open();
+    await flush();
+    const sw = screen.getByRole('switch', { name: 'Bipes com o app minimizado' });
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('bg-beeps-switch')).toHaveTextContent('No iPhone pode abaixar a música enquanto toca.');
+    fireEvent.click(sw);
+    expect(localStorage.getItem('marombiew:bg-beeps')).toBe('off');
+    expect(screen.getByRole('switch', { name: 'Bipes com o app minimizado' })).toHaveAttribute('aria-checked', 'false');
   });
 });

@@ -17,6 +17,10 @@ type Props = {
   paused: boolean;
   /** Som do player desligado no topo: a cadência também fica muda. */
   playerMuted: boolean;
+  /** A faixa de bipes em segundo plano já toca a cadência: aqui só a luz (sem som duplicado). */
+  externalSound?: boolean;
+  /** Avisa o player quando o aluno muda o ritmo/som (a faixa em segundo plano é refeita). */
+  onPrefsChange?: (prefs: CadencePrefs) => void;
   /** Só para testes. */
   audioFactory?: () => CadenceAudio;
 };
@@ -24,7 +28,7 @@ type Props = {
 const LONG_PRESS_MS = 550;
 
 /** Faixa de cadência da bike: luz no ritmo, "70 rpm", barrinhas 1-2-3-4, mudo e configuração. */
-const CadenceBand: React.FC<Props> = ({ rpm, anchorMs, blockEndMs, paused, playerMuted, audioFactory }) => {
+const CadenceBand: React.FC<Props> = ({ rpm, anchorMs, blockEndMs, paused, playerMuted, externalSound, onPrefsChange, audioFactory }) => {
   const [prefs, setPrefsState] = useState<CadencePrefs>(() => readCadencePrefs());
   const [beat, setBeat] = useState<ScheduledBeat | null>(null);
   const [flash, setFlash] = useState(false);
@@ -35,9 +39,12 @@ const CadenceBand: React.FC<Props> = ({ rpm, anchorMs, blockEndMs, paused, playe
   const onBeatRef = useRef<(b: ScheduledBeat) => void>(() => {});
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
+  const externalRef = useRef(!!externalSound);
+  externalRef.current = !!externalSound;
+  useEffect(() => { if (externalSound) audio.cancelAll(); }, [externalSound]); // eslint-disable-line react-hooks/exhaustive-deps
 
   onBeatRef.current = (b) => {
-    if (b.sound) {
+    if (b.sound && !externalRef.current) {
       const s = prefsRef.current.sound;
       if (s !== 'mute') audio.play(cadenceToneFor(s, b.accent), b.delayMs);
     }
@@ -83,7 +90,7 @@ const CadenceBand: React.FC<Props> = ({ rpm, anchorMs, blockEndMs, paused, playe
 
   useEffect(() => () => { scheduler.stop(); audio.cancelAll(); clearFlashes(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setPrefs = (p: CadencePrefs) => { setPrefsState(p); writeCadencePrefs(p); };
+  const setPrefs = (p: CadencePrefs) => { setPrefsState(p); writeCadencePrefs(p); onPrefsChange?.(p); };
 
   // Toque longo na faixa abre a configuração.
   const pressTimer = useRef<number | null>(null);

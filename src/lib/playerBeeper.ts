@@ -4,7 +4,7 @@ import { setAmbientAudioSession, vibrateCue } from './ambientAudio';
 
 export type BeepKind = 'countdown' | 'transition';
 
-const TONE: Record<BeepKind, { freq: number; dur: number; vol: number }> = {
+export const PLAYER_TONES: Record<BeepKind, { freq: number; dur: number; vol: number }> = {
   countdown: { freq: 880, dur: 0.14, vol: 0.3 },
   transition: { freq: 1320, dur: 0.36, vol: 0.32 },
 };
@@ -56,7 +56,7 @@ export function createPlayerBeeper(isMuted: () => boolean): PlayerBeeper {
     unlock: unlockPlayerAudio,
     beep(kind) {
       if (isMuted()) return;
-      const t = TONE[kind];
+      const t = PLAYER_TONES[kind];
       vibrateCue(kind === 'transition' ? [120, 60, 120] : 60);
       const c = audioCtx();
       if (c) {

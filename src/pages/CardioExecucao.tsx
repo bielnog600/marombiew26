@@ -18,15 +18,15 @@ import { shortCardioTitle } from '@/lib/cardioChooser';
 import { toneColor, type PhaseTone } from '@/lib/tabataPlayerView';
 import { PhaseChip } from '@/components/tabata/player/TabataPlayerParts';
 import {
-  CARDIO_PREP_SECONDS, NEXT_CARD_SECONDS, blockParams, bikePositionCue, blockTag, blockTone, cardioElapsed, cardioSegments,
+  CARDIO_PREP_SECONDS, NEXT_CARD_SECONDS, blockParams, bikePositionCue, blockTag, blockTone, cardioElapsed, cardioPhaseSequence, cardioSegments,
   estimateCardioKcal, nextPhaseText, phaseCountLabel, phaseToneFor, totalBlocksSeconds,
   type CardioPhase,
 } from '@/lib/cardioPlayerView';
 import { createPlayerBeeper, type PlayerBeeper } from '@/lib/playerBeeper';
 import {
-  RESUME_COUNTDOWN_SECONDS, STALE_WARMUP_TEXT, activeSeconds, buildCardioSnapshot, cardioSnapshotLabel,
+  RESUME_COUNTDOWN_SECONDS, STALE_WARMUP_TEXT, activeSeconds, buildCardioSnapshot, cardioCardWhere,
   cardioSnapshotMatches, clearLocalCardioSnapshot, isCardioSnapshot, readLocalCardioSnapshot, restoredPhaseStart,
-  restoredSecondsLeft, resumeStatus, stoppedAgoText, writeLocalCardioSnapshot,
+  restoredSecondsLeft, resumeStatus, writeLocalCardioSnapshot,
   type CardioSnapshot, type PauseReason,
 } from '@/lib/cardioResume';
 import {
@@ -36,7 +36,16 @@ import {
 import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import CardioFinishScreen, { type CardioFinishValues } from '@/components/cardio/CardioFinishScreen';
 import CadenceBand from '@/components/cardio/CadenceBand';
-import { bikeCadenceRpm } from '@/lib/cadenceMetronome';
+import { bikeCadenceRpm, readCadencePrefs, type CadencePrefs } from '@/lib/cadenceMetronome';
+import BackgroundBeepsSwitch from '@/components/cardio/BackgroundBeepsSwitch';
+import {
+  onBeepTrackChange, pauseBeepTrack, primeBeepTrack, readBgBeepsEnabled, segmentTones, setBeepTrackHandlers,
+  setBeepTrackMeta, startBeepTrack, stopBeepTrack, syncBeepTrack, writeBgBeepsEnabled,
+} from '@/lib/backgroundBeepTrack';
+import { vibrateCue } from '@/lib/ambientAudio';
+
+/** Fase que terminou há mais que isso (voltou do segundo plano): pula sem bipe até a fase certa. */
+const LATE_PHASE_MS = 1500;
 
 type ResumeOffer = { snapshot: CardioSnapshot; stale: boolean; restore: boolean };
 
@@ -137,12 +146,27 @@ const CardioExecucao: React.FC = () => {
   const sessionStartRef = useRef<number | null>(null);
   const studentIdRef = useRef<string | null>(null);
   const uidPromiseRef = useRef<Promise<string | null> | null>(null);
-  const awayRef = useRef<{ at: number } | null>(null);
   const resumeTimersRef = useRef<number[]>([]);
   const lastRemoteSaveRef = useRef(0);
   const beeperRef = useRef<PlayerBeeper | null>(null);
   const lastBeepedRef = useRef(-1);
   mutedRef.current = muted;
+
+  // ───────── Bipes com o app minimizado (faixa de áudio da sessão que falta) ─────────
+  const [bgBeeps, setBgBeeps] = useState<boolean>(() => readBgBeepsEnabled());
+  const [trackOn, setTrackOn] = useState(false);
+  const trackOnRef = useRef(false);
+  trackOnRef.current = trackOn;
+  /** Sobe quando o aluno pula/volta de fase: a faixa é refeita a partir do ponto novo. */
+  const [timelineEpoch, setTimelineEpoch] = useState(0);
+  const bumpTimeline = () => setTimelineEpoch(n => n + 1);
+  const [cadencePrefs, setCadencePrefs] = useState<CadencePrefs>(() => readCadencePrefs());
+  useEffect(() => onBeepTrackChange(setTrackOn), []);
+  const toggleBgBeeps = (on: boolean) => {
+    writeBgBeepsEnabled(on);
+    setBgBeeps(on);
+    if (on) primeBeepTrack(); // dentro do toque: libera o <audio> no iPhone
+  };
 
   // ───────── Zonas Karvonen do aluno (bpm de cada fase) ─────────
   const [hrZones, setHrZones] = useState<Array<{ zona: string; min: number; max: number }>>([]);
@@ -206,8 +230,12 @@ const CardioExecucao: React.FC = () => {
     beeperRef.current = createPlayerBeeper(() => mutedRef.current);
     return () => { beeperRef.current?.dispose(); };
   }, []);
-  const beep = (kind: 'countdown' | 'transition') => beeperRef.current?.beep(kind);
-  const unlockAudio = () => { beeperRef.current?.unlock(); };
+  const beep = (kind: 'countdown' | 'transition') => {
+    // Com a faixa tocando ela é a única fonte dos bipes: aqui só a vibração (Android).
+    if (trackOnRef.current) { if (!mutedRef.current) vibrateCue(kind === 'transition' ? [120, 60, 120] : 60); return; }
+    beeperRef.current?.beep(kind);
+  };
+  const unlockAudio = () => { beeperRef.current?.unlock(); primeBeepTrack(); };
 
   useEffect(() => {
     if (!persistEnabled) return;
@@ -243,9 +271,9 @@ const CardioExecucao: React.FC = () => {
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVis); };
   }, [paused, phase, phaseStartTime, phaseTotalSeconds]);
 
-  const startPhase = (next: 'prep' | 'block', index: number, secs: number) => {
-    const now = Date.now();
-    const list = protocolRef.current?.blocks ?? [];
+  /** `startAt`: a fase começa exatamente quando a anterior terminou (relógio real, sem deriva). */
+  const startPhase = (next: 'prep' | 'block', index: number, secs: number, startAt = Date.now()) => {
+    const now = startAt;
     phaseRef.current = next;
     blockIndexRef.current = index;
     phaseStartRef.current = now;
@@ -265,17 +293,17 @@ const CardioExecucao: React.FC = () => {
     setDoneBlocks([...doneRef.current]);
   };
 
-  const sessionDuration = () => {
-    const now = Date.now();
+  const sessionDuration = (now = Date.now()) => {
     const pause = totalPauseMsRef.current + (pausedAtRef.current ? now - pausedAtRef.current : 0);
     return activeSeconds(sessionStartRef.current ?? now, pause, now);
   };
 
-  const finishSession = () => {
+  /** `endAt`: o roteiro terminou nesse horário (com o app minimizado/fechado), não agora. */
+  const finishSession = (endAt?: number) => {
     clearResumeTimers();
     setResumeCount(null);
     if (pausedAtRef.current) { totalPauseMsRef.current += Date.now() - pausedAtRef.current; pausedAtRef.current = null; }
-    const durationSec = Math.max(1, sessionDuration());
+    const durationSec = Math.max(1, sessionDuration(endAt));
     pausedRef.current = false;
     setPaused(false);
     phaseRef.current = 'done';
@@ -300,21 +328,39 @@ const CardioExecucao: React.FC = () => {
     }
   };
 
-  const goNext = (from = phaseRef.current, index = blockIndexRef.current) => {
+  const goNext = (
+    from = phaseRef.current, index = blockIndexRef.current, opts: { startAt?: number; silent?: boolean } = {},
+  ) => {
     const list = protocolRef.current?.blocks ?? [];
     if (!list.length || from === 'idle' || from === 'done') return;
-    if (from === 'prep') { beep('transition'); startPhase('block', 0, list[0].durationSec); return; }
+    const cue = () => { if (!opts.silent) beep('transition'); };
+    if (from === 'prep') { cue(); startPhase('block', 0, list[0].durationSec, opts.startAt); return; }
     markDone(index);
-    if (index >= list.length - 1) { beep('transition'); finishSession(); return; }
-    beep('transition');
-    startPhase('block', index + 1, list[index + 1].durationSec);
+    if (index >= list.length - 1) { cue(); finishSession(opts.startAt); return; }
+    cue();
+    startPhase('block', index + 1, list[index + 1].durationSec, opts.startAt);
+  };
+
+  /**
+   * Anda pelo relógio real: cada fase começa quando a anterior terminou. Se o app ficou minimizado
+   * ou fechado, pula direto (sem bipes) para a fase em que o aluno está agora — ou termina o cardio.
+   */
+  const advanceByClock = () => {
+    for (let guard = 0; guard < 5000; guard++) {
+      const p = phaseRef.current;
+      if (p === 'idle' || p === 'done' || pausedRef.current) return;
+      const endAt = phaseStartRef.current + phaseTotalRef.current * 1000;
+      const now = Date.now();
+      if (now < endAt) return;
+      goNext(p, blockIndexRef.current, { startAt: endAt, silent: now - endAt > LATE_PHASE_MS });
+    }
   };
 
   // Fim da fase
   useEffect(() => {
     if (phase === 'idle' || phase === 'done' || paused || secondsLeft > 0) return;
     if (phaseRef.current !== phase || blockIndexRef.current !== blockIndex) return;
-    goNext(phase, blockIndex);
+    advanceByClock();
   }, [secondsLeft, phase, paused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Bipes 3-2-1 no fim de cada fase
@@ -353,8 +399,8 @@ const CardioExecucao: React.FC = () => {
     clearResumeTimers();
     setResumeCount(null);
     setResumeOffer(null);
-    awayRef.current = null;
     lastRemoteSaveRef.current = 0;
+    bumpTimeline();
     doneRef.current = new Set();
     setDoneBlocks([]);
     totalPauseMsRef.current = 0;
@@ -375,7 +421,6 @@ const CardioExecucao: React.FC = () => {
 
   const togglePause = () => {
     unlockAudio();
-    awayRef.current = null;
     if (pausedRef.current) { resume(); persist('away', 'in_progress', true); }
     else { pause(); persist('manual', 'paused', true); }
   };
@@ -384,6 +429,7 @@ const CardioExecucao: React.FC = () => {
     unlockAudio();
     if (pausedRef.current) resume();
     goNext();
+    bumpTimeline();
   };
 
   const skipPrev = () => {
@@ -399,6 +445,7 @@ const CardioExecucao: React.FC = () => {
       startPhase('block', i - 1, list[i - 1].durationSec);
     } else if (p === 'block') startPhase('block', 0, list[0].durationSec);
     else if (p === 'prep') startPhase('prep', 0, CARDIO_PREP_SECONDS);
+    bumpTimeline();
   };
 
   const toggleMute = () => {
@@ -421,6 +468,8 @@ const CardioExecucao: React.FC = () => {
       phaseTotalSeconds: phaseTotalRef.current, startedAt: sessionStartRef.current ?? now,
       totalPauseMs: totalPauseMsRef.current, doneBlocks: doneRef.current, pausedAt, reason,
       protocolIndex: protocolIndexRef.current,
+      // Rodando: o retrato continua pelo relógio real se o app for minimizado ou fechado.
+      running: !pausedRef.current,
     }, now);
   };
 
@@ -449,7 +498,6 @@ const CardioExecucao: React.FC = () => {
   function runResumeCountdown(withLead: boolean) {
     clearResumeTimers();
     setResumeOffer(null);
-    awayRef.current = null;
     let lead = 0;
     if (withLead) { lead = 600; setResumeCount(0); }
     const at = (ms: number, fn: () => void) => { resumeTimersRef.current.push(window.setTimeout(fn, ms)); };
@@ -480,7 +528,9 @@ const CardioExecucao: React.FC = () => {
     doneRef.current = new Set(snap.doneBlocks);
     setDoneBlocks([...doneRef.current]);
     totalPauseMsRef.current = snap.totalPauseMs;
-    pausedAtRef.current = snap.pausedAt;
+    // Retrato "rodando": o relógio não parou — o player entra andando e pula para a fase de agora.
+    const live = snap.running === true;
+    pausedAtRef.current = live ? null : snap.pausedAt;
     setFinishInfo(null);
     const startAt = restoredPhaseStart(snap);
     phaseRef.current = snap.phase;
@@ -488,14 +538,15 @@ const CardioExecucao: React.FC = () => {
     phaseStartRef.current = startAt;
     phaseTotalRef.current = snap.phaseTotalSeconds;
     lastRemoteSaveRef.current = 0;
-    pausedRef.current = true;
+    pausedRef.current = !live;
     setPhase(snap.phase);
     setBlockIndex(snap.blockIndex);
     setPhaseTotalSeconds(snap.phaseTotalSeconds);
     setSecondsLeft(restoredSecondsLeft(snap));
     setFraction(snap.phaseTotalSeconds > 0 ? snap.remainingMs / (snap.phaseTotalSeconds * 1000) : 0);
     setPhaseStartTime(startAt);
-    setPaused(true);
+    setPaused(!live);
+    bumpTimeline();
     return true;
   };
 
@@ -503,7 +554,6 @@ const CardioExecucao: React.FC = () => {
     clearResumeTimers();
     setResumeCount(null);
     setResumeOffer(null);
-    awayRef.current = null;
     pausedAtRef.current = null;
     sessionIdRef.current = null;
     pausedRef.current = false;
@@ -525,7 +575,9 @@ const CardioExecucao: React.FC = () => {
       toast.error('Não deu para retomar esse cardio. Comece de novo.');
       return;
     }
-    runResumeCountdown(true);
+    // Rodando pelo relógio: já entra na fase de agora, sem contagem. Pausado: 3, 2, 1 e segue.
+    if (offer.snapshot.running && offer.restore) setResumeOffer(null);
+    else runResumeCountdown(true);
   };
   const restartFromOffer = () => {
     const offer = resumeOffer;
@@ -545,44 +597,36 @@ const CardioExecucao: React.FC = () => {
     if (!navProtocol) navigate(-1);
   };
 
+  /** App minimizado, tela bloqueada ou app fechado: o tempo NÃO para — só guarda o ponto para continuar pelo relógio. */
   const handleHidden = () => {
     if (!persistEnabled) return;
     const p = phaseRef.current;
     if (p === 'idle' || p === 'done') return;
-    const counting = resumeTimersRef.current.length > 0;
-    if (counting) { clearResumeTimers(); setResumeCount(null); }
-    if (!pausedRef.current || counting || awayRef.current) {
-      if (!pausedRef.current) pause();
-      awayRef.current = { at: Date.now() };
-      persist('away', 'paused', true);
-    } else {
-      persist('manual', 'paused', true);
-    }
+    if (resumeTimersRef.current.length > 0) { clearResumeTimers(); setResumeCount(null); }
+    if (pausedRef.current) persist('manual', 'paused', true);
+    else persist('away', 'in_progress', true);
   };
 
+  /** Voltou para o app: recalcula pelo relógio e pula para a fase certa. */
   const handleVisible = () => {
-    if (!persistEnabled || document.visibilityState === 'hidden') return;
-    const away = awayRef.current;
-    if (!away) return;
-    awayRef.current = null;
-    if (!pausedRef.current) return;
-    const now = Date.now();
-    const st = resumeStatus({ pausedAt: pausedAtRef.current ?? away.at, reason: 'away' }, now, { awayMs: now - away.at });
-    if (st.kind === 'quick') { runResumeCountdown(false); return; }
-    const snap = currentSnapshot('away', now);
-    if (st.kind === 'expired' || !snap) {
-      if (sessionIdRef.current) void discardActiveCardio({ sessionId: sessionIdRef.current });
-      resetToIdle();
-      if (st.kind === 'expired') toast.info('Esse cardio ficou parado mais de 24 h e foi encerrado.');
-      return;
-    }
-    setResumeOffer({ snapshot: snap, stale: st.stale, restore: false });
+    if (document.visibilityState === 'hidden') return;
+    advanceByClock();
+    syncBeepTrack();
   };
 
-  const lifecycleRef = useRef({ hidden: handleHidden, visible: handleVisible });
-  lifecycleRef.current = { hidden: handleHidden, visible: handleVisible };
-  useEffect(() => {
+  /** Saiu do Player pelo app (X / voltar): fica pausado para continuar depois pelo card. */
+  const handleLeave = () => {
     if (!persistEnabled) return;
+    const p = phaseRef.current;
+    if (p === 'idle' || p === 'done') return;
+    clearResumeTimers();
+    if (!pausedRef.current) pause();
+    persist('manual', 'paused', true);
+  };
+
+  const lifecycleRef = useRef({ hidden: handleHidden, visible: handleVisible, leave: handleLeave });
+  lifecycleRef.current = { hidden: handleHidden, visible: handleVisible, leave: handleLeave };
+  useEffect(() => {
     const onVisibility = () => (document.visibilityState === 'hidden' ? lifecycleRef.current.hidden() : lifecycleRef.current.visible());
     const onHide = () => lifecycleRef.current.hidden();
     const onShow = () => lifecycleRef.current.visible();
@@ -590,15 +634,53 @@ const CardioExecucao: React.FC = () => {
     window.addEventListener('pagehide', onHide);
     window.addEventListener('beforeunload', onHide);
     window.addEventListener('pageshow', onShow);
+    window.addEventListener('focus', onShow);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('beforeunload', onHide);
       window.removeEventListener('pageshow', onShow);
-      lifecycleRef.current.hidden();
+      window.removeEventListener('focus', onShow);
+      lifecycleRef.current.leave();
       clearResumeTimers();
     };
-  }, [persistEnabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Faixa de bipes em segundo plano: a sessão que falta, a partir do ponto de agora.
+  // É refeita ao iniciar, retomar, pular/voltar fase ou mudar a cadência; troca natural de fase não mexe nela.
+  const trackLive = phase === 'prep' || phase === 'block';
+  useEffect(() => {
+    if (!bgBeeps || !trackLive || muted) { stopBeepTrack(); return; }
+    if (paused) { pauseBeepTrack(); return; }
+    const p = protocolRef.current;
+    if (!p) return;
+    const seq = cardioPhaseSequence(p.blocks, phaseRef.current, blockIndexRef.current, phaseTotalRef.current);
+    if (!seq.length) return;
+    const { tones, durationSec } = segmentTones(seq.map(x => {
+      const rpm = x.phase === 'block' ? bikeCadenceRpm(p.blocks[x.blockIndex], p.modality) : null;
+      return { durSec: x.durSec, cadence: rpm ? { rpm, mode: cadencePrefs.mode, sound: cadencePrefs.sound } : null };
+    }), Math.max(0, (Date.now() - phaseStartRef.current) / 1000));
+    startBeepTrack({ tones, durationSec, meta: { title: 'Cardio Marombiew', artist: shortCardioTitle(p) } });
+  }, [bgBeeps, trackLive, paused, muted, timelineEpoch, cadencePrefs.mode, cadencePrefs.sound]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { stopBeepTrack(); setBeepTrackHandlers(null); }, []);
+
+  // Tela bloqueada: título, fase atual e botões pausar/retomar.
+  const togglePauseRef = useRef(togglePause);
+  togglePauseRef.current = togglePause;
+  useEffect(() => {
+    setBeepTrackHandlers({
+      onPause: () => { if (!pausedRef.current) togglePauseRef.current(); },
+      onPlay: () => { if (pausedRef.current) togglePauseRef.current(); },
+    });
+  }, []);
+  useEffect(() => {
+    if (!trackOn || !protocol) return;
+    const b = blocks[blockIndex];
+    setBeepTrackMeta({
+      title: 'Cardio Marombiew',
+      artist: phase === 'prep' ? 'Prepare-se' : `${phaseCountLabel(blockIndex, blocks.length)}${b?.name ? ` · ${b.name}` : ''} · ${mmss(b?.durationSec ?? 0)}`,
+    });
+  }, [trackOn, phase, blockIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Retomada vinda da home no iPhone: o primeiro toque libera o som.
   const unlockRef = useRef(unlockAudio);
@@ -615,7 +697,7 @@ const CardioExecucao: React.FC = () => {
     if (autoStart && navProtocol && !navResume) { unlockAudio(); start(); return; }
     if (!persistEnabled || !navProtocol) return;
     if (navResume) {
-      if (restoreSnapshot(navResume)) { unlockAudio(); runResumeCountdown(true); }
+      if (restoreSnapshot(navResume)) { unlockAudio(); if (!navResume.running) runResumeCountdown(true); }
       return;
     }
     let off = false;
@@ -763,6 +845,7 @@ const CardioExecucao: React.FC = () => {
                 </div>
               ))}
             </div>
+            <BackgroundBeepsSwitch checked={bgBeeps} onChange={toggleBgBeeps} />
           </div>
         )}
 
@@ -840,6 +923,7 @@ const CardioExecucao: React.FC = () => {
                 )}
               </div>
             )}
+            <BackgroundBeepsSwitch checked={bgBeeps} onChange={toggleBgBeeps} />
           </div>
         )}
       </main>
@@ -862,6 +946,8 @@ const CardioExecucao: React.FC = () => {
                 blockEndMs={phaseStartTime + phaseTotalSeconds * 1000}
                 paused={paused}
                 playerMuted={muted}
+                externalSound={trackOn}
+                onPrefsChange={setCadencePrefs}
               />
             )}
             <div className="flex items-center justify-center gap-6">
@@ -890,7 +976,7 @@ const CardioExecucao: React.FC = () => {
           <div className="w-full max-w-sm rounded-2xl bg-tabata-panel border border-tabata-border p-5 space-y-3 text-center">
             <p className="text-lg font-black">Finalizar o cardio agora?</p>
             <p className="text-sm text-tabata-soft">{doneBlocks.length} de {blocks.length} fases feitas.</p>
-            <Button onClick={finishSession} className="h-12 w-full rounded-2xl font-black uppercase bg-tabata-brand text-tabata-bg hover:bg-tabata-brand/90">
+            <Button onClick={() => finishSession()} className="h-12 w-full rounded-2xl font-black uppercase bg-tabata-brand text-tabata-bg hover:bg-tabata-brand/90">
               Finalizar
             </Button>
             <Button variant="ghost" onClick={() => setConfirmFinish(false)} className="h-10 w-full rounded-2xl text-tabata-soft">
@@ -908,9 +994,9 @@ const CardioExecucao: React.FC = () => {
             </span>
             <p className="text-lg font-black leading-tight">Cardio em andamento — {resumeOffer.snapshot.title}</p>
             <p className="text-[12px] text-tabata-soft">
-              {cardioSnapshotLabel(resumeOffer.snapshot)} · parou {stoppedAgoText(Math.max(0, Date.now() - resumeOffer.snapshot.pausedAt))}
+              {cardioCardWhere(resumeOffer.snapshot)}
             </p>
-            {resumeOffer.stale && <p className="rounded-lg bg-tabata-brand/10 px-3 py-2 text-xs font-semibold text-tabata-brand">{STALE_WARMUP_TEXT}</p>}
+            {resumeOffer.stale && !resumeOffer.snapshot.running && <p className="rounded-lg bg-tabata-brand/10 px-3 py-2 text-xs font-semibold text-tabata-brand">{STALE_WARMUP_TEXT}</p>}
             <Button onPointerDown={unlockAudio} onClick={continueFromOffer} className="h-12 w-full rounded-2xl font-black uppercase bg-tabata-brand text-tabata-bg hover:bg-tabata-brand/90">
               <Play className="h-4 w-4 mr-1 fill-current" /> Continuar
             </Button>

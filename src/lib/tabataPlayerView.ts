@@ -216,3 +216,43 @@ export function transitionChip(from: TabataIntensity, to: TabataIntensity): stri
 }
 
 // A voz do Fabiew (momentos, variações e frequência) fica em tabataVoiceCues.ts.
+
+// ───────────────────────── Relógio real (app minimizado / fechado) ─────────────────────────
+
+export interface TabataClockPhase { phase: Exclude<PlayerPhase, 'idle' | 'done'>; stepIndex: number; durSec: number }
+
+/**
+ * Fases que faltam a partir da atual, na mesma ordem em que o Player anda:
+ * fique pronto → exercício → descanso (ou descanso do bloco) → próximo exercício…
+ * Passo sem pausa emenda direto no próximo exercício.
+ */
+export function tabataPhaseSequence(
+  steps: TabataPlayerStep[], phase: PlayerPhase, stepIndex: number, currentTotalSec: number,
+): TabataClockPhase[] {
+  if (phase === 'idle' || phase === 'done' || !steps.length) return [];
+  const out: TabataClockPhase[] = [{ phase, stepIndex, durSec: Math.max(0, currentTotalSec) }];
+  let p: PlayerPhase = phase;
+  let i = stepIndex;
+  for (let guard = 0; guard < steps.length * 2 + 4; guard++) {
+    if (p === 'prep') {
+      p = 'work';
+    } else if (p === 'work') {
+      if (i >= steps.length - 1) break;
+      const pause = pauseAfter(steps, i);
+      if (pause > 0) {
+        const lastInBlock = steps[i].exerciseIndex === steps[i].block.exercises.length - 1;
+        p = lastInBlock ? 'block_rest' : 'rest';
+        out.push({ phase: p, stepIndex: i, durSec: pause });
+        continue;
+      }
+      i += 1;
+    } else {
+      if (i >= steps.length - 1) break;
+      i += 1;
+      p = 'work';
+    }
+    if (!steps[i]) break;
+    out.push({ phase: 'work', stepIndex: i, durSec: Math.max(0, Number(steps[i].exercise.workSeconds) || 0) });
+  }
+  return out;
+}

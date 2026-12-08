@@ -4,7 +4,9 @@ import { Play, RotateCcw, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { fetchExerciseImageByNames, getCachedExerciseImage, CARDIO_IMAGE_BY_MODALITY } from '@/lib/homeHeroImages';
-import { STALE_WARMUP_TEXT, cardioSnapshotLabel, resumeStatus, stoppedAgoText, type CardioSnapshot } from '@/lib/cardioResume';
+import { STALE_WARMUP_TEXT, cardioCardWhere, resumeStatus, type CardioSnapshot } from '@/lib/cardioResume';
+import { primeBeepTrack } from '@/lib/backgroundBeepTrack';
+import { unlockPlayerAudio } from '@/lib/playerBeeper';
 import { shortCardioTitle } from '@/lib/cardioChooser';
 import workoutHero from '@/assets/workout-hero.jpg';
 
@@ -29,9 +31,14 @@ const CardioEmAndamentoCard: React.FC<Props> = ({ snapshot, onDiscard }) => {
     return () => { cancelled = true; };
   }, [modality]);
 
-  const continuar = () => navigate('/cardio-execucao', {
-    state: { protocol: snapshot.protocol, planId: snapshot.planId, resumeSnapshot: snapshot },
-  });
+  const continuar = () => {
+    // Dentro do toque: libera os bipes (e a faixa que toca com o app minimizado) no iPhone.
+    unlockPlayerAudio();
+    primeBeepTrack();
+    navigate('/cardio-execucao', {
+      state: { protocol: snapshot.protocol, planId: snapshot.planId, resumeSnapshot: snapshot },
+    });
+  };
   const recomecar = async () => {
     // Recomeçar = escolher de novo na tela nova (detalhe da sessão, ou a lista se o retrato é antigo).
     const index = snapshot.protocolIndex;
@@ -62,12 +69,12 @@ const CardioEmAndamentoCard: React.FC<Props> = ({ snapshot, onDiscard }) => {
           <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">Cardio em andamento</p>
           <h3 className="text-base font-bold text-foreground mt-0.5 uppercase truncate">{shortCardioTitle(snapshot.protocol)}</h3>
           <p className="text-xs text-primary font-bold mt-0.5" data-testid="home-active-cardio-where">
-            {cardioSnapshotLabel(snapshot)} · parou {stoppedAgoText(status.stoppedMs)}
+            {cardioCardWhere(snapshot)}
           </p>
         </div>
       </div>
       <CardContent className="p-3 space-y-2">
-        {status.stale && (
+        {status.stale && !snapshot.running && (
           <p className="rounded-lg bg-primary/10 px-3 py-2 text-xs font-semibold text-primary">{STALE_WARMUP_TEXT}</p>
         )}
         <div className="flex gap-2">
