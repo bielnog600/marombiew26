@@ -12,7 +12,7 @@ import { IdentifyExerciseDialog } from '@/components/admin/exerciseMedia/Identif
 
 const RESULT = {
   nome_maquina: 'Hack', marca: '', nome_exercicio: 'HACK MACHINE', variacoes: [], grupo_muscular: 'Quadríceps',
-  grupos_secundarios: [], musculos: 'quadríceps', confianca: 'alta', observacao: '', sugestoes: [],
+  grupos_secundarios: ['Glúteos', 'Posterior'], musculos: 'quadríceps', confianca: 'alta', observacao: '', sugestoes: [],
 };
 const base = { open: true, onClose: () => {}, groups: ['Quadríceps'], exercises: [], onOpenExisting: () => {} };
 
@@ -55,6 +55,15 @@ describe('Identificar com IA aberto pelo editor de mídia', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(identifyExercise).not.toHaveBeenCalled();
     expect(compressImage).not.toHaveBeenCalled();
+  });
+
+  it('Usar aplica somente Quadríceps, mesmo com Glúteos e Posterior nos secundários', async () => {
+    identifyExercise.mockResolvedValue(RESULT);
+    const onUse = vi.fn();
+    render(<IdentifyExerciseDialog {...base} grabFrame={async () => new Blob(['QUADRO'])} onUse={onUse} />);
+    await waitFor(() => expect(screen.getByTestId('identify-result')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^USAR$/ }));
+    expect(onUse).toHaveBeenCalledWith({ nome: 'HACK MACHINE', grupos: ['Quadríceps'] });
   });
 
   it('se a captura falhar, não chama a IA e deixa enviar foto', async () => {

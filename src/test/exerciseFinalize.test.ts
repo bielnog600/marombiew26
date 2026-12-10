@@ -79,9 +79,9 @@ const ai = (over: Partial<IdentifyResult> = {}): IdentifyResult => ({
 const bank = [{ id: 'a', nome: 'REMADA PRONADA MÁQUINA' }, { id: 'b', nome: 'SUPINO RETO' }];
 
 describe('FINALIZAR: sugestão da IA no formulário', () => {
-  it('formulário vazio: preenche nome e grupos (principal primeiro) e avisa que já existe', () => {
+  it('formulário vazio: preenche nome e só um grupo principal e avisa que já existe', () => {
     const { form, hint } = planAiFill({ nome: '', grupos: [] }, ai(), bank);
-    expect(form).toEqual({ nome: 'REMADA PRONADA MÁQ.', grupos: ['Costas', 'Bíceps'] });
+    expect(form).toEqual({ nome: 'REMADA PRONADA MÁQ.', grupos: ['Costas'] });
     expect(hint.nomeFilled && hint.gruposFilled).toBe(true);
     expect(hint.nomeOffer || hint.gruposOffer).toBe(false);
     expect(hint.exact?.id).toBe('a');
@@ -98,12 +98,12 @@ describe('FINALIZAR: sugestão da IA no formulário', () => {
 
   it('nome digitado e grupos vazios: só os grupos entram', () => {
     const { form, hint } = planAiFill({ nome: 'Minha remada', grupos: [] }, ai(), []);
-    expect(form).toEqual({ nome: 'Minha remada', grupos: ['Costas', 'Bíceps'] });
+    expect(form).toEqual({ nome: 'Minha remada', grupos: ['Costas'] });
     expect(hint.gruposFilled).toBe(true);
   });
 
   it('exercício existente com o mesmo nome e grupos: nada a avisar', () => {
-    const { hint } = planAiFill({ nome: 'remada pronada máq.', grupos: ['Bíceps', 'Costas'] }, ai(), []);
+    const { hint } = planAiFill({ nome: 'remada pronada máq.', grupos: ['Costas'] }, ai(), []);
     expect(hintWorthShowing(hint)).toBe(false);
   });
 

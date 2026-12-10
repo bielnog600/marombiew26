@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clapperboard, Film, ImageIcon, Layers, Loader2, Pause, Play, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clapperboard, Film, ImageIcon, Layers, Loader2, Pause, Play, RotateCcw, Scissors, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASPECTS, ASPECT_KEYS, DEFAULT_ASPECT, MAX_LOOP_S, MIN_LOOP_S,
@@ -13,7 +14,7 @@ import {
   seekTo, uploadLoop, uploadStill, type EditorSource, type MediaPatch,
 } from '@/lib/exerciseMedia/capture';
 import { clipStreamVideo, prepareStreamMp4, thumbnailBlob, type ClipKnown } from '@/lib/exerciseMedia/videoAsImage';
-import { coverInCut, coverInsideClip, cutSummary, fullCut, isCut, scrubGate, setCutEnd, setCutStart, stripTimes, type Cut } from '@/lib/exerciseMedia/timeline';
+import { coverInCut, coverInsideClip, fullCut, isCut, scrubGate, setCutEnd, setCutStart, stripTimes, type Cut } from '@/lib/exerciseMedia/timeline';
 import { VideoTimeline } from './VideoTimeline';
 import { failedStep, finalizeDone, finalizeSteps, runFinalize, skipStep, type FinalizeMode, type FinalizeStep, type StepActions } from '@/lib/exerciseMedia/finalize';
 import { compressImage, identifyExercise } from '@/lib/exerciseIdentify/client';
@@ -788,6 +789,11 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
 
         {tab !== 'loop' ? (
           <div className="space-y-2">
+            <section className="exercise-cut-card space-y-4" aria-labelledby="media-cut-title">
+              <div className="space-y-1">
+                <h2 id="media-cut-title" className="exercise-cut-heading flex items-center gap-2 text-xl"><Scissors className="h-5 w-5 shrink-0" />CORTAR VÍDEO</h2>
+                <p className="exercise-cut-soft text-sm">Arraste as alças amarelas para tirar o começo e o fim</p>
+              </div>
             <VideoTimeline
               duration={duration}
               time={shown}
@@ -799,21 +805,21 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
               onCut={moveCut}
               onCoverTap={() => scrub(mainCover, true)}
             />
-            <p className="font-mono text-xs tabular-nums text-white/80" data-testid="cut-summary">{cutSummary(cut)}</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={!meta || !!busy} onClick={() => moveCut('start', videoRef.current?.currentTime ?? shown, true)} className="h-11 rounded-lg border border-[#2B2F37] bg-[#111318] px-3 text-xs font-semibold disabled:opacity-40">Marcar início aqui</button>
-              <button type="button" disabled={!meta || !!busy} onClick={() => moveCut('end', videoRef.current?.currentTime ?? shown, true)} className="h-11 rounded-lg border border-[#2B2F37] bg-[#111318] px-3 text-xs font-semibold disabled:opacity-40">Marcar fim aqui</button>
-              {cutActive && (
-                <button type="button" disabled={!!busy} onClick={() => { setCut(fullCut(duration)); }} className="h-11 px-2 text-xs font-semibold text-white/60 underline disabled:opacity-40">Vídeo inteiro</button>
-              )}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm tabular-nums" data-testid="cut-summary">
+              <span><span className="exercise-cut-soft">Início </span>{formatClock(cut.start)}</span>
+              <span><span className="exercise-cut-soft">Fim </span>{formatClock(cut.end)}</span>
+              <strong className="exercise-cut-duration text-lg">Duração {formatSeconds(cut.end - cut.start)}</strong>
             </div>
-            <p className="text-xs text-white/50">
-              Arraste o dedo na faixa para achar o quadro. As alças amarelas cortam o começo e o fim{cutActive ? ': o FINALIZAR corta o vídeo no Cloudflare, sem regravar nada no aparelho.' : '.'}
-            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" type="button" disabled={!meta || !!busy} onClick={() => moveCut('start', videoRef.current?.currentTime ?? shown, true)} className="exercise-cut-button h-11 rounded-lg px-3 text-xs font-semibold">Marcar início aqui</Button>
+              <Button variant="outline" type="button" disabled={!meta || !!busy} onClick={() => moveCut('end', videoRef.current?.currentTime ?? shown, true)} className="exercise-cut-button h-11 rounded-lg px-3 text-xs font-semibold">Marcar fim aqui</Button>
+              <Button variant="outline" type="button" disabled={!meta || !!busy} onClick={() => { setCut(fullCut(duration)); }} className="exercise-cut-button h-11 gap-2 rounded-lg px-3 text-xs font-semibold"><RotateCcw className="h-4 w-4" />Vídeo inteiro</Button>
+            </div>
+            </section>
             <div className="flex items-center justify-between gap-3 rounded-xl border border-[#23262D] bg-[#111318] p-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold">{tab === 'video' ? 'Foto de capa' : 'Imagem do exercício'}</p>
-                <p className="font-mono text-[11px] tabular-nums text-white/50" data-testid="cover-time">
+                <p className="exercise-cut-soft font-mono text-[11px] tabular-nums" data-testid="cover-time">
                   {formatClock(mainCover)} · {cover == null ? (cutActive ? 'meio do trecho' : 'meio do vídeo') : 'quadro escolhido'}
                 </p>
               </div>

@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
+import { Button } from '@/components/ui/button';
 import { timeFromPointer, type Cut } from '@/lib/exerciseMedia/timeline';
 
-const YELLOW = '#F5C400';
 type Drag = 'seek' | 'start' | 'end';
 
 export interface VideoTimelineProps {
@@ -33,7 +33,9 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
   const pct = (t: number) => `${duration > 0 ? Math.min(1, Math.max(0, t / duration)) * 100 : 0}%`;
   /** `off` = distância em px entre o dedo e a borda da alça que ele pegou. */
   const at = (e: React.PointerEvent, off = 0) => {
-    const r = stripRef.current!.getBoundingClientRect();
+    const strip = stripRef.current;
+    if (!strip) return 0;
+    const r = strip.getBoundingClientRect();
     return timeFromPointer(e.clientX - off, r.left, r.width, duration);
   };
   const send = (kind: Drag, t: number, final: boolean) => (kind === 'seek' ? onScrub(t, final) : onCut(kind, t, final));
@@ -44,7 +46,9 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
     if (target.closest('[data-cover]')) return; // o marcador da capa é um botão: toque normal
     const handle = target.closest('[data-handle]')?.getAttribute('data-handle') as 'start' | 'end' | null;
     // Na alça, o dedo pega a aba (fora da borda): guarda a diferença para a alça não pular.
-    const r = stripRef.current!.getBoundingClientRect();
+    const strip = stripRef.current;
+    if (!strip) return;
+    const r = strip.getBoundingClientRect();
     const off = handle ? e.clientX - (r.left + ((handle === 'start' ? cut.start : cut.end) / duration) * r.width) : 0;
     drag.current = { kind: handle ?? 'seek', id: e.pointerId, off };
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* navegador sem captura: o arrasto vale dentro da faixa */ }
@@ -77,20 +81,21 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
     >
      <div className="relative pt-7">
       {duration > 0 && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           data-cover
           disabled={disabled}
           onClick={onCoverTap}
           aria-label="Ir para a capa"
-          className="absolute top-0 z-20 flex h-11 w-11 -translate-x-1/2 flex-col items-center"
+          className="absolute top-0 z-20 flex h-11 w-11 -translate-x-1/2 flex-col items-center gap-0 p-0 hover:bg-transparent"
           style={{ left: pct(cover) }}
         >
-          <span className="rounded px-1 font-mono text-[9px] font-bold leading-4 text-black" style={{ background: YELLOW }}>CAPA</span>
-          <span className="h-3 w-0.5" style={{ background: YELLOW }} />
-        </button>
+          <span className="exercise-cut-cover rounded px-1 font-mono text-[9px] font-bold leading-4">CAPA</span>
+          <span className="exercise-cut-cover h-3 w-0.5" />
+        </Button>
       )}
-      <div ref={stripRef} data-testid="timeline-strip" className="relative h-14 cursor-pointer overflow-hidden rounded-lg border border-[#23262D] bg-[#15181D]">
+      <div ref={stripRef} data-testid="timeline-strip" className="exercise-cut-strip relative h-[72px] cursor-pointer overflow-hidden rounded-lg border">
         <div className="pointer-events-none absolute inset-0 flex">
           {thumbs.map((src, i) => (
             <div key={i} className="h-full flex-1 bg-cover bg-center" style={src ? { backgroundImage: `url("${src}")` } : undefined} />
@@ -98,10 +103,10 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
         </div>
         {duration > 0 && (
           <>
-            <div className="pointer-events-none absolute inset-y-0 left-0 bg-black/70" style={{ width: pct(cut.start) }} />
-            <div className="pointer-events-none absolute inset-y-0 right-0 bg-black/70" style={{ left: pct(cut.end) }} />
-            <div className="pointer-events-none absolute inset-y-0 border-y-2" style={{ left: pct(cut.start), right: `calc(100% - ${pct(cut.end)})`, borderColor: YELLOW }} />
-            <div className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_4px_rgba(0,0,0,.9)]" style={{ left: pct(time) }} data-testid="playhead" />
+            <div className="exercise-cut-shade pointer-events-none absolute inset-y-0 left-0" style={{ width: pct(cut.start) }} />
+            <div className="exercise-cut-shade pointer-events-none absolute inset-y-0 right-0" style={{ left: pct(cut.end) }} />
+            <div className="exercise-cut-selection pointer-events-none absolute inset-y-0 border-y-2" style={{ left: pct(cut.start), right: `calc(100% - ${pct(cut.end)})` }} />
+            <div className="exercise-cut-playhead pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2" style={{ left: pct(time) }} data-testid="playhead" />
           </>
         )}
       </div>
@@ -115,11 +120,12 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
           aria-valuemin={0}
           aria-valuemax={Math.round(duration * 10) / 10}
           aria-valuenow={Math.round((h === 'start' ? cut.start : cut.end) * 10) / 10}
-          className="absolute bottom-0 z-10 h-14 w-11 cursor-ew-resize"
-          style={{ left: pct(h === 'start' ? cut.start : cut.end), transform: `translateX(${h === 'start' ? -30 : -14}px)` }}
+          className="absolute bottom-0 z-10 h-[72px] w-11 cursor-ew-resize"
+          style={{ left: pct(h === 'start' ? cut.start : cut.end), transform: `translateX(${h === 'start' ? -34 : -14}px)` }}
         >
-          <span className={`absolute inset-y-0 left-[14px] flex w-4 items-center justify-center ${h === 'start' ? 'rounded-l-md' : 'rounded-r-md'}`} style={{ background: YELLOW }}>
-            <span className="h-5 w-0.5 rounded bg-black/70" />
+          <span className={`exercise-cut-handle absolute inset-y-0 left-[14px] flex w-5 items-center justify-center gap-1 ${h === 'start' ? 'rounded-l-md' : 'rounded-r-md'}`}>
+            <span className="exercise-cut-grip h-6 w-0.5 rounded" />
+            <span className="exercise-cut-grip h-6 w-0.5 rounded" />
           </span>
         </div>
       ))}

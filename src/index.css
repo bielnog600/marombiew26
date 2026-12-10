@@ -83,7 +83,50 @@
     --tabata-max: 0 100% 62%;
     --tabata-rest: 142 71% 45%;
     --tabata-text-soft: 240 5% 78%;
+    /* Corte do vídeo: identidade própria do editor, com contraste alto. */
+    --media-cut-accent: 48 100% 48.04%;
+    --media-cut-panel: 223 17.07% 8.04%;
+    --media-cut-ink: 0 0% 0%;
+    --media-cut-text: 0 0% 100%;
+    --media-cut-playhead-shadow: 0 0 4px hsl(var(--media-cut-ink) / 0.9);
   }
+}
+
+.exercise-cut-card {
+  border: 1px solid hsl(var(--media-cut-accent) / 0.4);
+  border-radius: 16px;
+  background: hsl(var(--media-cut-panel));
+  color: hsl(var(--media-cut-text));
+  padding: 16px;
+}
+.exercise-cut-heading {
+  font-family: 'Anton', sans-serif;
+  letter-spacing: 0;
+  color: hsl(var(--media-cut-accent));
+}
+.exercise-cut-soft { color: hsl(var(--media-cut-text) / 0.8); }
+.exercise-cut-duration { color: hsl(var(--media-cut-accent)); }
+.exercise-cut-button {
+  min-height: 44px;
+  border-color: hsl(var(--media-cut-accent) / 0.65);
+  color: hsl(var(--media-cut-text));
+  background: hsl(var(--media-cut-panel));
+}
+.exercise-cut-button:hover:not(:disabled) { background: hsl(var(--media-cut-accent) / 0.12); }
+.exercise-cut-strip {
+  border-color: hsl(var(--media-cut-accent) / 0.4);
+  background: hsl(var(--media-cut-panel));
+}
+.exercise-cut-shade { background: hsl(var(--media-cut-ink) / 0.55); }
+.exercise-cut-selection { border-color: hsl(var(--media-cut-accent)); }
+.exercise-cut-handle, .exercise-cut-cover {
+  background: hsl(var(--media-cut-accent));
+  color: hsl(var(--media-cut-ink));
+}
+.exercise-cut-grip { background: hsl(var(--media-cut-ink)); }
+.exercise-cut-playhead {
+  background: hsl(var(--media-cut-text));
+  box-shadow: var(--media-cut-playhead-shadow);
 }
 
 @layer base {

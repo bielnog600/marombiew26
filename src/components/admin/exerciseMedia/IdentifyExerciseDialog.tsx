@@ -247,7 +247,7 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
                   <div><dt className="text-[11px] uppercase tracking-wider text-white/45">Máquina</dt><dd>{[result.nome_maquina, result.marca && `(${result.marca})`].filter(Boolean).join(' ')}</dd></div>
                 )}
                 <div>
-                  <dt className="text-[11px] uppercase tracking-wider text-white/45">Grupos musculares</dt>
+                  <dt className="text-[11px] uppercase tracking-wider text-white/45">Grupo principal</dt>
                   <dd className="mt-1 flex flex-wrap gap-1.5">
                     {grupos.length === 0 && <span className="text-white/50">Nenhum grupo da lista do app</span>}
                     {grupos.map((g, i) => (
@@ -259,6 +259,12 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
                 {result.variacoes.length > 0 && <div><dt className="text-[11px] uppercase tracking-wider text-white/45">Pegada / posição</dt><dd className="text-white/80">{result.variacoes.join(' · ')}</dd></div>}
                 {result.observacao && <div><dt className="text-[11px] uppercase tracking-wider text-white/45">Observação</dt><dd className="text-[#FFB95A]">{result.observacao}</dd></div>}
               </dl>
+              {result.grupos_secundarios.length > 0 && (
+                <details className="text-sm text-foreground">
+                  <summary className="cursor-pointer text-xs font-semibold text-primary">ver detalhes</summary>
+                  <p className="pt-2">Também trabalha: {result.grupos_secundarios.join(', ')}</p>
+                </details>
+              )}
               <button type="button" onClick={() => use(result.nome_exercicio)} className="flex h-12 w-full items-center justify-center rounded-xl text-sm font-bold text-black" style={{ ...anton, background: YELLOW }}>
                 USAR
               </button>

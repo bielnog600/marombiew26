@@ -55,7 +55,7 @@ export function AiSuggestionNotice({ hint, onUseName, onUseGroups, onOpenExistin
       )}
       {hint.gruposOffer && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Grupos sugeridos:</span> <strong>{hint.grupos.join(', ')}</strong>
+          <span className="text-muted-foreground">Grupo principal sugerido:</span> <strong>{hint.grupos.join(', ')}</strong>
           <button type="button" className={pill} onClick={() => onUseGroups(hint.grupos)}>Usar sugestão</button>
         </div>
       )}
@@ -74,6 +74,7 @@ export function AiSuggestionNotice({ hint, onUseName, onUseGroups, onOpenExistin
       {details && (
         <dl className="space-y-1 border-t border-border pt-2 text-xs text-muted-foreground">
           {r.nome_maquina && <div><dt className="inline font-semibold text-foreground">Máquina: </dt><dd className="inline">{r.nome_maquina}{r.marca ? ` (${r.marca})` : ''}</dd></div>}
+          {r.grupos_secundarios.length > 0 && <div><dt className="inline font-semibold text-foreground">Também trabalha: </dt><dd className="inline">{r.grupos_secundarios.join(', ')}</dd></div>}
           {r.musculos && <div><dt className="inline font-semibold text-foreground">Músculos ativados: </dt><dd className="inline">{r.musculos}</dd></div>}
           {r.variacoes.length > 0 && <div><dt className="inline font-semibold text-foreground">Variações: </dt><dd className="inline">{r.variacoes.join(', ')}</dd></div>}
           {r.observacao && <div><dt className="inline font-semibold text-foreground">Observação: </dt><dd className="inline">{r.observacao}</dd></div>}

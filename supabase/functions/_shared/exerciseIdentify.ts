@@ -154,9 +154,9 @@ export function parseIdentifyResponse(raw: unknown, groups: readonly string[]): 
 /** A IA não tem certeza: a tela mostra o aviso e as sugestões em vez de afirmar. */
 export const identifyUncertain = (r: IdentifyResult | null): boolean => !r || !r.nome_exercicio || r.confianca === 'baixa';
 
-/** Grupos para o formulário: principal primeiro, depois os secundários, sem repetir. */
+/** Só o principal entra no formulário; secundários são informação nos detalhes. */
 export const identifyGroups = (r: IdentifyResult): string[] =>
-  Array.from(new Set([r.grupo_muscular, ...r.grupos_secundarios].filter((g): g is string => !!g)));
+  r.grupo_muscular ? [r.grupo_muscular] : [];
 
 export function buildIdentifyPrompt(groups: readonly string[], existingNames: readonly string[]): { system: string; user: string } {
   const system = [
@@ -167,8 +167,9 @@ export function buildIdentifyPrompt(groups: readonly string[], existingNames: re
     '- marca: marca do aparelho só se estiver visível na imagem; senão "".',
     '- nome_exercicio: nome sugerido NO PADRÃO DO BANCO: MAIÚSCULAS, curto, com as abreviações usadas nos nomes existentes ("ART." articulado/a, "MÁQ." máquina, "UNIL." unilateral, "C/" com, "DESENV." desenvolvimento). Se um nome da lista de exercícios existentes descreve exatamente o que aparece, use esse nome igual.',
     '- variacoes: lista curta de variações de pegada ou posição que dá para ver (ex.: "pegada pronada", "sentado"). [] se não der para ver.',
-    '- grupo_muscular: UM grupo principal, copiado EXATAMENTE da lista de grupos permitidos.',
-    '- grupos_secundarios: até 3 grupos, copiados EXATAMENTE da lista de grupos permitidos. [] se não houver.',
+    '- grupo_muscular: SOMENTE o músculo PRINCIPAL, o mais ativado pelo exercício e que o coach cadastraria. UM grupo, copiado EXATAMENTE da lista de grupos permitidos, nunca uma lista de músculos.',
+    'Regras do principal (sempre use a grafia EXATA da lista, incluindo acentos e maiúsculas): abdução de quadril/cadeira abdutora = Glúteos; adução/cadeira adutora = Adutores se existir na lista, senão o grupo permitido mais próximo; agachamento/hack/Hack Machine/leg press = Quadríceps; stiff/RDL/mesa flexora = Posterior (nome correspondente na lista); remadas/puxadas = Costas; supinos = Peito; desenvolvimento/elevação lateral = Ombros; roscas = Bíceps; tríceps = Tríceps; panturrilha/gêmeos = Panturrilha. Para os demais, escolha o músculo mais ativado, não todos os envolvidos.',
+    '- grupos_secundarios: até 3 grupos, copiados EXATAMENTE da lista de grupos permitidos, apenas para informar nos detalhes (também trabalha), nunca para preencher o formulário. [] se não houver.',
     '- musculos_ativados: texto curto (ex.: "dorsal, romboides, trapézio médio, bíceps").',
     '- confianca: "alta", "media" ou "baixa".',
     '- observacao: o que impede a certeza (ângulo, imagem cortada, aparelho com mais de um uso). "" se não houver.',

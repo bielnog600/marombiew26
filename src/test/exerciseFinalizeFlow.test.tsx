@@ -137,12 +137,14 @@ describe('Editor de mídia: FINALIZAR', () => {
   it('vídeo cortado: chama o clip antes da capa e do MP4, grava o novo video_embed e o MP4 sai do clipe', async () => {
     const { onFinished, onChange } = open();
     await screen.findByRole('button', { name: 'FINALIZAR' });
-    expect(screen.getByTestId('cut-summary').textContent).toBe('Início 00:00,0 · Fim 00:20,0 · Duração 20,0 s');
+    expect(screen.getByRole('slider', { name: 'Início do corte' }).getAttribute('aria-valuenow')).toBe('0');
+    expect(screen.getByRole('slider', { name: 'Fim do corte' }).getAttribute('aria-valuenow')).toBe('20');
     videoTime = 4;
     fireEvent.click(screen.getByRole('button', { name: 'Marcar início aqui' }));
     videoTime = 16;
     fireEvent.click(screen.getByRole('button', { name: 'Marcar fim aqui' }));
-    expect(screen.getByTestId('cut-summary').textContent).toBe('Início 00:04,0 · Fim 00:16,0 · Duração 12,0 s');
+    expect(screen.getByRole('slider', { name: 'Início do corte' }).getAttribute('aria-valuenow')).toBe('4');
+    expect(screen.getByRole('slider', { name: 'Fim do corte' }).getAttribute('aria-valuenow')).toBe('16');
     // Capa fora do trecho é puxada para dentro dele.
     videoTime = 19;
     fireEvent.click(screen.getByRole('button', { name: 'Escolher este quadro' }));

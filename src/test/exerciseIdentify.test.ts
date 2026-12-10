@@ -23,7 +23,7 @@ describe('Identificar com IA: resposta da IA', () => {
     expect(r.confianca).toBe('alta');
     expect(r.sugestoes).toEqual(['REMADA SUPINADA ART.']);
     expect(r.musculos).toBe('dorsal, romboides, trapézio médio, bíceps');
-    expect(identifyGroups(r)).toEqual(['DORSAL', 'BÍCEPS']);
+    expect(identifyGroups(r)).toEqual(['DORSAL']);
     expect(identifyUncertain(r)).toBe(false);
   });
 
@@ -36,6 +36,7 @@ describe('Identificar com IA: resposta da IA', () => {
     const r = parseIdentifyResponse({ ...good, grupo_muscular: 'Costas' }, GROUPS)!;
     expect(r.grupo_muscular).toBeNull();
     expect(r.confianca).toBe('media');
+    expect(identifyGroups(r)).toEqual([]);
   });
 
   it('confiança baixa ou sem nome = "não consegui identificar com certeza", mantendo as sugestões', () => {
