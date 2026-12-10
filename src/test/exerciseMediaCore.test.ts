@@ -62,10 +62,15 @@ describe('editor de corte: limites do trecho', () => {
     expect(defaultCoverTime(trim)).toBe(1.5);
     expect(defaultTrim(2, 0)).toEqual({ start: 0, end: 2 });
   });
-  it('nunca passa de 6 s: o outro lado acompanha', () => {
-    expect(setTrimEnd({ start: 2, end: 5 }, 12, 18)).toEqual({ start: 6, end: 12 });
-    expect(setTrimStart({ start: 6, end: 12 }, 1, 18)).toEqual({ start: 1, end: 7 });
-    expect(trimLength(setTrimEnd({ start: 0, end: 3 }, 18, 18))).toBe(MAX_LOOP_S);
+  it('trecho de 1 a 60 s: 15, 20 e 30 s valem; acima de 60 s o outro lado acompanha', () => {
+    expect(MIN_LOOP_S).toBe(1);
+    expect(MAX_LOOP_S).toBe(60);
+    expect(setTrimEnd({ start: 2, end: 5 }, 12, 18)).toEqual({ start: 2, end: 12 });
+    expect(setTrimEnd({ start: 0, end: 3 }, 27, 27)).toEqual({ start: 0, end: 27 });
+    for (const length of [15, 20, 30, 60]) expect(trimValid({ start: 1, end: 1 + length })).toBe(true);
+    expect(setTrimEnd({ start: 2, end: 5 }, 90, 120)).toEqual({ start: 30, end: 90 });
+    expect(setTrimStart({ start: 30, end: 90 }, 10, 120)).toEqual({ start: 10, end: 70 });
+    expect(trimLength(setTrimEnd({ start: 0, end: 3 }, 120, 120))).toBe(MAX_LOOP_S);
   });
   it('nunca fica menor que 1 s e o fim fica depois do início', () => {
     expect(setTrimStart({ start: 2, end: 5 }, 4.8, 18)).toEqual({ start: 4.8, end: 5.8 });
@@ -78,7 +83,8 @@ describe('editor de corte: limites do trecho', () => {
   it('vídeo com menos de 1 s não vale como loop', () => {
     expect(trimValid(setTrimEnd({ start: 0, end: 0.6 }, 0.6, 0.6))).toBe(false);
     expect(trimValid({ start: 1, end: 4 })).toBe(true);
-    expect(trimValid({ start: 1, end: 8 })).toBe(false);
+    expect(trimValid({ start: 1, end: 8 })).toBe(true);
+    expect(trimValid({ start: 1, end: 62 })).toBe(false);
     expect(trimValid({ start: 4, end: 4 })).toBe(false);
   });
   it('relógio, quadro a quadro, formato e caminhos', () => {

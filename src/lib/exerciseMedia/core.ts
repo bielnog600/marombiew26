@@ -20,7 +20,7 @@ export const LOOP_BITRATE = 1_500_000;
 export const LOOP_FPS = 30;
 export const FRAME_S = 1 / 30;
 export const MIN_LOOP_S = 1;
-export const MAX_LOOP_S = 6;
+export const MAX_LOOP_S = 60;
 
 export const MEDIA_BUCKET = 'exercise-images';
 const PUBLIC_PREFIX = `/storage/v1/object/public/${MEDIA_BUCKET}/`;
@@ -96,14 +96,14 @@ export function defaultTrim(duration: number, at = 0): Trim {
   return { start, end: start + length };
 }
 
-/** Mexer no início: o fim acompanha só o necessário para o trecho ficar entre 1 e 6 s. */
+/** Mexer no início: o fim acompanha só o necessário para o trecho ficar entre 1 e 60 s. */
 export function setTrimStart(trim: Trim, t: number, duration: number): Trim {
   if (duration <= MIN_LOOP_S) return { start: 0, end: Math.max(0, duration) };
   const start = clamp(t, 0, duration - MIN_LOOP_S);
   return { start, end: clamp(trim.end, start + MIN_LOOP_S, Math.min(duration, start + MAX_LOOP_S)) };
 }
 
-/** Mexer no fim: o início acompanha só o necessário para o trecho ficar entre 1 e 6 s. */
+/** Mexer no fim: o início acompanha só o necessário para o trecho ficar entre 1 e 60 s. */
 export function setTrimEnd(trim: Trim, t: number, duration: number): Trim {
   if (duration <= MIN_LOOP_S) return { start: 0, end: Math.max(0, duration) };
   const end = clamp(t, MIN_LOOP_S, duration);
@@ -149,4 +149,60 @@ export function storagePathFromUrl(url: string | null | undefined): string | nul
   if (at < 0) return null;
   const path = decodeURIComponent(url.slice(at + PUBLIC_PREFIX.length).split(/[?#]/)[0]);
   return path || null;
+}
+
+/* ---------- "Vídeo como imagem": o vídeo do Cloudflare Stream toca no lugar da foto ---------- */
+export const STREAM_HOST = 'https://customer-vqfal80lir76xyf0.cloudflarestream.com';
+const STREAM_ID = /^[a-f0-9]{32}$/i;
+/** MP4 (H.264) do vídeo inteiro, depois que o download foi habilitado no Stream. */
+export const streamMp4Url = (id: string) => `${STREAM_HOST}/${id}/downloads/default.mp4`;
+/** Miniatura que o próprio Stream gera: capa de reserva quando o navegador não deixa capturar o quadro. */
+export const streamThumbUrl = (id: string, t: number) =>
+  `${STREAM_HOST}/${id}/thumbnails/thumbnail.jpg?time=${Math.max(0, Math.round((Number.isFinite(t) ? t : 0) * 10) / 10)}s&height=${STILL_WIDTH}`;
+/** Id do vídeo quando a URL é o MP4 do Stream (null para loops recortados no bucket). */
+export function streamIdFromMp4Url(url: string | null | undefined): string | null {
+  const m = typeof url === 'string' ? url.match(/^https:\/\/[a-z0-9.-]+\.(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{32})\/downloads\/default\.mp4(?:[?#].*)?$/i) : null;
+  return m && STREAM_ID.test(m[1]) ? m[1] : null;
+}
+
+/** Pré-download offline: loop maior que isto fica só online (aparece a capa sem internet). */
+export const OFFLINE_LOOP_MAX_BYTES = 8 * 1024 * 1024;
+export const loopFitsOffline = (bytes: number | null | undefined) =>
+  typeof bytes === 'number' && Number.isFinite(bytes) && bytes > 0 && bytes <= OFFLINE_LOOP_MAX_BYTES;
+
+/* ---------- gravação do trecho: nunca fica parada sem aviso ---------- */
+export const LOOP_STALL_MS = 5000;
+export const LOOP_STALL_MESSAGE = "O vídeo não tocou neste navegador, então o trecho não foi gravado. No iPhone use 'Vídeo como imagem'.";
+
+export interface PlaybackWatch {
+  /** Posição atual do vídeo, em segundos. */
+  position: () => number;
+  start: number;
+  end: number;
+  ended?: () => boolean;
+  now: () => number;
+  /** Agenda a próxima conferência (requestAnimationFrame no navegador). */
+  schedule: (cb: () => void) => void;
+  onFrame?: (fraction: number) => void;
+  stallMs?: number;
+}
+
+/**
+ * Acompanha o vídeo tocando de `start` a `end`. Se a posição ficar parada por `stallMs`
+ * (vídeo que não toca, como no Safari), rejeita com a mensagem de erro em vez de esperar para sempre.
+ */
+export function watchPlayback({ position, start, end, ended, now, schedule, onFrame, stallMs = LOOP_STALL_MS }: PlaybackWatch): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let last = position();
+    let lastMoveAt = now();
+    const tick = () => {
+      const at = position();
+      if (at > last + 0.01) { last = at; lastMoveAt = now(); }
+      onFrame?.(Math.min(1, Math.max(0, (at - start) / Math.max(0.001, end - start))));
+      if (at >= end || ended?.()) return resolve();
+      if (now() - lastMoveAt >= stallMs) return reject(new Error(LOOP_STALL_MESSAGE));
+      schedule(tick);
+    };
+    schedule(tick);
+  });
 }

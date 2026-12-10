@@ -1,8 +1,26 @@
+import { loopFitsOffline, streamIdFromMp4Url } from '@/lib/exerciseMedia/core';
 import { supabase } from '@/integrations/supabase/client';
 import { offlineReadyKey, requestPersistentStorage, setCache } from '@/lib/offlineCache';
 import { getWeekRange, localDateKey } from '@/lib/localTrackingWeek';
 
 const PLAN_COLUMNS = 'id, student_id, tipo, titulo, conteudo, conteudo_json, migration_status, fase, fase_inicio_data, periodization_model, periodization_reason, block_type, block_number, block_total, next_block_type, periodization_snapshot, protocols, version, content_revision, is_draft, created_at, published_at, pending_checkin';
+/**
+ * Baixa o loop para o cache offline só se ele couber no limite (um trecho longo pode passar).
+ * O MP4 do Cloudflare ("Vídeo como imagem") nunca é baixado aqui: o endereço dele não deixa o app
+ * ler o arquivo para guardar, então sem internet aparece a capa.
+ */
+export async function prefetchLoop(src: string, fetcher: typeof fetch = fetch): Promise<boolean> {
+  if (streamIdFromMp4Url(src)) return false;
+  try {
+    const head = await fetcher(src, { method: 'HEAD' });
+    if (!head.ok || !loopFitsOffline(Number(head.headers.get('content-length')))) return false;
+    await fetcher(src);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const EXERCISE_COLUMNS = 'id, nome, imagem_url, imagem_loop_url, video_embed, grupo_muscular, ajustes';
 const HISTORY_DAYS = 180;
 
@@ -112,7 +130,7 @@ export async function prefetchStudentOfflineData(userId: string): Promise<boolea
       const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
       if (!saveData) {
         const loops = [...new Set(exercises.map(row => (row as { imagem_loop_url?: string | null }).imagem_loop_url).filter(Boolean))].slice(0, 60) as string[];
-        loops.forEach(src => { void fetch(src).catch(() => undefined); });
+        loops.forEach(src => { void prefetchLoop(src); });
       }
 
       const updatedAt = new Date().toISOString();

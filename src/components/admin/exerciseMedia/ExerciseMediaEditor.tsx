@@ -1,20 +1,25 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { ChevronLeft, ChevronRight, Film, ImageIcon, Layers, Loader2, Pause, Play, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clapperboard, Film, ImageIcon, Layers, Loader2, Pause, Play, Sparkles, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASPECTS, ASPECT_KEYS, DEFAULT_ASPECT, FRAME_S, MAX_LOOP_S, MIN_LOOP_S,
   defaultCoverTime, defaultCrop, defaultTrim, formatBytes, formatClock, formatSeconds, loopExt, moveCrop,
-  resizeCrop, setTrimEnd, setTrimStart, stepFrame, trimLength, trimValid, zoomCrop,
+  resizeCrop, setTrimEnd, setTrimStart, stepFrame, streamIdFromMp4Url, trimLength, trimValid, zoomCrop,
   type AspectKey, type Corner, type CropRect, type Trim,
 } from '@/lib/exerciseMedia/core';
 import {
-  attachSource, captureStill, deleteLoopFile, loopRecordingMime, paintCrop, recordLoop, saveExerciseMedia,
+  attachSource, captureStill, deleteLoopFile, loopRecordingMime, paintCrop, prefersMp4Source, recordLoop, saveExerciseMedia,
   seekTo, uploadLoop, uploadStill, type EditorSource, type MediaPatch,
 } from '@/lib/exerciseMedia/capture';
+import { coverFromThumbnail, prepareStreamMp4 } from '@/lib/exerciseMedia/videoAsImage';
+import { uploadExerciseVideo } from '@/lib/exerciseMedia/streamUpload';
+import { streamVideoId } from '@/lib/exerciseVideoSrc';
 
 const YELLOW = '#F5C400';
 const THUMBS = 12;
+const FULL: CropRect = { x: 0, y: 0, w: 1, h: 1 };
+type Tab = 'video' | 'still' | 'loop';
 const anton: React.CSSProperties = { fontFamily: "'Anton', 'Inter', sans-serif", letterSpacing: '0.02em' };
 
 export interface ExerciseMediaEditorProps {
@@ -27,6 +32,10 @@ export interface ExerciseMediaEditorProps {
   source: EditorSource | null;
   /** Loop que o exercício já tem. */
   loopUrl?: string | null;
+  /** Id do vídeo do exercício no Cloudflare Stream (do `video_embed`), mesmo quando o editor abriu com o arquivo. */
+  streamId?: string | null;
+  /** O vídeo completo ainda está sendo enviado pelo formulário. */
+  videoUploading?: boolean;
   onChange: (patch: MediaPatch) => void;
   /** "Identificar com IA": recebe a captura do recorte do quadro atual (null sem vídeo aberto). */
   onIdentify?: (grabFrame: (() => Promise<Blob>) | null) => void;
@@ -36,7 +45,7 @@ export interface ExerciseMediaEditorProps {
 
 const errorText = (e: unknown): string => {
   const err = e as { name?: string; message?: string } | null;
-  if (err?.name === 'SecurityError') return 'Este navegador não deixa recortar o vídeo já hospedado. Escolha o arquivo do vídeo no aparelho.';
+  if (err?.name === 'SecurityError') return "Este navegador não deixa recortar o vídeo já hospedado. Use 'Vídeo como imagem' ou escolha o arquivo do vídeo no aparelho.";
   return err?.message || 'Não deu certo. Tente de novo.';
 };
 
@@ -62,7 +71,7 @@ export function ExerciseMediaEditor({ open, onClose, source, onIdentify, onMerge
             <DialogTitle className="truncate text-2xl font-normal uppercase leading-tight md:text-3xl" style={anton}>
               {rest.exerciseName || 'Exercício'}
             </DialogTitle>
-            <DialogDescription className="sr-only">Recorte a imagem parada ou um trecho em loop do vídeo do exercício.</DialogDescription>
+            <DialogDescription className="sr-only">Use o vídeo como imagem do exercício, escolha uma imagem parada ou recorte um trecho em loop.</DialogDescription>
           </div>
           <input
             ref={fileRef}
@@ -98,7 +107,7 @@ export function ExerciseMediaEditor({ open, onClose, source, onIdentify, onMerge
         ) : (
           <div className="flex min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
             <Film className="h-10 w-10 text-white/40" />
-            <p className="max-w-sm text-sm text-white/70">Este exercício ainda não tem vídeo. Escolha o arquivo do vídeo para recortar a imagem ou o loop.</p>
+            <p className="max-w-sm text-sm text-white/70">Este exercício ainda não tem vídeo. Escolha o arquivo do vídeo para usar como imagem do exercício.</p>
             <button type="button" onClick={() => fileRef.current?.click()} className="h-12 rounded-xl px-6 text-sm font-bold text-black" style={{ background: YELLOW }}>
               ESCOLHER VÍDEO
             </button>
@@ -115,7 +124,7 @@ type BodyProps = Omit<ExerciseMediaEditorProps, 'open' | 'source' | 'onIdentify'
 };
 interface Meta { w: number; h: number; duration: number }
 
-function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClose, grabRef }: BodyProps) {
+function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, videoUploading, onChange, onClose, grabRef }: BodyProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const workRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -126,7 +135,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
   const [loopMime] = useState(() => loopRecordingMime());
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'still' | 'loop'>('still');
+  const [tab, setTab] = useState<Tab>('video');
   const [aspect, setAspect] = useState<AspectKey>(DEFAULT_ASPECT);
   const [crop, setCrop] = useState<CropRect>({ x: 0, y: 0, w: 1, h: 1 });
   const [time, setTime] = useState(0);
@@ -135,14 +144,30 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
   const [coverTime, setCoverTime] = useState(0);
   const [coverManual, setCoverManual] = useState(false);
   const [thumbs, setThumbs] = useState<string[]>([]);
-  const [busy, setBusy] = useState<null | 'still' | 'loop' | 'remove'>(null);
+  const [busy, setBusy] = useState<null | 'video' | 'still' | 'loop' | 'remove'>(null);
   const [progress, setProgress] = useState(0);
   const [currentLoop, setCurrentLoop] = useState<string | null>(loopUrl ?? null);
   const [saved, setSaved] = useState<{ size: number; ext: string; url: string } | null>(null);
+  /** "Vídeo como imagem": passo em andamento, resultado e quadro da capa (null = meio do vídeo). */
+  const [videoStep, setVideoStep] = useState('');
+  const [videoDone, setVideoDone] = useState<{ url: string; bytes: number | null; duration: number | null } | null>(null);
+  const [videoCover, setVideoCover] = useState<number | null>(null);
+  const [uploadedId, setUploadedId] = useState<string | null>(null);
+  /** MP4 do Stream para o canvas: no Safari o HLS não serve para recortar, então o editor pede o MP4. */
+  const [directMp4, setDirectMp4] = useState<string | null>(null);
+  useEffect(() => {
+    if (source.kind !== 'stream' || !prefersMp4Source()) return;
+    let cancelled = false;
+    // Sem id do exercício: só prepara o arquivo, nada é gravado.
+    prepareStreamMp4(source.id, null).then((r) => { if (!cancelled && r.directUrl) setDirectMp4(r.directUrl); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [source]);
+  const sid = streamId ?? uploadedId ?? (source.kind === 'stream' ? source.id : null);
+  const viewCrop = tab === 'video' ? FULL : crop;
 
   // Valores lidos dentro do laço de animação sem recriá-lo.
-  const live = useRef({ crop, trim, tab, busy, aspect });
-  live.current = { crop, trim, tab, busy, aspect };
+  const live = useRef({ crop: viewCrop, trim, tab, busy, aspect });
+  live.current = { crop: viewCrop, trim, tab, busy, aspect };
 
   // "Identificar com IA" usa o recorte do quadro em que o vídeo está agora.
   useEffect(() => {
@@ -150,7 +175,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
       const video = videoRef.current;
       if (!video || !video.videoWidth) throw new Error('O vídeo ainda está carregando.');
       video.pause();
-      try { return await captureStill(video, live.current.crop, live.current.aspect); } catch (e) { throw new Error(errorText(e)); }
+      try { return await captureStill(video, live.current.crop, live.current.tab === 'video' ? video.videoWidth / video.videoHeight : live.current.aspect); } catch (e) { throw new Error(errorText(e)); }
     };
     return () => { grabRef.current = null; };
   }, [grabRef]);
@@ -168,8 +193,8 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
     alive.current = true;
     const video = videoRef.current!;
     const work = workRef.current!;
-    const detachMain = attachSource(video, source);
-    const detachWork = attachSource(work, source);
+    const detachMain = attachSource(video, source, directMp4);
+    const detachWork = attachSource(work, source, directMp4);
     const onMeta = () => {
       if (!video.videoWidth || !Number.isFinite(video.duration)) return;
       setMeta((prev) => {
@@ -195,8 +220,8 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
 
     let raf = 0;
     const tick = () => {
-      const { crop: c, trim: t, tab: tb } = live.current;
-      if (tb === 'loop' && !video.paused && t.end > t.start && (video.currentTime >= t.end || video.currentTime < t.start - 0.05)) {
+      const { crop: c, trim: t, tab: tb, busy: working } = live.current;
+      if (tb === 'loop' && !working && !video.paused && t.end > t.start && (video.currentTime >= t.end || video.currentTime < t.start - 0.05)) {
         video.currentTime = t.start;
       }
       setTime((prev) => (Math.abs(prev - video.currentTime) > 0.004 ? video.currentTime : prev));
@@ -219,7 +244,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
       detachMain();
       detachWork();
     };
-  }, [source]);
+  }, [source, directMp4]);
 
   const workReady = useCallback(async () => {
     const work = workRef.current!;
@@ -311,7 +336,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
     return Math.hypot(a.x - b.x, a.y - b.y) || 0.0001;
   };
   const onStageDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!meta || busy) return;
+    if (!meta || busy || tab === 'video') return;
     const p = norm(e);
     pointers.current.set(e.pointerId, p);
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ }
@@ -384,31 +409,89 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
     }
   };
 
+  /** "Vídeo como imagem": o vídeo do exercício (MP4 do Stream) passa a tocar no lugar da foto. */
+  const useVideo = async () => {
+    const video = videoRef.current;
+    if (!video || !meta || busy) return;
+    if (!sid && videoUploading) { toast.error('O vídeo ainda está sendo enviado. Espere terminar e toque de novo.'); return; }
+    if (!sid && source.kind !== 'file') return;
+    setBusy('video');
+    setVideoStep('Preparando a capa…');
+    try {
+      // 1) Capa: quadro do meio (ou o escolhido). Se o navegador não deixar, vem a miniatura do Stream.
+      const coverAt = Math.min(videoCover ?? meta.duration / 2, Math.max(0, meta.duration - 0.05));
+      let cover: string | null = null;
+      try {
+        video.pause();
+        await seekTo(video, coverAt);
+        cover = await uploadStill(await captureStill(video, FULL, meta.w / meta.h, true));
+      } catch { cover = null; }
+
+      // 2) Exercício sem vídeo no Stream: o mesmo envio do cadastro.
+      let id = sid;
+      if (!id && source.kind === 'file') {
+        setVideoStep('Enviando vídeo… 0%');
+        const embed = await uploadExerciseVideo(source.file, exerciseName || source.file.name, (p) => alive.current && setVideoStep(`Enviando vídeo… ${p}%`));
+        id = streamVideoId(embed);
+        if (!id) throw new Error('O envio do vídeo não devolveu um vídeo válido.');
+        await saveExerciseMedia(exerciseId, { video_embed: embed });
+        onChange({ video_embed: embed });
+        if (alive.current) setUploadedId(id);
+      }
+      if (!id) throw new Error('Este exercício ainda não tem vídeo.');
+
+      // 3) MP4 no Cloudflare: o servidor habilita, espera e grava no exercício.
+      if (alive.current) setVideoStep('Preparando vídeo…');
+      const mp4 = await prepareStreamMp4(id, exerciseId, (st) => {
+        if (alive.current) setVideoStep(st.status === 'processing' ? `Cloudflare convertendo o vídeo… ${st.percent}%` : `Preparando vídeo… ${st.percent}%`);
+      });
+      if (!cover) cover = await coverFromThumbnail(id, coverAt);
+      const patch: MediaPatch = { imagem_loop_url: mp4.url, imagem_url: cover };
+      await saveExerciseMedia(exerciseId, patch);
+      if (currentLoop && currentLoop !== mp4.url) void deleteLoopFile(currentLoop).catch(() => undefined);
+      onChange(patch);
+      if (alive.current) {
+        setCurrentLoop(mp4.url);
+        setVideoDone(mp4);
+        if (source.kind === 'stream' && source.id === id && prefersMp4Source() && mp4.directUrl) setDirectMp4(mp4.directUrl);
+      }
+      toast.success('Pronto: o vídeo aparece no lugar da imagem.');
+    } catch (e) {
+      toast.error(errorText(e));
+    } finally {
+      if (alive.current) { setBusy(null); setVideoStep(''); }
+    }
+  };
+
   const saveLoop = async () => {
-    if (!meta || busy || !trimValid(trim)) return;
+    const video = videoRef.current;
+    if (!video || !meta || busy || !trimValid(trim)) return;
     setBusy('loop');
     setProgress(0);
-    videoRef.current?.pause();
+    // Dentro do toque do botão: no iPhone o vídeo só toca se o play nascer aqui.
+    video.muted = true;
+    video.playbackRate = 1;
+    try { video.currentTime = trim.start; } catch { /* o vigia abaixo avisa se não tocar */ }
+    const playing = video.play();
     try {
-      const result = await enqueue(async () => {
-        const work = await workReady();
-        const { blob, mime } = await recordLoop(work, crop, aspect, trim.start, trim.end, (f) => alive.current && setProgress(f));
-        await seekTo(work, coverTime);
-        const cover = await captureStill(work, crop, aspect);
-        if (coverRef.current) paintCrop(coverRef.current, work, crop);
-        const [loop, image] = await Promise.all([uploadLoop(blob, mime), uploadStill(cover)]);
-        return { loop, image, size: blob.size, ext: loopExt(mime) };
-      });
+      const { blob, mime } = await recordLoop(video, crop, aspect, trim.start, trim.end, (f) => alive.current && setProgress(f), playing);
+      await seekTo(video, coverTime);
+      const cover = await captureStill(video, crop, aspect);
+      if (coverRef.current) paintCrop(coverRef.current, video, crop);
+      const [loop, image] = await Promise.all([uploadLoop(blob, mime), uploadStill(cover)]);
+      const result = { loop, image, size: blob.size, ext: loopExt(mime) };
       await saveExerciseMedia(exerciseId, { imagem_url: result.image, imagem_loop_url: result.loop });
       if (currentLoop && currentLoop !== result.loop) void deleteLoopFile(currentLoop).catch(() => undefined);
       onChange({ imagem_url: result.image, imagem_loop_url: result.loop });
       if (alive.current) {
         setCurrentLoop(result.loop);
         setSaved({ size: result.size, ext: result.ext, url: result.loop });
+        setVideoDone(null);
       }
       toast.success(`Loop e capa salvos · ${formatBytes(result.size)}`);
     } catch (e) {
-      toast.error(errorText(e));
+      video.pause();
+      toast.error(errorText(e), { duration: 8000 });
     } finally {
       if (alive.current) setBusy(null);
     }
@@ -423,7 +506,8 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
       onChange({ imagem_loop_url: null });
       setCurrentLoop(null);
       setSaved(null);
-      toast.success('Loop removido. O exercício volta a mostrar a foto.');
+      setVideoDone(null);
+      toast.success('Vídeo removido da imagem. O exercício volta a mostrar a foto.');
     } catch (e) {
       toast.error(errorText(e));
     } finally {
@@ -431,19 +515,20 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
     }
   };
 
-  const ratio = ASPECTS[aspect];
+  const ratio = tab === 'video' && meta ? meta.w / meta.h : ASPECTS[aspect];
+  const videoIsCurrent = !!sid && streamIdFromMp4Url(currentLoop) === sid;
   const previewH = Math.round(360 / ratio);
   const pct = (v: number) => `${v * 100}%`;
   const timePct = duration ? pct(Math.min(1, time / duration)) : '0%';
   const loopOk = trimValid(trim);
-  const tabBtn = (key: 'still' | 'loop', label: string, icon: React.ReactNode, disabled = false) => (
+  const tabBtn = (key: Tab, label: string, icon: React.ReactNode, disabled = false) => (
     <button
       type="button"
       role="tab"
       aria-selected={tab === key}
       disabled={disabled || !!busy}
       onClick={() => { videoRef.current?.pause(); setTab(key); }}
-      className={`flex h-11 flex-1 items-center justify-center gap-2 rounded-lg text-sm font-bold transition disabled:opacity-40 ${tab === key ? 'text-black' : 'text-white/70 hover:text-white'}`}
+      className={`flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-bold leading-tight transition sm:text-sm disabled:opacity-40 ${tab === key ? 'text-black' : 'text-white/70 hover:text-white'}`}
       style={tab === key ? { background: YELLOW } : undefined}
     >
       {icon}{label}
@@ -458,14 +543,18 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
 
       <div className="min-w-0 space-y-4 p-4 md:p-6">
         <div role="tablist" className="flex gap-1 rounded-xl border border-[#23262D] bg-[#111318] p-1">
-          {tabBtn('still', 'Imagem parada', <ImageIcon className="h-4 w-4" />)}
-          {tabBtn('loop', 'Trecho em loop', <Film className="h-4 w-4" />, !loopMime)}
+          {tabBtn('video', 'Vídeo como imagem', <Clapperboard className="h-4 w-4 shrink-0" />)}
+          {tabBtn('still', 'Imagem parada', <ImageIcon className="h-4 w-4 shrink-0" />)}
+          {tabBtn('loop', 'Trecho em loop', <Film className="h-4 w-4 shrink-0" />, !loopMime)}
         </div>
         {!loopMime && (
           <p className="rounded-lg border border-[#FF9F1C]/40 bg-[#FF9F1C]/10 px-3 py-2 text-xs text-[#FFB95A]">
-            Use no computador (Chrome) para criar o loop. A imagem parada funciona aqui.
+            Para cortar um trecho, use o computador (Chrome). "Vídeo como imagem" e a imagem parada funcionam aqui.
           </p>
         )}
+        {tab === 'video' && <p className="text-xs text-white/60">O vídeo inteiro do exercício toca sem som e em loop onde hoje aparece a imagem. Sem limite de duração.</p>}
+        {tab === 'still' && <p className="text-xs text-white/60">Só foto. Para o vídeo aparecer no lugar da imagem, use 'Vídeo como imagem'.</p>}
+        {tab === 'loop' && <p className="text-xs text-white/60">Opção extra para cortar um trecho aqui no app. No iPhone, prefira 'Vídeo como imagem'.</p>}
 
         <div className="flex justify-center rounded-xl bg-black">
           <div
@@ -487,12 +576,12 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
               </div>
             )}
             {loadError && <div className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-[#FFB95A]">{loadError}</div>}
-            {meta && (
+            {meta && tab !== 'video' && (
               <div className="pointer-events-none absolute inset-0 overflow-hidden">
                 <div className="absolute" style={{ left: pct(crop.x), top: pct(crop.y), width: pct(crop.w), height: pct(crop.h), boxShadow: '0 0 0 9999px rgba(0,0,0,.62)' }} />
               </div>
             )}
-            {meta && (
+            {meta && tab !== 'video' && (
               <div
                 data-crop
                 data-testid="crop-frame"
@@ -531,7 +620,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
           <span className="ml-1 font-mono text-sm tabular-nums text-white" data-testid="clock">
             {formatClock(time)} <span className="text-white/40">/ {formatClock(duration)}</span>
           </span>
-          <div className="ml-auto flex gap-1 rounded-lg border border-[#23262D] bg-[#111318] p-1">
+          <div className={`ml-auto gap-1 rounded-lg border border-[#23262D] bg-[#111318] p-1 ${tab === 'video' ? 'hidden' : 'flex'}`}>
             {ASPECT_KEYS.map((key) => (
               <button
                 key={key}
@@ -548,7 +637,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
           </div>
         </div>
 
-        {tab === 'still' ? (
+        {tab !== 'loop' ? (
           <div className="space-y-1">
             <input
               type="range"
@@ -561,7 +650,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
               onChange={(e) => { videoRef.current?.pause(); seek(Number(e.target.value)); }}
               className="h-11 w-full accent-[#F5C400]"
             />
-            <p className="text-xs text-white/50">Arraste para achar o quadro e use as setas para acertar quadro a quadro.</p>
+            <p className="text-xs text-white/50">{tab === 'video' ? 'Arraste para conferir o vídeo ou para escolher outro quadro de capa.' : 'Arraste para achar o quadro e use as setas para acertar quadro a quadro.'}</p>
           </div>
         ) : (
           <div className="space-y-3">
@@ -624,14 +713,16 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/50">Como vai aparecer</p>
 
         <div className="overflow-hidden rounded-2xl border border-[#23262D] bg-[#0B0D10]">
-          <div className="relative w-full" style={{ aspectRatio: `${ratio}` }}>
+          <div className="relative mx-auto" style={{ aspectRatio: `${ratio}`, width: ratio < 1 ? '62%' : '100%' }}>
             {tab === 'loop' && saved ? (
               <video key={saved.url} src={saved.url} autoPlay muted loop playsInline className="absolute inset-0 h-full w-full object-cover" data-testid="saved-loop" />
+            ) : tab === 'video' && videoDone ? (
+              <video key={videoDone.url} src={videoDone.url} autoPlay muted loop playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" data-testid="saved-video" />
             ) : (
               <canvas ref={previewRef} width={360} height={previewH} className="absolute inset-0 h-full w-full" data-testid="crop-preview" />
             )}
-            {tab === 'loop' && (
-              <span className="absolute left-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-black" style={{ background: YELLOW }}>LOOP</span>
+            {tab !== 'still' && (
+              <span className="absolute left-2 top-2 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold text-black" style={{ background: YELLOW }}>{tab === 'video' ? 'VÍDEO' : 'LOOP'}</span>
             )}
           </div>
           <div className="flex items-center gap-3 p-3">
@@ -639,13 +730,58 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
             <div className="min-w-0">
               <p className="truncate text-sm font-bold uppercase" style={anton}>{exerciseName || 'Exercício'}</p>
               <p className="text-xs text-white/50">
-                {tab === 'still' ? 'Nova imagem do exercício · substitui a foto atual em todo o app' : 'Card do treino com o loop · miniatura 64×64 da capa'}
+                {tab === 'video' ? 'Card do treino com o vídeo tocando · a capa fica nas miniaturas' : tab === 'still' ? 'Nova imagem do exercício · substitui a foto atual em todo o app' : 'Card do treino com o loop · miniatura 64×64 da capa'}
               </p>
             </div>
           </div>
         </div>
 
-        {tab === 'still' ? (
+        {tab === 'video' ? (
+          <>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-[#23262D] bg-[#0B0D10] p-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">Foto de capa</p>
+                <p className="font-mono text-[11px] tabular-nums text-white/50">
+                  {formatClock(videoCover ?? duration / 2)} · {videoCover == null ? 'meio do vídeo' : 'quadro escolhido'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!meta || !!busy}
+                onClick={() => setVideoCover(videoRef.current?.currentTime ?? time)}
+                className="h-11 shrink-0 rounded-lg border border-[#2B2F37] px-3 text-xs font-semibold disabled:opacity-40"
+                title="Usa o quadro em que o vídeo está parado agora"
+              >
+                Trocar quadro
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={useVideo}
+              disabled={!meta || !!busy}
+              className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-center text-base font-bold leading-tight text-black disabled:opacity-50"
+              style={{ ...anton, background: YELLOW }}
+            >
+              {busy === 'video' ? <><Loader2 className="h-5 w-5 shrink-0 animate-spin" /> {videoStep || 'Preparando vídeo…'}</> : 'USAR ESTE VÍDEO COMO IMAGEM'}
+            </button>
+            {busy === 'video' && <p className="text-xs text-white/60">Pode levar até 1 ou 2 minutos. Deixe esta tela aberta.</p>}
+            <p className="font-mono text-xs tabular-nums text-white/70" data-testid="video-info">
+              Duração {formatSeconds(videoDone?.duration ?? duration)}
+              {videoDone ? ` · MP4 ${videoDone.bytes ? formatBytes(videoDone.bytes) : 'pronto'}` : ''}
+            </p>
+            {(videoDone || videoIsCurrent) && (
+              <p className="text-xs font-semibold" style={{ color: YELLOW }}>Este vídeo já aparece no lugar da imagem.</p>
+            )}
+            {!sid && !videoUploading && <p className="text-xs text-white/50">Este exercício ainda não tem vídeo enviado: o botão envia este arquivo como vídeo do exercício e depois o usa como imagem.</p>}
+            {!sid && videoUploading && <p className="text-xs text-[#FFB95A]">O vídeo ainda está sendo enviado. Assim que terminar, toque no botão.</p>}
+            <p className="text-xs text-white/50">O vídeo completo continua como vídeo do exercício.</p>
+            {currentLoop && (
+              <button type="button" onClick={removeLoop} disabled={!!busy} className="flex h-11 items-center gap-2 text-xs font-semibold text-[#FF7A7A] disabled:opacity-40">
+                {busy === 'remove' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />} Tirar o vídeo da imagem
+              </button>
+            )}
+          </>
+        ) : tab === 'still' ? (
           <button
             type="button"
             onClick={useFrame}
@@ -681,7 +817,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
               className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-black disabled:opacity-50"
               style={{ ...anton, background: YELLOW }}
             >
-              {busy === 'loop' ? <><Loader2 className="h-5 w-5 animate-spin" /> GERANDO {Math.round(progress * 100)}%</> : 'SALVAR LOOP E CAPA'}
+              {busy === 'loop' ? <><Loader2 className="h-5 w-5 animate-spin" /> {progress > 0 ? `GERANDO ${Math.round(progress * 100)}%` : 'INICIANDO O VÍDEO…'}</> : 'SALVAR LOOP E CAPA'}
             </button>
             {saved && (
               <p className="font-mono text-xs tabular-nums" style={{ color: YELLOW }} data-testid="loop-size">

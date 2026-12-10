@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { ExerciseLoopMedia } from '@/components/training/ExerciseLoopMedia';
 import { ExerciseMediaFrame } from '@/components/training/ExerciseMediaFrame';
 
@@ -14,7 +14,12 @@ const setReducedMotion = (on: boolean) => {
   })) as unknown as typeof window.matchMedia;
 };
 
-afterEach(() => { cleanup(); window.matchMedia = originalMatchMedia; });
+const originalIO = (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
+afterEach(() => {
+  cleanup();
+  window.matchMedia = originalMatchMedia;
+  (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = originalIO;
+});
 
 describe('imagem grande do exercício', () => {
   it('com loop: <video> em loop, sem som, com a capa de poster', () => {
@@ -29,6 +34,24 @@ describe('imagem grande do exercício', () => {
     expect(video.hasAttribute('playsinline')).toBe(true);
     expect(video.getAttribute('preload')).toBe('metadata');
     expect(video.getAttribute('poster')).toBe(COVER);
+  });
+  it('fora da tela não pede o arquivo: só carrega e toca quando o card aparece', () => {
+    let notify: (on: boolean) => void = () => {};
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) { notify = (on) => cb([{ isIntersecting: on }]); }
+      observe() {} disconnect() {}
+    };
+    const { container } = render(<ExerciseLoopMedia loopUrl={LOOP} imageUrl={COVER} alt="Supino" />);
+    const video = () => container.querySelector('video')!;
+    expect(video().hasAttribute('src')).toBe(false);
+    expect(video().autoplay).toBe(false);
+    expect(video().getAttribute('preload')).toBe('metadata');
+    expect(video().getAttribute('poster')).toBe(COVER);
+    act(() => notify(true));
+    expect(video().getAttribute('src')).toBe(LOOP);
+    expect(video().autoplay).toBe(true);
+    act(() => notify(false));
+    expect(video().getAttribute('src')).toBe(LOOP); // continua carregado, só pausa
   });
   it('sem loop: <img> como antes', () => {
     const { container } = render(<ExerciseLoopMedia loopUrl={null} imageUrl={COVER} alt="Supino" />);

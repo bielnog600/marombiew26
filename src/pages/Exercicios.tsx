@@ -77,6 +77,8 @@ interface MediaEditorState {
   nome: string;
   source: EditorSource | null;
   loopUrl: string | null;
+  /** `video_embed` do exercício quando o editor abriu (fora do formulário). */
+  videoEmbed?: string | null;
 }
 
 /** Grupos do exercício: principal primeiro + adicionais, sem repetir. */
@@ -276,7 +278,7 @@ const Exercicios: React.FC = () => {
     }
 
     // O editor de corte abre já com o arquivo; o envio do vídeo completo segue em paralelo.
-    setMediaEditor({ exerciseId: editing?.id ?? null, nome: form.nome || file.name, source: { kind: 'file', file }, loopUrl: form.imagem_loop_url || null });
+    setMediaEditor({ exerciseId: editing?.id ?? null, nome: form.nome || file.name, source: { kind: 'file', file }, loopUrl: form.imagem_loop_url || null, videoEmbed: null });
 
     setVideoUploading(true);
     setVideoProgress(0);
@@ -323,7 +325,7 @@ const Exercicios: React.FC = () => {
   /** Abre o editor de corte com o vídeo que o exercício já tem (ou pedindo o arquivo). */
   const openMediaEditor = (target: { id: string | null; nome: string; video_embed: string | null; imagem_loop_url: string | null }) => {
     const id = streamVideoId(target.video_embed);
-    setMediaEditor({ exerciseId: target.id, nome: target.nome, source: id ? { kind: 'stream', id } : null, loopUrl: target.imagem_loop_url });
+    setMediaEditor({ exerciseId: target.id, nome: target.nome, source: id ? { kind: 'stream', id } : null, loopUrl: target.imagem_loop_url, videoEmbed: target.video_embed });
   };
 
   const handleMediaChange = (patch: MediaPatch) => {
@@ -332,9 +334,14 @@ const Exercicios: React.FC = () => {
         ...f,
         ...(patch.imagem_url !== undefined ? { imagem_url: patch.imagem_url ?? '' } : {}),
         ...(patch.imagem_loop_url !== undefined ? { imagem_loop_url: patch.imagem_loop_url ?? '' } : {}),
+        ...(patch.video_embed !== undefined ? { video_embed: patch.video_embed ?? '' } : {}),
       }));
     }
-    setMediaEditor((m) => (m && patch.imagem_loop_url !== undefined ? { ...m, loopUrl: patch.imagem_loop_url } : m));
+    setMediaEditor((m) => (m ? {
+      ...m,
+      ...(patch.imagem_loop_url !== undefined ? { loopUrl: patch.imagem_loop_url } : {}),
+      ...(patch.video_embed !== undefined ? { videoEmbed: patch.video_embed } : {}),
+    } : m));
     qc.invalidateQueries({ queryKey: ['exercises-admin'] });
   };
 
@@ -832,6 +839,8 @@ const Exercicios: React.FC = () => {
           exerciseName={mediaEditor?.nome ?? ''}
           source={mediaEditor?.source ?? null}
           loopUrl={mediaEditor?.loopUrl}
+          streamId={streamVideoId(dialogOpen ? form.video_embed : mediaEditor?.videoEmbed)}
+          videoUploading={videoUploading}
           onChange={handleMediaChange}
           onIdentify={(grabFrame) => mediaEditor && setIdentify({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome, grabFrame })}
           onMerge={() => mediaEditor && setMerge({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome })}
