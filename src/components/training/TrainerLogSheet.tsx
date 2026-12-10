@@ -387,7 +387,7 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
     setActiveDayIdx(resolveInitialDayIdx());
     initialDaySyncedRef.current = true;
   }, [open, days, resolveInitialDayIdx]);
-  const [exercisesList, setExercisesList] = useState<{ id: string; nome: string; grupo_muscular: string; imagem_url?: string | null; video_embed?: string | null }[]>([]);
+  const [exercisesList, setExercisesList] = useState<{ id: string; nome: string; grupo_muscular: string; imagem_url?: string | null; imagem_loop_url?: string | null; video_embed?: string | null }[]>([]);
   const [currentExercises, setCurrentExercises] = useState<ParsedExercise[]>([]);
   // Identidade estável por exercício (key React + id do sortable)
   const [exerciseUids, setExerciseUids] = useState<string[]>([]);
@@ -513,7 +513,7 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
   useEffect(() => {
     if (!open || exercisesList.length > 0) return;
     (async () => {
-      const { data } = await supabase.from('exercises').select('id, nome, grupo_muscular, imagem_url, video_embed').order('nome');
+      const { data } = await supabase.from('exercises').select('id, nome, grupo_muscular, imagem_url, imagem_loop_url, video_embed').order('nome');
       if (data) setExercisesList(data);
     })();
   }, [open]);

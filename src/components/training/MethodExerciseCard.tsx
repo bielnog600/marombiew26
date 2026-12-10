@@ -27,7 +27,7 @@ export function MethodExerciseCard({ exercises, indices, sets, onChange, onCompl
   exercises: ParsedExercise[]; indices: number[]; sets: Record<number, MethodSetEntry[]>;
   onChange: (exIndex: number, setIndex: number, entry: MethodSetEntry) => void;
   onComplete: (exIndex: number, setIndex: number, entry: MethodSetEntry) => void;
-  media: Array<{ nome: string; imagem_url?: string | null; video_embed?: string | null }>;
+  media: Array<{ nome: string; imagem_url?: string | null; imagem_loop_url?: string | null; video_embed?: string | null }>;
   snapshot?: ProgressionSnapshot | null; studentId: string;
   savedPause?: GroupPause | null; onPauseChange?: (pause: GroupPause | null) => void;
   inlineRest?: ReturnType<typeof useInlineWorkoutRest>;
@@ -89,7 +89,7 @@ export function MethodExerciseCard({ exercises, indices, sets, onChange, onCompl
     </div>
     {onToggleVariation && <SessionVariationButton ex={ex} onToggle={() => onToggleVariation(current)} />}
     {editPanel}
-    <ExerciseMediaFrame embed={matched?.video_embed} imageUrl={matched?.imagem_url} alt={ex.exercise} />
+    <ExerciseMediaFrame embed={matched?.video_embed} imageUrl={matched?.imagem_url} loopUrl={matched?.imagem_loop_url} alt={ex.exercise} />
     {(recommendation || ex.targetLoadKg || ex.targetLoadPerSet) && <ProgressionHintCard recommendation={recommendation} targetLoad={{ kg: ex.targetLoadKg, perSet: ex.targetLoadPerSet, note: ex.targetLoadNote }} setTypes={buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme).map((p) => p.type)} exerciseName={ex.exercise} variant="compact" />}
     </>}
     {displayedPause && indices.length === 2 && (() => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { safeVideoSrc } from '@/lib/exerciseVideoSrc';
+import { ExerciseLoopMedia } from './ExerciseLoopMedia';
 
 /**
  * Moldura de vídeo/foto dos cards do Modo Treino (admin).
@@ -11,11 +12,13 @@ const FRAME = 'relative w-full overflow-hidden rounded-md bg-muted aspect-[21/9]
 export interface ExerciseMediaFrameProps {
   embed?: string | null;
   imageUrl?: string | null;
+  /** Trecho em loop do exercício; aparece no lugar da foto (o vídeo completo tem prioridade). */
+  loopUrl?: string | null;
   alt: string;
 }
 
 export const ExerciseMediaFrame = React.forwardRef<HTMLDivElement, ExerciseMediaFrameProps>(
-  function ExerciseMediaFrame({ embed, imageUrl, alt }, ref) {
+  function ExerciseMediaFrame({ embed, imageUrl, loopUrl, alt }, ref) {
     const src = safeVideoSrc(embed);
     if (src) {
       // O iframe não aceita object-fit: a caixa 16:9 é centralizada dentro da
@@ -31,14 +34,13 @@ export const ExerciseMediaFrame = React.forwardRef<HTMLDivElement, ExerciseMedia
         </div>
       );
     }
-    if (embed && imageUrl) {
+    if (loopUrl || (embed && imageUrl)) {
       return (
         <div ref={ref} className={FRAME}>
-          <img
-            src={imageUrl}
+          <ExerciseLoopMedia
+            loopUrl={loopUrl}
+            imageUrl={imageUrl}
             alt={alt}
-            loading="lazy"
-            decoding="async"
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
         </div>

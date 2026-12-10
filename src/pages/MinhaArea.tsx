@@ -176,7 +176,7 @@ const MinhaArea = () => {
         const uniqueNames = [...new Set(exerciseNames)];
         if (uniqueNames.length > 0) {
           const { data: dbExercises } = await fetchWithCache('exercises:all', async () => {
-            return (await supabase.from('exercises').select('id, nome, imagem_url, grupo_muscular, video_embed, ajustes')).data;
+            return (await supabase.from('exercises').select('id, nome, imagem_url, imagem_loop_url, grupo_muscular, video_embed, ajustes')).data;
           });
           if (dbExercises) {
             const imgMap: Record<string, string> = {};

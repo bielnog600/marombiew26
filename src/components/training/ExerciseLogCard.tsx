@@ -241,6 +241,7 @@ const ExerciseLogCard: React.FC<Props> = ({
             <ExerciseMediaFrame
               embed={(m as any)?.video_embed}
               imageUrl={(m as any)?.imagem_url}
+              loopUrl={(m as any)?.imagem_loop_url}
               alt={st.exerciseName || ex.exercise || 'exercício'}
             />
           );

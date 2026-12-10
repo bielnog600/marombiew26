@@ -80,3 +80,9 @@ export function splitRecognitionReps(reps: string | null | undefined): { recogni
   if (parts.length >= 2) return { recognition: parts[0], work: parts[parts.length - 1] };
   return { recognition: value, work: value };
 }
+
+/** Id do vídeo no Cloudflare Stream a partir do embed salvo (iframe ou URL). */
+export function streamVideoId(embed: string | null | undefined): string | null {
+  if (!embed || typeof embed !== 'string') return null;
+  return embed.match(/(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{32})/i)?.[1] ?? null;
+}

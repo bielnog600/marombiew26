@@ -16,6 +16,7 @@ import { exerciseBlocks, seriesMethod, methodOnSet, methodLogFields, subRecordVo
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
+import { ExerciseLoopMedia } from '@/components/training/ExerciseLoopMedia';
 import { ArrowLeft, Play, Pause, Check, ChevronLeft, ChevronRight, X, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -146,6 +147,7 @@ interface ExerciseDBData {
   id?: string;
   nome: string;
   imagem_url: string | null;
+  imagem_loop_url?: string | null;
   video_embed: string | null;
   grupo_muscular: string;
   ajustes?: string[] | null;
@@ -155,6 +157,7 @@ interface ExerciseMediaMap {
   [key: string]: {
     id?: string;
     imageUrl?: string;
+    loopUrl?: string;
     videoEmbed?: string;
     muscleGroup?: string;
     ajustes?: string[] | null;
@@ -857,7 +860,7 @@ const TreinoExecucaoInner = () => {
             .filter(Boolean) as string[];
           const uniqueNames = [...new Set(names)];
           const { data: dbEx } = await fetchWithCache('exercises:all', async () => {
-            const { data } = await supabase.from('exercises').select('id, nome, imagem_url, video_embed, grupo_muscular, ajustes');
+            const { data } = await supabase.from('exercises').select('id, nome, imagem_url, imagem_loop_url, video_embed, grupo_muscular, ajustes');
             return data;
           });
           if (dbEx) {
@@ -868,6 +871,7 @@ const TreinoExecucaoInner = () => {
                 mediaMap[name] = {
                   id: match.id,
                   imageUrl: match.imagem_url || undefined,
+                  loopUrl: (match as { imagem_loop_url?: string | null }).imagem_loop_url || undefined,
                   videoEmbed: match.video_embed || undefined,
                   muscleGroup: match.grupo_muscular || undefined,
                   ajustes: match.ajustes ?? null,
@@ -919,7 +923,7 @@ const TreinoExecucaoInner = () => {
   useEffect(() => {
     const loadExercises = async () => {
       const { data: dbData } = await fetchWithCache('exercises:all', async () => {
-        const { data } = await supabase.from('exercises').select('id, nome, imagem_url, video_embed, grupo_muscular, ajustes');
+        const { data } = await supabase.from('exercises').select('id, nome, imagem_url, imagem_loop_url, video_embed, grupo_muscular, ajustes');
         return data;
       });
       if (dbData) setExerciseDB(dbData as ExerciseDBData[]);
@@ -937,6 +941,7 @@ const TreinoExecucaoInner = () => {
         id: exerciseMedia[name].id,
         nome: name,
         imagem_url: exerciseMedia[name].imageUrl ?? null,
+        imagem_loop_url: exerciseMedia[name].loopUrl ?? null,
         video_embed: exerciseMedia[name].videoEmbed ?? null,
         grupo_muscular: exerciseMedia[name].muscleGroup ?? '',
         ajustes: exerciseMedia[name].ajustes ?? null,
@@ -965,6 +970,7 @@ const TreinoExecucaoInner = () => {
         id: exerciseMedia[name].id,
         nome: name,
         imagem_url: exerciseMedia[name].imageUrl ?? null,
+        imagem_loop_url: exerciseMedia[name].loopUrl ?? null,
         video_embed: exerciseMedia[name].videoEmbed ?? null,
         grupo_muscular: exerciseMedia[name].muscleGroup ?? '',
         ajustes: exerciseMedia[name].ajustes ?? null,
@@ -1404,6 +1410,7 @@ const TreinoExecucaoInner = () => {
 
   const streamVideoId = extractStreamVideoId(activeExercise?.video_embed);
   const imageUrl = activeExercise?.imagem_url;
+  const loopUrl = activeExercise?.imagem_loop_url;
   const hlsUrl = streamVideoId ? `https://customer-vqfal80lir76xyf0.cloudflarestream.com/${streamVideoId}/manifest/video.m3u8` : null;
   const posterUrl = streamVideoId ? `https://customer-vqfal80lir76xyf0.cloudflarestream.com/${streamVideoId}/thumbnails/thumbnail.jpg?height=600` : imageUrl || undefined;
 
@@ -1914,8 +1921,8 @@ const TreinoExecucaoInner = () => {
               </button>
             )}
           </>
-        ) : imageUrl ? (
-          <img src={imageUrl} alt={selectedExerciseName} className="w-full h-full object-cover object-center" />
+        ) : imageUrl || loopUrl ? (
+          <ExerciseLoopMedia loopUrl={loopUrl} imageUrl={imageUrl} alt={selectedExerciseName} className="w-full h-full object-cover object-center" imgProps={{ loading: 'eager' }} />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
             <span className="text-muted-foreground text-sm">Sem mídia disponível</span>

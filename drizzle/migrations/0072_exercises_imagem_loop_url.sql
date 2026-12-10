@@ -1,0 +1,2 @@
+ALTER TABLE public.exercises ADD COLUMN IF NOT EXISTS imagem_loop_url text;
+COMMENT ON COLUMN public.exercises.imagem_loop_url IS 'Trecho curto em loop (sem som) recortado no editor de mídia; imagem_url continua sendo a capa.';

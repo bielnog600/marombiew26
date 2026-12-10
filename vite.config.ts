@@ -94,6 +94,17 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
+            // Loops dos exercícios: o arquivo inteiro vem do pré-download; o <video> pede por faixas.
+            urlPattern: /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/public\/exercise-images\/loops\/.*\.(mp4|webm)$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "exercise-loops",
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 90 },
+              cacheableResponse: { statuses: [200] },
+              rangeRequests: true,
+            },
+          },
+          {
             // Imagens de exercícios e fotos hospedadas no Supabase Storage
             urlPattern: /^https:\/\/.*\.supabase\.co\/storage\/v1\/object\/public\/.*\.(png|jpg|jpeg|webp|svg|gif)$/i,
             handler: "CacheFirst",

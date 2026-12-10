@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
+import { ExerciseLoopMedia } from '@/components/training/ExerciseLoopMedia';
 import AppLayout from '@/components/AppLayout';
 import CycleSummaryAccordion from '@/components/training/CycleSummaryAccordion';
 import { Card, CardContent } from '@/components/ui/card';
@@ -100,7 +101,7 @@ const MeusTreinos = () => {
     navigate('/treino-execucao');
   };
   const [plans, setPlans] = useState<PlanRow[]>([]);
-  const [exerciseMedia, setExerciseMedia] = useState<Record<string, { id?: string; imageUrl?: string; videoEmbed?: string; muscleGroup?: string; ajustes?: string[] | null }>>({});
+  const [exerciseMedia, setExerciseMedia] = useState<Record<string, { id?: string; imageUrl?: string; loopUrl?: string; videoEmbed?: string; muscleGroup?: string; ajustes?: string[] | null }>>({});
   const [loading, setLoading] = useState(true);
   const [activePhase, setActivePhase] = useState<TrainingPhase>('semana_1');
   const [autoPhaseSet, setAutoPhaseSet] = useState(false);
@@ -171,18 +172,19 @@ const MeusTreinos = () => {
 
       if (uniqueNames.length > 0) {
         const { data: dbExercises } = await fetchWithCache('exercises:all', async () => {
-          const { data } = await supabase.from('exercises').select('id, nome, imagem_url, video_embed, grupo_muscular, ajustes');
+          const { data } = await supabase.from('exercises').select('id, nome, imagem_url, imagem_loop_url, video_embed, grupo_muscular, ajustes');
           return data;
         });
 
         if (dbExercises) {
-          const mediaMap: Record<string, { id?: string; imageUrl?: string; videoEmbed?: string; muscleGroup?: string; ajustes?: string[] | null }> = {};
+          const mediaMap: Record<string, { id?: string; imageUrl?: string; loopUrl?: string; videoEmbed?: string; muscleGroup?: string; ajustes?: string[] | null }> = {};
           for (const name of uniqueNames) {
             const match = findBestExerciseMatch(name, dbExercises);
             if (match) {
               mediaMap[name] = {
                 id: match.id,
                 imageUrl: match.imagem_url || undefined,
+                loopUrl: (match as { imagem_loop_url?: string | null }).imagem_loop_url || undefined,
                 videoEmbed: match.video_embed || undefined,
                 muscleGroup: match.grupo_muscular || undefined,
                 ajustes: match.ajustes ?? null,
@@ -403,7 +405,7 @@ const MeusTreinos = () => {
               const candidates = day.exercises.filter(ex => ex && typeof ex.exercise === 'string');
               for (const ex of candidates.slice(Math.max(0, Math.min(2, candidates.length - 1)))) {
                 const key = ex.exercise.toUpperCase().trim();
-                if (exerciseMedia[key]?.imageUrl) return exerciseMedia[key].imageUrl;
+                if (exerciseMedia[key]?.imageUrl) return exerciseMedia[key];
               }
               return null;
             })();
@@ -415,14 +417,12 @@ const MeusTreinos = () => {
               >
                 {heroImage && (
                   <div className="relative h-32 overflow-hidden">
-                    <img
-                      src={heroImage}
+                    <ExerciseLoopMedia
+                      loopUrl={heroImage.loopUrl}
+                      imageUrl={heroImage.imageUrl}
                       alt={showText(day.day)}
                       className="w-full h-full object-cover"
-                      loading="lazy"
-                      decoding="async"
-                      width={800}
-                      height={256}
+                      imgProps={{ width: 800, height: 256 }}
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-card via-card/60 to-transparent" />
                     <div className="absolute top-2 left-2 flex gap-1.5">

@@ -20,11 +20,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Pencil, Search, Check, Plus, Trash2, Upload, Download, X, ImageIcon, Loader2, Video, Layers } from 'lucide-react';
+import { Pencil, Search, Check, Plus, Trash2, Upload, Download, X, ImageIcon, Loader2, Video, Layers, Crop } from 'lucide-react';
 import { toast } from 'sonner';
 import ExerciseVariationsDialog from '@/components/admin/ExerciseVariationsDialog';
 import MuscleGroupPicker from '@/components/admin/MuscleGroupPicker';
-import { normalizeVideoEmbed } from '@/lib/exerciseVideoSrc';
+import { normalizeVideoEmbed, streamVideoId } from '@/lib/exerciseVideoSrc';
+import { ExerciseMediaEditor } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
+import type { EditorSource, MediaPatch } from '@/lib/exerciseMedia/capture';
 
 const STANDARD_FIELDS = [
   'Banco',
@@ -48,6 +50,7 @@ interface Exercise {
   grupo_muscular: string;
   grupos_musculares: string[] | null;
   imagem_url: string | null;
+  imagem_loop_url: string | null;
   video_embed: string | null;
   ajustes: string[] | null;
 }
@@ -57,10 +60,20 @@ type EditForm = {
   /** Grupos selecionados na ordem em que foram escolhidos (o primeiro é o principal). */
   grupos: string[];
   imagem_url: string;
+  /** Trecho em loop criado no editor de mídia ('' = sem loop). */
+  imagem_loop_url: string;
   video_embed: string;
 };
 
-const emptyForm: EditForm = { nome: '', grupos: [], imagem_url: '', video_embed: '' };
+const emptyForm: EditForm = { nome: '', grupos: [], imagem_url: '', imagem_loop_url: '', video_embed: '' };
+
+interface MediaEditorState {
+  /** Exercício já salvo (grava direto nele); null = exercício novo, ainda no formulário. */
+  exerciseId: string | null;
+  nome: string;
+  source: EditorSource | null;
+  loopUrl: string | null;
+}
 
 /** Grupos do exercício: principal primeiro + adicionais, sem repetir. */
 const allGroupsOf = (ex: { grupo_muscular: string; grupos_musculares: string[] | null }): string[] =>
@@ -83,6 +96,7 @@ const Exercicios: React.FC = () => {
   const [videoUploading, setVideoUploading] = useState(false);
   const [videoProgress, setVideoProgress] = useState(0);
   const [variationsOpen, setVariationsOpen] = useState(false);
+  const [mediaEditor, setMediaEditor] = useState<MediaEditorState | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoFileRef = useRef<HTMLInputElement>(null);
 
@@ -91,7 +105,7 @@ const Exercicios: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('exercises')
-        .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, video_embed, ajustes')
+        .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes')
         .order('nome');
       if (error) throw error;
       return (data ?? []) as Exercise[];
@@ -139,6 +153,7 @@ const Exercicios: React.FC = () => {
         grupo_muscular: (form.grupos[0] ?? '').trim(),
         grupos_musculares: form.grupos,
         imagem_url: form.imagem_url.trim() || null,
+        imagem_loop_url: form.imagem_loop_url.trim() || null,
         // Cloudflare Stream: sempre com autoplay, loop e muted (só acrescenta o que faltar).
         video_embed: normalizeVideoEmbed(form.video_embed) || null,
         ajustes,
@@ -254,6 +269,9 @@ const Exercicios: React.FC = () => {
       return;
     }
 
+    // O editor de corte abre já com o arquivo; o envio do vídeo completo segue em paralelo.
+    setMediaEditor({ exerciseId: editing?.id ?? null, nome: form.nome || file.name, source: { kind: 'file', file }, loopUrl: form.imagem_loop_url || null });
+
     setVideoUploading(true);
     setVideoProgress(0);
     try {
@@ -303,6 +321,7 @@ const Exercicios: React.FC = () => {
       nome: ex.nome,
       grupos: allGroupsOf(ex),
       imagem_url: ex.imagem_url ?? '',
+      imagem_loop_url: ex.imagem_loop_url ?? '',
       video_embed: ex.video_embed ?? '',
     });
     setAjustes(ex.ajustes ?? []);
@@ -322,13 +341,31 @@ const Exercicios: React.FC = () => {
     setAjustes([]);
   };
 
+  /** Abre o editor de corte com o vídeo que o exercício já tem (ou pedindo o arquivo). */
+  const openMediaEditor = (target: { id: string | null; nome: string; video_embed: string | null; imagem_loop_url: string | null }) => {
+    const id = streamVideoId(target.video_embed);
+    setMediaEditor({ exerciseId: target.id, nome: target.nome, source: id ? { kind: 'stream', id } : null, loopUrl: target.imagem_loop_url });
+  };
+
+  const handleMediaChange = (patch: MediaPatch) => {
+    if (dialogOpen) {
+      setForm((f) => ({
+        ...f,
+        ...(patch.imagem_url !== undefined ? { imagem_url: patch.imagem_url ?? '' } : {}),
+        ...(patch.imagem_loop_url !== undefined ? { imagem_loop_url: patch.imagem_loop_url ?? '' } : {}),
+      }));
+    }
+    setMediaEditor((m) => (m && patch.imagem_loop_url !== undefined ? { ...m, loopUrl: patch.imagem_loop_url } : m));
+    qc.invalidateQueries({ queryKey: ['exercises-admin'] });
+  };
+
+  const dialogOpen = !!editing || creating;
   const filtered = exercises.filter(
     (e) =>
       e.nome.toLowerCase().includes(search.toLowerCase()) ||
       allGroupsOf(e).some((g) => g.toLowerCase().includes(search.toLowerCase()))
   );
 
-  const dialogOpen = !!editing || creating;
   const previewUrl = form.imagem_url.trim();
   const previewIsExternal = previewUrl && !isInternalUrl(previewUrl);
 
@@ -442,6 +479,9 @@ const Exercicios: React.FC = () => {
                     <TableCell className="font-medium">
                       <div className="flex items-center gap-2">
                         {ex.nome}
+                        {ex.imagem_loop_url && (
+                          <Badge variant="outline" className="text-[10px] border-primary/50 text-primary">LOOP</Badge>
+                        )}
                         {ex.imagem_url && !isInternalUrl(ex.imagem_url) && (
                           <Badge variant="outline" className="text-[10px] border-amber-500/50 text-amber-500">
                             URL externa
@@ -469,6 +509,15 @@ const Exercicios: React.FC = () => {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title="Editar mídia"
+                          aria-label={`Editar mídia de ${ex.nome}`}
+                          onClick={() => openMediaEditor({ id: ex.id, nome: ex.nome, video_embed: ex.video_embed, imagem_loop_url: ex.imagem_loop_url })}
+                        >
+                          <Crop className="h-4 w-4" />
+                        </Button>
                         <Button size="sm" variant="ghost" onClick={() => openEdit(ex)}>
                           <Pencil className="h-4 w-4" />
                         </Button>
@@ -635,6 +684,16 @@ const Exercicios: React.FC = () => {
                       </>
                     )}
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-2"
+                    onClick={() => openMediaEditor({ id: editing?.id ?? null, nome: form.nome, video_embed: form.video_embed, imagem_loop_url: form.imagem_loop_url || null })}
+                  >
+                    <Crop className="h-4 w-4" />
+                    Editar mídia
+                  </Button>
                   {form.video_embed && (
                     <Button
                       type="button"
@@ -704,6 +763,16 @@ const Exercicios: React.FC = () => {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <ExerciseMediaEditor
+          open={!!mediaEditor}
+          onClose={() => setMediaEditor(null)}
+          exerciseId={mediaEditor?.exerciseId}
+          exerciseName={mediaEditor?.nome ?? ''}
+          source={mediaEditor?.source ?? null}
+          loopUrl={mediaEditor?.loopUrl}
+          onChange={handleMediaChange}
+        />
 
         <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
           <AlertDialogContent>

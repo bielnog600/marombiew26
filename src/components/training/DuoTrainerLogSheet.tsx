@@ -125,7 +125,7 @@ export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studen
   useEffect(() => {
     if (!open) return;
     (async () => {
-      const { data } = await supabase.from('exercises').select('id, nome, grupo_muscular, imagem_url, video_embed').order('nome');
+      const { data } = await supabase.from('exercises').select('id, nome, grupo_muscular, imagem_url, imagem_loop_url, video_embed').order('nome');
       if (data) setExercisesList(data);
       
       const { data: students } = await supabase

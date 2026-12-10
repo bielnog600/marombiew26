@@ -2467,6 +2467,7 @@ export type Database = {
           grupo_muscular: string
           grupos_musculares: string[]
           id: string
+          imagem_loop_url: string | null
           imagem_url: string | null
           lumbar_load: string | null
           metadata_confidence: number | null
@@ -2501,6 +2502,7 @@ export type Database = {
           grupo_muscular: string
           grupos_musculares?: string[]
           id?: string
+          imagem_loop_url?: string | null
           imagem_url?: string | null
           lumbar_load?: string | null
           metadata_confidence?: number | null
@@ -2534,6 +2536,7 @@ export type Database = {
           grupo_muscular?: string
           grupos_musculares?: string[]
           id?: string
+          imagem_loop_url?: string | null
           imagem_url?: string | null
           lumbar_load?: string | null
           metadata_confidence?: number | null
@@ -5320,6 +5323,7 @@ export type Database = {
           grupo_muscular: string
           grupos_musculares: string[]
           id: string
+          imagem_loop_url: string | null
           imagem_url: string | null
           lumbar_load: string | null
           metadata_confidence: number | null

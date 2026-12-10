@@ -3,7 +3,7 @@ import { offlineReadyKey, requestPersistentStorage, setCache } from '@/lib/offli
 import { getWeekRange, localDateKey } from '@/lib/localTrackingWeek';
 
 const PLAN_COLUMNS = 'id, student_id, tipo, titulo, conteudo, conteudo_json, migration_status, fase, fase_inicio_data, periodization_model, periodization_reason, block_type, block_number, block_total, next_block_type, periodization_snapshot, protocols, version, content_revision, is_draft, created_at, published_at, pending_checkin';
-const EXERCISE_COLUMNS = 'id, nome, imagem_url, video_embed, grupo_muscular, ajustes';
+const EXERCISE_COLUMNS = 'id, nome, imagem_url, imagem_loop_url, video_embed, grupo_muscular, ajustes';
 const HISTORY_DAYS = 180;
 
 let inFlight: Promise<boolean> | null = null;
@@ -107,6 +107,13 @@ export async function prefetchStudentOfflineData(userId: string): Promise<boolea
         image.decoding = 'async';
         image.src = src;
       });
+
+      // Loops dos exercícios: baixa o arquivo inteiro para o SW servir offline (limitado, e nunca em modo economia de dados).
+      const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+      if (!saveData) {
+        const loops = [...new Set(exercises.map(row => (row as { imagem_loop_url?: string | null }).imagem_loop_url).filter(Boolean))].slice(0, 60) as string[];
+        loops.forEach(src => { void fetch(src).catch(() => undefined); });
+      }
 
       const updatedAt = new Date().toISOString();
       await setCache(offlineReadyKey(userId), { userId, updatedAt, complete: coreReady });
