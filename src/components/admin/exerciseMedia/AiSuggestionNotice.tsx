@@ -7,6 +7,8 @@ export interface AiSuggestionNoticeProps {
   onUseName: (nome: string) => void;
   onUseGroups: (grupos: string[]) => void;
   onOpenExisting: (id: string) => void;
+  /** Próximo nome livre da família do "Já existe" (ex.: "PUXADA ALTA ART. 3"). */
+  nextName?: string | null;
   onDismiss: () => void;
 }
 
@@ -14,7 +16,7 @@ const link = 'text-xs font-semibold text-primary underline-offset-2 hover:underl
 const pill = 'min-h-9 rounded-lg border border-primary/60 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10';
 
 /** Aviso no formulário do exercício com o que a IA sugeriu no "FINALIZAR". Nada aqui salva sozinho. */
-export function AiSuggestionNotice({ hint, onUseName, onUseGroups, onOpenExisting, onDismiss }: AiSuggestionNoticeProps) {
+export function AiSuggestionNotice({ hint, onUseName, onUseGroups, onOpenExisting, nextName, onDismiss }: AiSuggestionNoticeProps) {
   const [details, setDetails] = useState(false);
   const r = hint.result;
 
@@ -63,6 +65,7 @@ export function AiSuggestionNotice({ hint, onUseName, onUseGroups, onOpenExistin
         <div className="flex flex-wrap items-center gap-2 text-sm text-amber-500">
           <span>Já existe: <strong>{hint.exact.nome}</strong></span>
           <button type="button" className={pill} onClick={() => onOpenExisting(hint.exact!.id)}>Abrir</button>
+          {nextName && <button type="button" className={`${pill} min-h-11`} onClick={() => onUseName(nextName)}>Usar {nextName}</button>}
         </div>
       )}
       {hint.similar.map((s) => (

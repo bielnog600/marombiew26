@@ -27,6 +27,9 @@ import MuscleGroupPicker from '@/components/admin/MuscleGroupPicker';
 import { normalizeVideoEmbed, streamVideoId } from '@/lib/exerciseVideoSrc';
 import { ExerciseMediaEditor, type FinalizeOutcome } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
 import { AiSuggestionNotice } from '@/components/admin/exerciseMedia/AiSuggestionNotice';
+import { ExerciseNameNotice } from '@/components/admin/exerciseMedia/ExerciseNameNotice';
+import { checkExerciseName, nameCheckHasNotice } from '@/lib/exerciseIdentify/nameFamily';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { hintWorthShowing, planAiFill, type AiHint } from '@/lib/exerciseIdentify/suggestion';
 import { aiTraceOf, correctionFor, type AiTrace } from '@/lib/exerciseIdentify/corrections';
 import type { EditorSource, MediaPatch } from '@/lib/exerciseMedia/capture';
@@ -371,6 +374,18 @@ const Exercicios: React.FC = () => {
 
   const dialogOpen = !!editing || creating;
 
+  /** Nome já cadastrado enquanto digita (o exercício em edição não conta). */
+  const debouncedNome = useDebouncedValue(form.nome, 300);
+  const nameCheck = React.useMemo(
+    () => checkExerciseName(dialogOpen ? debouncedNome : '', exercises, editing?.id ?? null),
+    [debouncedNome, exercises, editing, dialogOpen],
+  );
+  /** Próximo número da família do "Já existe" que a IA encontrou. */
+  const aiNextName = React.useMemo(
+    () => (aiHint?.exact ? checkExerciseName(aiHint.exact.nome, exercises, editing?.id ?? null).next : null),
+    [aiHint, exercises, editing],
+  );
+
   /** Grupos que o app já usa: os dos exercícios + os criados no seletor. */
   const muscleGroups = React.useMemo(() => {
     const set = new Set<string>(readExtraMuscleGroups());
@@ -672,6 +687,13 @@ const Exercicios: React.FC = () => {
                     onChange={(e) => setForm((f) => ({ ...f, nome: e.target.value }))}
                     placeholder="Ex: Supino reto"
                   />
+                  {nameCheckHasNotice(nameCheck) && (
+                    <ExerciseNameNotice
+                      check={nameCheck}
+                      onUseName={(nome) => setForm((f) => ({ ...f, nome }))}
+                      onOpenExisting={handleOpenExisting}
+                    />
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Grupo muscular</Label>
@@ -695,6 +717,7 @@ const Exercicios: React.FC = () => {
                   onUseName={(nome) => { setForm((f) => ({ ...f, nome })); setAiHint((h) => (h ? { ...h, nomeOffer: false } : h)); }}
                   onUseGroups={(grupos) => { setForm((f) => ({ ...f, grupos })); setAiHint((h) => (h ? { ...h, gruposOffer: false } : h)); }}
                   onOpenExisting={handleOpenExisting}
+                  nextName={aiNextName}
                   onDismiss={() => setAiHint(null)}
                 />
               )}
