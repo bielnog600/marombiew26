@@ -159,6 +159,9 @@ export const streamMp4Url = (id: string) => `${STREAM_HOST}/${id}/downloads/defa
 /** Miniatura que o próprio Stream gera: capa de reserva quando o navegador não deixa capturar o quadro. */
 export const streamThumbUrl = (id: string, t: number) =>
   `${STREAM_HOST}/${id}/thumbnails/thumbnail.jpg?time=${Math.max(0, Math.round((Number.isFinite(t) ? t : 0) * 10) / 10)}s&height=${STILL_WIDTH}`;
+/** Miniatura pequena do Stream para a faixa da linha do tempo (quando o canvas não consegue ler o vídeo). */
+export const streamStripThumbUrl = (id: string, t: number) =>
+  `${STREAM_HOST}/${id}/thumbnails/thumbnail.jpg?time=${Math.max(0, Math.round((Number.isFinite(t) ? t : 0) * 10) / 10)}s&height=112`;
 /** Id do vídeo quando a URL é o MP4 do Stream (null para loops recortados no bucket). */
 export function streamIdFromMp4Url(url: string | null | undefined): string | null {
   const m = typeof url === 'string' ? url.match(/^https:\/\/[a-z0-9.-]+\.(?:cloudflarestream\.com|videodelivery\.net)\/([a-f0-9]{32})\/downloads\/default\.mp4(?:[?#].*)?$/i) : null;

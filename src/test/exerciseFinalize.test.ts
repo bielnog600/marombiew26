@@ -12,7 +12,7 @@ function actions(log: string[], fail: Partial<Record<string, number>> = {}): Ste
     report('50%');
     if ((fail[key] ?? 0) > 0) { fail[key]! -= 1; throw new Error(`falhou ${key}`); }
   };
-  return { upload: make('upload'), cover: make('cover'), mp4: make('mp4'), identify: make('identify') };
+  return { upload: make('upload'), clip: make('clip'), cover: make('cover'), mp4: make('mp4'), identify: make('identify') };
 }
 
 describe('FINALIZAR: passos', () => {
@@ -27,6 +27,19 @@ describe('FINALIZAR: passos', () => {
     // A tela sempre mostra um passo andando: nunca "nada aconteceu".
     expect(seen[0].map((s) => s.status)).toEqual(['running', 'pending', 'pending', 'pending']);
     expect(seen.some((l) => l[0].detail === '50%')).toBe(true);
+  });
+
+  it('vídeo cortado: "Cortando vídeo" entra logo depois do envio e antes da imagem e do MP4; sem corte não entra', async () => {
+    expect(finalizeSteps('video', true, true).map((s) => s.key)).toEqual(['upload', 'clip', 'cover', 'mp4', 'identify']);
+    expect(finalizeSteps('still', false, true).map((s) => s.label)).toEqual(['Cortando vídeo', 'Salvando imagem', 'Identificando exercício']);
+    expect(finalizeSteps('video', true).some((s) => s.key === 'clip')).toBe(false);
+    // "Tentar de novo" no corte não refaz o envio.
+    const log: string[] = [];
+    const acts = actions(log, { clip: 1 });
+    const first = await runFinalize(finalizeSteps('video', true, true), acts, () => {});
+    expect(failedStep(first)?.key).toBe('clip');
+    await runFinalize(first, acts, () => {});
+    expect(log).toEqual(['upload', 'clip', 'clip', 'cover', 'mp4', 'identify']);
   });
 
   it('modo imagem parada não tem o passo do MP4', async () => {

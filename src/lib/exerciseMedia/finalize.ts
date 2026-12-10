@@ -3,20 +3,24 @@
  * Passo concluído nunca roda de novo; passo que falha para a fila e fica com "Tentar de novo".
  */
 export type FinalizeMode = 'video' | 'still';
-export type StepKey = 'upload' | 'cover' | 'mp4' | 'identify';
+export type StepKey = 'upload' | 'clip' | 'cover' | 'mp4' | 'identify';
 export type StepStatus = 'pending' | 'running' | 'done' | 'error' | 'skipped';
 export interface FinalizeStep { key: StepKey; label: string; status: StepStatus; detail?: string; error?: string }
 
 export const STEP_LABELS: Record<StepKey, string> = {
   upload: 'Enviando vídeo',
+  clip: 'Cortando vídeo',
   cover: 'Salvando imagem',
   mp4: 'Preparando vídeo',
   identify: 'Identificando exercício',
 };
 
-/** Passos na ordem: envio (só se o vídeo ainda não está no Cloudflare), imagem, MP4 (só no modo vídeo) e IA. */
-export function finalizeSteps(mode: FinalizeMode, needsUpload: boolean): FinalizeStep[] {
-  const keys: StepKey[] = [...(needsUpload ? ['upload' as const] : []), 'cover', ...(mode === 'video' ? ['mp4' as const] : []), 'identify'];
+/**
+ * Passos na ordem: envio (só se o vídeo ainda não está no Cloudflare), corte (só se o vídeo foi cortado,
+ * logo depois do envio e antes de tudo que sai do vídeo), imagem, MP4 (só no modo vídeo) e IA.
+ */
+export function finalizeSteps(mode: FinalizeMode, needsUpload: boolean, cut = false): FinalizeStep[] {
+  const keys: StepKey[] = [...(needsUpload ? ['upload' as const] : []), ...(cut ? ['clip' as const] : []), 'cover', ...(mode === 'video' ? ['mp4' as const] : []), 'identify'];
   return keys.map((key) => ({ key, label: STEP_LABELS[key], status: 'pending' }));
 }
 

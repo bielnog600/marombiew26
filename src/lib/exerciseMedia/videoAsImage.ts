@@ -78,3 +78,44 @@ export async function thumbnailBlob(
     await sleep(3000);
   }
 }
+
+/* ---------- corte do vídeo no servidor (clip do Cloudflare Stream) ---------- */
+export interface ClipStatus { status: 'processing' | 'clipping' | 'ready' | 'error'; percent: number; clipId?: string | null; embed?: string; start?: number | null; end?: number | null; duration?: number | null; error?: string }
+export interface ClipReady { clipId: string; embed: string; /** Início e fim que o Cloudflare realmente usou. */ start: number; end: number; duration: number | null }
+/** O que já se sabe de um corte começado (o "Tentar de novo" continua o mesmo clipe em vez de criar outro). */
+export interface ClipKnown { clipId?: string | null; start?: number | null; end?: number | null }
+type ClipInvoke = (body: { videoId: string; start: number; end: number; clipId: string | null }) => Promise<ClipStatus>;
+
+const invokeClip: ClipInvoke = async (body) => {
+  const { data, error } = await supabase.functions.invoke('exercise-video-clip', { body });
+  if (error) {
+    let message = '';
+    try { message = (await (error as { context?: Response }).context?.json())?.error ?? ''; } catch { /* sem corpo */ }
+    throw new Error(message || 'Não consegui cortar o vídeo. Tente de novo.');
+  }
+  return data as ClipStatus;
+};
+
+export const CLIP_SLOW_MESSAGE = 'O Cloudflare ainda está cortando o vídeo. Tente de novo daqui a 1 minuto.';
+
+/**
+ * Corta o vídeo no Cloudflare (nada é regravado no aparelho) e espera o clipe ficar pronto.
+ * O vídeo original não é apagado. `known` é atualizado assim que o clipe nasce.
+ */
+export async function clipStreamVideo(
+  videoId: string, start: number, end: number, known: ClipKnown = {}, onStatus?: (s: ClipStatus) => void,
+  invoke: ClipInvoke = invokeClip, now: () => number = () => Date.now(), waitMs = MP4_WAIT_MS,
+): Promise<ClipReady> {
+  const deadline = now() + waitMs;
+  for (;;) {
+    const status = await invoke({ videoId, start, end, clipId: known.clipId ?? null });
+    if (!status || status.status === 'error') throw new Error(status?.error || 'Não consegui cortar o vídeo. Tente de novo.');
+    if (status.clipId) known.clipId = status.clipId;
+    if (status.start != null && status.end != null) { known.start = status.start; known.end = status.end; }
+    if (status.status === 'ready' && status.clipId && status.embed) {
+      return { clipId: status.clipId, embed: status.embed, start: known.start ?? start, end: known.end ?? end, duration: status.duration ?? null };
+    }
+    onStatus?.(status);
+    if (now() >= deadline) throw new Error(CLIP_SLOW_MESSAGE);
+  }
+}
