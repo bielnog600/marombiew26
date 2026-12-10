@@ -1,5 +1,10 @@
 # Roadmap
 
+## Editor de mídia — corte na faixa e IA que aprende
+- [x] Faixa única (meio procura, alças cortam) com dica "arraste para cortar" e duração no título; conferido em iPhone 13 simulado.
+- [x] Glossário visual, descrição visual, tabela de correções (só admin) com a REMADA CAVALINHO já gravada, últimas 40 no pedido; função implantada.
+- [ ] Conferir com a foto real da máquina do cavalinho — nenhuma identificação real feita aqui; depende do Fabiew testar.
+
 ## Editor de mídia — grupo principal e corte destacado
 - [x] Preenchimento automático/manual só com principal; pedido da IA atualizado e função implantada, secundários apenas nos detalhes.
 - [x] Card destacado nos dois modos; faixa 72px, alças 20px, botões 44px, cores conferidas em iPhone 13 simulado com conta temporária, sem salvar exercício. Usar preencheu HACK MACHINE/QUADRÍCEPS com resposta simulada; 80 testes passaram e build OK. App não publicado; iPhone físico e nova identificação real por IA não testados.

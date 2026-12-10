@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { timeFromPointer, type Cut } from '@/lib/exerciseMedia/timeline';
 
@@ -30,6 +31,8 @@ export interface VideoTimelineProps {
 export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, onScrub, onCut, onCoverTap }: VideoTimelineProps) {
   const stripRef = useRef<HTMLDivElement>(null);
   const drag = useRef<null | { kind: Drag; id: number; off: number }>(null);
+  /** Vídeo inteiro selecionado: as alças estão nas pontas e ganham a dica de arrastar. */
+  const whole = duration > 0 && cut.start <= 0.05 && cut.end >= duration - 0.05;
   const pct = (t: number) => `${duration > 0 ? Math.min(1, Math.max(0, t / duration)) * 100 : 0}%`;
   /** `off` = distância em px entre o dedo e a borda da alça que ele pegou. */
   const at = (e: React.PointerEvent, off = 0) => {
@@ -106,6 +109,12 @@ export function VideoTimeline({ duration, time, cut, cover, thumbs, disabled, on
             <div className="exercise-cut-shade pointer-events-none absolute inset-y-0 left-0" style={{ width: pct(cut.start) }} />
             <div className="exercise-cut-shade pointer-events-none absolute inset-y-0 right-0" style={{ left: pct(cut.end) }} />
             <div className="exercise-cut-selection pointer-events-none absolute inset-y-0 border-y-2" style={{ left: pct(cut.start), right: `calc(100% - ${pct(cut.end)})` }} />
+            {whole && (
+              <>
+                <span data-testid="cut-hint" className="exercise-cut-cover pointer-events-none absolute bottom-1 left-1 z-10 flex items-center rounded px-1 text-[9px] font-bold uppercase leading-4">arraste para cortar<ChevronsRight className="h-3 w-3" /></span>
+                <span className="exercise-cut-cover pointer-events-none absolute bottom-1 right-1 z-10 flex items-center rounded px-1 text-[9px] font-bold uppercase leading-4"><ChevronsLeft className="h-3 w-3" />arraste para cortar</span>
+              </>
+            )}
             <div className="exercise-cut-playhead pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2" style={{ left: pct(time) }} data-testid="playhead" />
           </>
         )}

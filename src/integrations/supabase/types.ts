@@ -2021,6 +2021,45 @@ export type Database = {
           },
         ]
       }
+      exercise_ai_corrections: {
+        Row: {
+          ai_descricao_visual: string
+          ai_nome_sugerido: string
+          created_at: string
+          exercise_id: string | null
+          grupo_correto: string
+          id: string
+          nome_correto: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_descricao_visual: string
+          ai_nome_sugerido?: string
+          created_at?: string
+          exercise_id?: string | null
+          grupo_correto?: string
+          id?: string
+          nome_correto: string
+        }
+        Update: {
+          ai_descricao_visual?: string
+          ai_nome_sugerido?: string
+          created_at?: string
+          exercise_id?: string | null
+          grupo_correto?: string
+          id?: string
+          nome_correto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exercise_ai_corrections_exercise_id_fkey"
+            columns: ["exercise_id"]
+            isOneToOne: false
+            referencedRelation: "exercises"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exercise_execution_videos: {
         Row: {
           admin_note: string | null

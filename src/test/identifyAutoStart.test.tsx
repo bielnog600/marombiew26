@@ -63,7 +63,7 @@ describe('Identificar com IA aberto pelo editor de mídia', () => {
     render(<IdentifyExerciseDialog {...base} grabFrame={async () => new Blob(['QUADRO'])} onUse={onUse} />);
     await waitFor(() => expect(screen.getByTestId('identify-result')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /^USAR$/ }));
-    expect(onUse).toHaveBeenCalledWith({ nome: 'HACK MACHINE', grupos: ['Quadríceps'] });
+    expect(onUse).toHaveBeenCalledWith(expect.objectContaining({ nome: 'HACK MACHINE', grupos: ['Quadríceps'] }));
   });
 
   it('se a captura falhar, não chama a IA e deixa enviar foto', async () => {

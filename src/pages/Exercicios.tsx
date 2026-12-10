@@ -28,6 +28,7 @@ import { normalizeVideoEmbed, streamVideoId } from '@/lib/exerciseVideoSrc';
 import { ExerciseMediaEditor, type FinalizeOutcome } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
 import { AiSuggestionNotice } from '@/components/admin/exerciseMedia/AiSuggestionNotice';
 import { hintWorthShowing, planAiFill, type AiHint } from '@/lib/exerciseIdentify/suggestion';
+import { aiTraceOf, correctionFor, type AiTrace } from '@/lib/exerciseIdentify/corrections';
 import type { EditorSource, MediaPatch } from '@/lib/exerciseMedia/capture';
 import { IdentifyExerciseDialog, type IdentifyUse } from '@/components/admin/exerciseMedia/IdentifyExerciseDialog';
 import { MergeVideosDialog } from '@/components/admin/exerciseMedia/MergeVideosDialog';
@@ -111,6 +112,8 @@ const Exercicios: React.FC = () => {
   const [merge, setMerge] = useState<{ exerciseId: string | null; nome: string } | null>(null);
   /** Sugestão da IA vinda do "FINALIZAR" do editor de mídia, mostrada no formulário. */
   const [aiHint, setAiHint] = useState<AiHint<Exercise> | null>(null);
+  /** O que a IA disse neste formulário aberto: ao salvar com outro nome, vira correção para ela aprender. */
+  const aiTrace = useRef<AiTrace | null>(null);
   /** Embed do último vídeo juntado, para o editor já abrir sabendo que ele está no Cloudflare. */
   const mergedEmbed = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -177,12 +180,21 @@ const Exercicios: React.FC = () => {
       if (!payload.nome || !payload.grupo_muscular) {
         throw new Error('Nome e pelo menos um grupo muscular são obrigatórios.');
       }
+      let savedId: string | null = editing?.id ?? null;
       if (editing) {
         const { error } = await supabase.from('exercises').update(payload).eq('id', editing.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from('exercises').insert(payload);
+        const { data, error } = await supabase.from('exercises').insert(payload).select('id').single();
         if (error) throw error;
+        savedId = data?.id ?? null;
+      }
+      // Nome salvo diferente do sugerido (ou IA sem certeza): guarda a correção. Nunca impede o salvar.
+      const fix = correctionFor(aiTrace.current, { nome: payload.nome, grupo: payload.grupo_muscular, exerciseId: savedId });
+      aiTrace.current = null;
+      if (fix) {
+        const { error } = await supabase.from('exercise_ai_corrections').insert(fix);
+        if (error) console.warn('Correção da IA não gravada:', error.message);
       }
     },
     onSuccess: () => {
@@ -303,6 +315,7 @@ const Exercicios: React.FC = () => {
 
   const openEdit = (ex: Exercise) => {
     setAiHint(null);
+    aiTrace.current = null;
     setEditing(ex);
     setCreating(false);
     setForm({
@@ -317,6 +330,7 @@ const Exercicios: React.FC = () => {
 
   const openCreate = () => {
     setAiHint(null);
+    aiTrace.current = null;
     setEditing(null);
     setCreating(true);
     setForm(emptyForm);
@@ -325,6 +339,7 @@ const Exercicios: React.FC = () => {
 
   const closeDialog = () => {
     setAiHint(null);
+    aiTrace.current = null;
     setEditing(null);
     setCreating(false);
     setForm(emptyForm);
@@ -380,6 +395,7 @@ const Exercicios: React.FC = () => {
     } else {
       setForm(fill);
     }
+    aiTrace.current = aiTraceOf(value.ai);
     setIdentify(null);
     setMediaEditor(null);
     toast.success('Nome e grupos preenchidos. Confira e salve.');
@@ -396,6 +412,7 @@ const Exercicios: React.FC = () => {
       const plan = planAiFill({ nome: form.nome, grupos: form.grupos }, ai, others);
       setForm((f) => ({ ...f, nome: plan.form.nome, grupos: plan.form.grupos }));
       setAiHint(hintWorthShowing(plan.hint) ? plan.hint : null);
+      aiTrace.current = aiTraceOf(ai);
       return;
     }
     // Veio do "Editar mídia" da lista: exercício já existente, o nome nunca é trocado sozinho.
@@ -412,6 +429,7 @@ const Exercicios: React.FC = () => {
     if (!data) return;
     openEdit(data as Exercise);
     setAiHint(plan.hint);
+    aiTrace.current = aiTraceOf(ai);
   };
 
   /** "Já existe: X" → abre aquele exercício. */

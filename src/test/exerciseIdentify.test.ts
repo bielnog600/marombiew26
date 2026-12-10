@@ -33,7 +33,7 @@ describe('Identificar com IA: resposta da IA', () => {
   });
 
   it('nunca inventa grupo: grupo fora da lista vira null e a confiança alta cai para média', () => {
-    const r = parseIdentifyResponse({ ...good, grupo_muscular: 'Costas' }, GROUPS)!;
+    const r = parseIdentifyResponse({ ...good, grupo_muscular: 'Pescoço' }, GROUPS)!;
     expect(r.grupo_muscular).toBeNull();
     expect(r.confianca).toBe('media');
     expect(identifyGroups(r)).toEqual([]);

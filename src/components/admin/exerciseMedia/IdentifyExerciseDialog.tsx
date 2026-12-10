@@ -17,7 +17,7 @@ const CONFIDENCE: Record<IdentifyResult['confianca'], { label: string; color: st
   baixa: { label: 'Confiança baixa', color: '#FF7A7A' },
 };
 
-export interface IdentifyUse { nome: string; grupos: string[] }
+export interface IdentifyUse { nome: string; grupos: string[]; /** Resposta da IA que gerou a sugestão (para aprender com a correção). */ ai?: IdentifyResult | null }
 
 export interface IdentifyExerciseDialogProps {
   open: boolean;
@@ -125,7 +125,7 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
   const uncertain = failed || (result ? identifyUncertain(result) : false);
   const options = result ? [result.nome_exercicio, ...result.sugestoes].filter(Boolean) : [];
   const grupos = result ? identifyGroups(result) : [];
-  const use = (nome: string) => { onUse({ nome, grupos }); onClose(); };
+  const use = (nome: string) => { onUse({ nome, grupos, ai: result }); onClose(); };
   const btn = 'flex h-11 items-center gap-2 rounded-lg border border-[#2B2F37] bg-[#111318] px-3 text-xs font-semibold text-white/85 hover:text-white disabled:opacity-40';
 
   const existingFor = (nome: string) => {

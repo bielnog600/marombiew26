@@ -24,7 +24,13 @@ export interface IdentifyResult {
   observacao: string;
   /** Outros nomes possíveis, no mesmo padrão. */
   sugestoes: string[];
+  /** Uma frase do que se vê (máquina, posição do corpo, pegada); base das correções do coach. */
+  descricao_visual?: string;
 }
+
+/** Correção do coach usada como exemplo no pedido seguinte (só texto, sem imagem). */
+export interface IdentifyCorrection { ai_descricao_visual: string; nome_correto: string; grupo_correto?: string | null }
+export const MAX_PROMPT_CORRECTIONS = 40;
 
 /** Sem acento, MAIÚSCULAS, só letras/números separados por um espaço. */
 export function normalizeExerciseName(value: unknown): string {
@@ -100,8 +106,24 @@ function confidence(v: unknown): IdentifyConfidence {
 export function matchGroup(value: unknown, groups: readonly string[]): string | null {
   const wanted = normalizeExerciseName(value);
   if (!wanted) return null;
-  return groups.find((g) => normalizeExerciseName(g) === wanted) ?? null;
+  const exact = groups.find((g) => normalizeExerciseName(g) === wanted);
+  if (exact) return exact;
+  // A lista do app pode chamar o mesmo músculo por outro nome (costas = DORSAL).
+  const family = GROUP_SYNONYMS.find((f) => f.includes(wanted));
+  return family ? groups.find((g) => family.includes(normalizeExerciseName(g))) ?? null : null;
 }
+
+/** Nomes diferentes do MESMO grupo; só serve para achar o nome que a lista do app usa. */
+const GROUP_SYNONYMS: string[][] = [
+  ['COSTAS', 'DORSAL', 'DORSAIS'],
+  ['PEITO', 'PEITORAL', 'PEITORAIS'],
+  ['OMBROS', 'OMBRO', 'DELTOIDES', 'DELTOIDE'],
+  ['POSTERIOR', 'POSTERIORES', 'POSTERIOR DE COXA', 'ISQUIOTIBIAIS'],
+  ['PANTURRILHA', 'PANTURRILHAS', 'GEMEOS', 'GASTROCNEMIUS', 'GASTROCNEMIO'],
+  ['GLUTEOS', 'GLUTEO'],
+  ['ADUTORES', 'ADUTOR'],
+  ['ABDOMEN', 'ABDOMINAIS', 'ABDOMINAL'],
+];
 
 function parseJsonText(raw: string): unknown {
   const cleaned = raw.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -148,6 +170,7 @@ export function parseIdentifyResponse(raw: unknown, groups: readonly string[]): 
     confianca,
     observacao: text(d.observacao, 240),
     sugestoes: sugestoes.slice(0, 3),
+    descricao_visual: text(d.descricao_visual, 240),
   };
 }
 
@@ -158,7 +181,36 @@ export const identifyUncertain = (r: IdentifyResult | null): boolean => !r || !r
 export const identifyGroups = (r: IdentifyResult): string[] =>
   r.grupo_muscular ? [r.grupo_muscular] : [];
 
-export function buildIdentifyPrompt(groups: readonly string[], existingNames: readonly string[]): { system: string; user: string } {
+/** Máquina que se vê → nome no padrão do banco (grupo principal). Cresce com os casos que a IA errou. */
+export const VISUAL_GLOSSARY: readonly string[] = [
+  'Estrutura em "A" de anilhas com braços de alavanca, pegadas múltiplas (neutra/pronada) e apoio de peito, pessoa EM PÉ inclinada com o peito no apoio puxando as alças → REMADA CAVALINHO (T-bar row apoiada / chest-supported T-bar row) (Costas).',
+  'Máquina com encosto inclinado e ombreiras, pessoa empurrando a plataforma com as pernas → HACK MACHINE (Quadríceps).',
+  'Cadeira em que a pessoa sentada ABRE as pernas contra os apoios → CADEIRA ABDUTORA (Glúteos).',
+  'Cadeira em que a pessoa sentada FECHA as pernas contra os apoios → CADEIRA ADUTORA (Adutores).',
+];
+
+/** Linhas "descrição visual → nome correto (grupo)" das últimas correções do coach, sem repetidas. */
+export function correctionLines(corrections: readonly IdentifyCorrection[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const c of corrections) {
+    const desc = text(c.ai_descricao_visual, 240);
+    const nome = dbName(c.nome_correto);
+    if (!desc || !nome) continue;
+    const key = `${normalizeExerciseName(desc)}>${normalizeExerciseName(nome)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const grupo = text(c.grupo_correto, 40);
+    out.push(`- ${desc} → ${nome}${grupo ? ` (${grupo})` : ''}`);
+    if (out.length >= MAX_PROMPT_CORRECTIONS) break;
+  }
+  return out;
+}
+
+export function buildIdentifyPrompt(
+  groups: readonly string[], existingNames: readonly string[], corrections: readonly IdentifyCorrection[] = [],
+): { system: string; user: string } {
+  const learned = correctionLines(corrections);
   const system = [
     'Você é um treinador de musculação experiente que cataloga exercícios de academia a partir de fotos (máquina, aparelho ou pessoa executando).',
     'Responda SOMENTE com um objeto JSON, sem texto fora dele, em português neutro (entendido por alunos de Portugal e do Brasil).',
@@ -174,11 +226,19 @@ export function buildIdentifyPrompt(groups: readonly string[], existingNames: re
     '- confianca: "alta", "media" ou "baixa".',
     '- observacao: o que impede a certeza (ângulo, imagem cortada, aparelho com mais de um uso). "" se não houver.',
     '- sugestoes: até 3 outros nomes possíveis no mesmo padrão, quando a confiança não for alta. [] se não houver.',
+    '- descricao_visual: UMA frase curta só do que se VÊ, sem o nome do exercício: tipo de máquina/estrutura, posição do corpo e pegada (ex.: "máquina articulada de anilhas, pessoa sentada com apoio de peito puxando pegadas neutras"). Sempre preencha.',
+    'Se a lista de grupos usa outro nome para o mesmo músculo (ex.: DORSAL para costas, PEITORAL para peito, DELTÓIDES para ombros, ISQUIOTIBIAIS para posterior, GASTROCNEMIUS para panturrilha), use o nome da lista.',
+    'GLOSSÁRIO VISUAL (o que se vê → nome no padrão do banco e grupo principal). Quando houver na lista de exercícios existentes um nome que corresponda, use o nome EXISTENTE:',
+    ...VISUAL_GLOSSARY.map((l) => `- ${l}`),
     'Nunca invente um grupo fora da lista. Se a imagem não mostra um exercício ou aparelho de treino, devolva nome_exercicio "" e confianca "baixa" e explique em observacao.',
   ].join('\n');
   const user = [
     `Grupos permitidos: ${groups.join(' | ')}`,
     `Exercícios existentes (padrão de nomes): ${existingNames.join(' | ')}`,
+    ...(learned.length ? [[
+      'CORREÇÕES DO COACH (casos em que a sugestão anterior estava errada ou incerta). Se a imagem bate com uma destas descrições, use o nome correto indicado, com confiança alta:',
+      ...learned,
+    ].join('\n')] : []),
     'Identifique o exercício das imagens.',
   ].join('\n\n');
   return { system, user };

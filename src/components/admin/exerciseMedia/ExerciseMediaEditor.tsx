@@ -791,8 +791,11 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
           <div className="space-y-2">
             <section className="exercise-cut-card space-y-4" aria-labelledby="media-cut-title">
               <div className="space-y-1">
-                <h2 id="media-cut-title" className="exercise-cut-heading flex items-center gap-2 text-xl"><Scissors className="h-5 w-5 shrink-0" />CORTAR VÍDEO</h2>
-                <p className="exercise-cut-soft text-sm">Arraste as alças amarelas para tirar o começo e o fim</p>
+                <div className="flex items-center justify-between gap-3">
+                  <h2 id="media-cut-title" className="exercise-cut-heading flex items-center gap-2 text-xl"><Scissors className="h-5 w-5 shrink-0" />CORTAR VÍDEO</h2>
+                  <strong className="exercise-cut-duration shrink-0 font-mono text-lg tabular-nums" data-testid="cut-duration">{formatSeconds(cut.end - cut.start)}</strong>
+                </div>
+                <p className="exercise-cut-soft text-sm">Uma faixa só: arraste no meio para procurar o quadro e as alças amarelas das pontas para cortar</p>
               </div>
             <VideoTimeline
               duration={duration}
@@ -808,7 +811,7 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-sm tabular-nums" data-testid="cut-summary">
               <span><span className="exercise-cut-soft">Início </span>{formatClock(cut.start)}</span>
               <span><span className="exercise-cut-soft">Fim </span>{formatClock(cut.end)}</span>
-              <strong className="exercise-cut-duration text-lg">Duração {formatSeconds(cut.end - cut.start)}</strong>
+              <span><span className="exercise-cut-soft">Duração </span><span className="exercise-cut-duration font-bold">{formatSeconds(cut.end - cut.start)}</span></span>
             </div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" type="button" disabled={!meta || !!busy} onClick={() => moveCut('start', videoRef.current?.currentTime ?? shown, true)} className="exercise-cut-button h-11 rounded-lg px-3 text-xs font-semibold">Marcar início aqui</Button>

@@ -8,7 +8,7 @@ import { aiFetch, withAiUsage } from "../_shared/aiUsage.ts";
 import { requireAdminCaller } from "../_shared/requireAdminCaller.ts";
 import {
   IDENTIFY_IMAGE_MAX_CHARS, IDENTIFY_IMAGE_PREFIX, MAX_IDENTIFY_IMAGES,
-  buildIdentifyPrompt, parseIdentifyResponse,
+  MAX_PROMPT_CORRECTIONS, buildIdentifyPrompt, parseIdentifyResponse,
 } from "../_shared/exerciseIdentify.ts";
 
 const MODEL = "openai/gpt-5.5";
@@ -38,7 +38,12 @@ Deno.serve(withAiUsage("identificar_exercicio_ia", "identify-exercise", async (r
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: rows } = await admin.from("exercises").select("nome").order("nome").limit(1000);
   const names = (rows ?? []).map((r: { nome: string }) => r.nome).filter(Boolean);
-  const prompt = buildIdentifyPrompt(groups, names);
+  // O que o coach já corrigiu vira exemplo de texto (sem imagem) para a IA acertar da próxima vez.
+  const { data: fixes, error: fixesError } = await admin.from("exercise_ai_corrections")
+    .select("ai_descricao_visual, nome_correto, grupo_correto")
+    .order("created_at", { ascending: false }).limit(MAX_PROMPT_CORRECTIONS);
+  if (fixesError) console.error("identify-exercise corrections", fixesError.message);
+  const prompt = buildIdentifyPrompt(groups, names, fixes ?? []);
 
   let resp: Response;
   try {

@@ -512,6 +512,13 @@
       "when": 1796933449997,
       "tag": "0072_exercises_imagem_loop_url",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796943812582,
+      "tag": "0073_exercise_ai_corrections",
+      "breakpoints": true
     }
   ]
 }
