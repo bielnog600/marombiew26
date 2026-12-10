@@ -53,3 +53,28 @@ export async function coverFromThumbnail(videoId: string, t: number): Promise<st
     return url;
   }
 }
+
+/**
+ * Miniatura do Stream no segundo pedido, como arquivo (capa de reserva e imagem para a IA quando o
+ * Safari não deixa capturar o quadro). Vídeo recém-enviado ainda não tem miniatura: tenta até `waitMs`.
+ */
+export async function thumbnailBlob(
+  videoId: string, t: number, waitMs = 0,
+  fetcher: (url: string) => Promise<Response> = (url) => fetch(url),
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  now: () => number = () => Date.now(),
+): Promise<Blob | null> {
+  const url = streamThumbUrl(videoId, t);
+  const deadline = now() + waitMs;
+  for (;;) {
+    try {
+      const res = await fetcher(url);
+      if (res.ok) {
+        const blob = await res.blob();
+        if (blob.size && (!blob.type || blob.type.startsWith('image/'))) return blob;
+      }
+    } catch { /* tenta de novo até o prazo */ }
+    if (now() >= deadline) return null;
+    await sleep(3000);
+  }
+}

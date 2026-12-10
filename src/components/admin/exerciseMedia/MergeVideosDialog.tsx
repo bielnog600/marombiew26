@@ -213,6 +213,8 @@ export function MergeVideosDialog({ open, onClose, exerciseName, onSave, onOpenE
     try {
       await onSave(result.file, (p) => alive.current && setUploadPct(p));
       if (alive.current) setSavedOk(true);
+      // Vídeo salvo: segue direto para o editor de mídia (capa, vídeo no lugar da imagem e IA).
+      onOpenEditor(result.file);
     } catch (e) {
       toast.error((e as Error)?.message || 'Erro no envio do vídeo.');
     } finally {
@@ -272,9 +274,9 @@ export function MergeVideosDialog({ open, onClose, exerciseName, onSave, onOpenE
                 <>
                   <p className="text-sm text-white/80">Vídeo salvo como vídeo do exercício. O Cloudflare pode levar alguns segundos para processar.</p>
                   <button type="button" onClick={() => onOpenEditor(result.file)} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-black" style={{ ...anton, background: YELLOW }}>
-                    <Crop className="h-5 w-5" /> ABRIR EDITOR DE CORTE
+                    <Crop className="h-5 w-5" /> ABRIR EDITOR DE MÍDIA
                   </button>
-                  <p className="text-xs text-white/50">No editor você gera a imagem parada e o loop a partir deste vídeo.</p>
+                  <p className="text-xs text-white/50">No editor você escolhe a capa e toca em FINALIZAR.</p>
                   <button type="button" onClick={onClose} className="h-11 w-full rounded-lg border border-[#2B2F37] text-sm font-semibold text-white/80">Fechar</button>
                 </>
               ) : (

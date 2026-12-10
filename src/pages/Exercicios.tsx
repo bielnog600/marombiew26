@@ -25,7 +25,9 @@ import { toast } from 'sonner';
 import ExerciseVariationsDialog from '@/components/admin/ExerciseVariationsDialog';
 import MuscleGroupPicker from '@/components/admin/MuscleGroupPicker';
 import { normalizeVideoEmbed, streamVideoId } from '@/lib/exerciseVideoSrc';
-import { ExerciseMediaEditor } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
+import { ExerciseMediaEditor, type FinalizeOutcome } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
+import { AiSuggestionNotice } from '@/components/admin/exerciseMedia/AiSuggestionNotice';
+import { hintWorthShowing, planAiFill, type AiHint } from '@/lib/exerciseIdentify/suggestion';
 import type { EditorSource, MediaPatch } from '@/lib/exerciseMedia/capture';
 import { IdentifyExerciseDialog, type IdentifyUse } from '@/components/admin/exerciseMedia/IdentifyExerciseDialog';
 import { MergeVideosDialog } from '@/components/admin/exerciseMedia/MergeVideosDialog';
@@ -107,6 +109,10 @@ const Exercicios: React.FC = () => {
   const [identify, setIdentify] = useState<{ exerciseId: string | null; nome: string; grabFrame: (() => Promise<Blob>) | null } | null>(null);
   /** "Juntar vídeos": exercício que vai receber o vídeo final (null = novo, ainda no formulário). */
   const [merge, setMerge] = useState<{ exerciseId: string | null; nome: string } | null>(null);
+  /** Sugestão da IA vinda do "FINALIZAR" do editor de mídia, mostrada no formulário. */
+  const [aiHint, setAiHint] = useState<AiHint<Exercise> | null>(null);
+  /** Embed do último vídeo juntado, para o editor já abrir sabendo que ele está no Cloudflare. */
+  const mergedEmbed = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoFileRef = useRef<HTMLInputElement>(null);
 
@@ -296,6 +302,7 @@ const Exercicios: React.FC = () => {
   };
 
   const openEdit = (ex: Exercise) => {
+    setAiHint(null);
     setEditing(ex);
     setCreating(false);
     setForm({
@@ -309,6 +316,7 @@ const Exercicios: React.FC = () => {
   };
 
   const openCreate = () => {
+    setAiHint(null);
     setEditing(null);
     setCreating(true);
     setForm(emptyForm);
@@ -316,6 +324,7 @@ const Exercicios: React.FC = () => {
   };
 
   const closeDialog = () => {
+    setAiHint(null);
     setEditing(null);
     setCreating(false);
     setForm(emptyForm);
@@ -376,6 +385,35 @@ const Exercicios: React.FC = () => {
     toast.success('Nome e grupos preenchidos. Confira e salve.');
   };
 
+  /**
+   * "FINALIZAR" do editor terminou (a mídia já está gravada): a sugestão da IA entra só nos campos
+   * vazios do formulário; o que o coach já tem fica como está e a sugestão aparece ao lado.
+   */
+  const handleFinalized = async ({ exerciseId, ai }: FinalizeOutcome) => {
+    if (ai === undefined) return; // passo da IA pulado
+    const others = exercises.filter((e) => e.id !== exerciseId);
+    if (dialogOpen) {
+      const plan = planAiFill({ nome: form.nome, grupos: form.grupos }, ai, others);
+      setForm((f) => ({ ...f, nome: plan.form.nome, grupos: plan.form.grupos }));
+      setAiHint(hintWorthShowing(plan.hint) ? plan.hint : null);
+      return;
+    }
+    // Veio do "Editar mídia" da lista: exercício já existente, o nome nunca é trocado sozinho.
+    const current = exercises.find((e) => e.id === exerciseId);
+    if (!current) return;
+    const plan = planAiFill({ nome: current.nome, grupos: allGroupsOf(current) }, ai, others);
+    if (!plan.hint.nomeOffer && !plan.hint.gruposOffer) return;
+    // Lê o exercício de novo: a mídia acabou de mudar e o formulário não pode abrir com a antiga.
+    const { data } = await supabase
+      .from('exercises')
+      .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes')
+      .eq('id', current.id)
+      .maybeSingle();
+    if (!data) return;
+    openEdit(data as Exercise);
+    setAiHint(plan.hint);
+  };
+
   /** "Já existe: X" → abre aquele exercício. */
   const handleOpenExisting = (id: string) => {
     const ex = exercises.find((e) => e.id === id);
@@ -394,6 +432,7 @@ const Exercicios: React.FC = () => {
       if (error) throw error;
       qc.invalidateQueries({ queryKey: ['exercises-admin'] });
     }
+    mergedEmbed.current = embed;
     if (dialogOpen && (editing?.id ?? null) === (target?.exerciseId ?? null)) setForm((f) => ({ ...f, video_embed: embed }));
     toast.success(target?.exerciseId ? 'Vídeo do exercício atualizado.' : 'Vídeo enviado. Salve o exercício para guardar.');
   };
@@ -407,6 +446,7 @@ const Exercicios: React.FC = () => {
       nome: target?.nome || file.name,
       source: { kind: 'file', file },
       loopUrl: (dialogOpen ? form.imagem_loop_url : ex?.imagem_loop_url) || null,
+      videoEmbed: mergedEmbed.current,
     });
   };
   const filtered = exercises.filter(
@@ -631,6 +671,16 @@ const Exercicios: React.FC = () => {
                 </div>
               </div>
 
+              {aiHint && (
+                <AiSuggestionNotice
+                  hint={aiHint}
+                  onUseName={(nome) => { setForm((f) => ({ ...f, nome })); setAiHint((h) => (h ? { ...h, nomeOffer: false } : h)); }}
+                  onUseGroups={(grupos) => { setForm((f) => ({ ...f, grupos })); setAiHint((h) => (h ? { ...h, gruposOffer: false } : h)); }}
+                  onOpenExisting={handleOpenExisting}
+                  onDismiss={() => setAiHint(null)}
+                />
+              )}
+
               {/* Imagem */}
               <div className="space-y-2">
                 <Label>Imagem</Label>
@@ -842,7 +892,8 @@ const Exercicios: React.FC = () => {
           streamId={streamVideoId(dialogOpen ? form.video_embed : mediaEditor?.videoEmbed)}
           videoUploading={videoUploading}
           onChange={handleMediaChange}
-          onIdentify={(grabFrame) => mediaEditor && setIdentify({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome, grabFrame })}
+          groups={muscleGroups}
+          onFinished={handleFinalized}
           onMerge={() => mediaEditor && setMerge({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome })}
         />
 
