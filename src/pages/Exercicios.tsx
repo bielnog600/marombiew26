@@ -20,13 +20,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Pencil, Search, Check, Plus, Trash2, Upload, Download, X, ImageIcon, Loader2, Video, Layers, Crop } from 'lucide-react';
+import { Pencil, Search, Check, Plus, Trash2, Upload, Download, X, ImageIcon, Loader2, Video, Layers, Crop, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import ExerciseVariationsDialog from '@/components/admin/ExerciseVariationsDialog';
 import MuscleGroupPicker from '@/components/admin/MuscleGroupPicker';
 import { normalizeVideoEmbed, streamVideoId } from '@/lib/exerciseVideoSrc';
 import { ExerciseMediaEditor } from '@/components/admin/exerciseMedia/ExerciseMediaEditor';
 import type { EditorSource, MediaPatch } from '@/lib/exerciseMedia/capture';
+import { IdentifyExerciseDialog, type IdentifyUse } from '@/components/admin/exerciseMedia/IdentifyExerciseDialog';
+import { MergeVideosDialog } from '@/components/admin/exerciseMedia/MergeVideosDialog';
+import { MAX_EXERCISE_VIDEO_BYTES, uploadExerciseVideo } from '@/lib/exerciseMedia/streamUpload';
+import { readExtraMuscleGroups } from '@/components/admin/MuscleGroupPicker';
 
 const STANDARD_FIELDS = [
   'Banco',
@@ -97,6 +101,10 @@ const Exercicios: React.FC = () => {
   const [videoProgress, setVideoProgress] = useState(0);
   const [variationsOpen, setVariationsOpen] = useState(false);
   const [mediaEditor, setMediaEditor] = useState<MediaEditorState | null>(null);
+  /** "Identificar com IA": exercício alvo (null = novo) e, vindo do editor, a captura do quadro do vídeo. */
+  const [identify, setIdentify] = useState<{ exerciseId: string | null; nome: string; grabFrame: (() => Promise<Blob>) | null } | null>(null);
+  /** "Juntar vídeos": exercício que vai receber o vídeo final (null = novo, ainda no formulário). */
+  const [merge, setMerge] = useState<{ exerciseId: string | null; nome: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const videoFileRef = useRef<HTMLInputElement>(null);
 
@@ -262,9 +270,7 @@ const Exercicios: React.FC = () => {
       toast.error('Selecione um arquivo de vídeo.');
       return;
     }
-    // Cloudflare Stream supports up to 30GB but keep a sane cap for exercise demos
-    const MAX_VIDEO = 500 * 1024 * 1024; // 500MB
-    if (file.size > MAX_VIDEO) {
+    if (file.size > MAX_EXERCISE_VIDEO_BYTES) {
       toast.error('Vídeo muito grande. Máximo 500MB.');
       return;
     }
@@ -275,35 +281,8 @@ const Exercicios: React.FC = () => {
     setVideoUploading(true);
     setVideoProgress(0);
     try {
-      // 1) Get a one-time upload URL from our edge function
-      const { data, error } = await supabase.functions.invoke('cloudflare-stream-upload', {
-        body: { name: form.nome || file.name, maxDurationSeconds: 600 },
-      });
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      const { uploadURL, embed } = data as { uploadURL: string; uid: string; embed: string };
-      if (!uploadURL || !embed) throw new Error('Resposta inválida do servidor.');
-
-      // 2) Upload directly to Cloudflare Stream with progress
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', uploadURL, true);
-        xhr.upload.onprogress = (ev) => {
-          if (ev.lengthComputable) {
-            setVideoProgress(Math.round((ev.loaded / ev.total) * 100));
-          }
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(`Upload falhou (HTTP ${xhr.status})`));
-        };
-        xhr.onerror = () => reject(new Error('Erro de rede no upload'));
-        const fd = new FormData();
-        fd.append('file', file);
-        xhr.send(fd);
-      });
-
-      setForm((f) => ({ ...f, video_embed: normalizeVideoEmbed(embed) }));
+      const embed = await uploadExerciseVideo(file, form.nome || file.name, setVideoProgress);
+      setForm((f) => ({ ...f, video_embed: embed }));
       toast.success('Vídeo enviado. Pode levar alguns segundos para processar no Cloudflare.');
     } catch (err: any) {
       console.error(err);
@@ -360,6 +339,69 @@ const Exercicios: React.FC = () => {
   };
 
   const dialogOpen = !!editing || creating;
+
+  /** Grupos que o app já usa: os dos exercícios + os criados no seletor. */
+  const muscleGroups = React.useMemo(() => {
+    const set = new Set<string>(readExtraMuscleGroups());
+    for (const e of exercises) for (const g of allGroupsOf(e)) set.add(g);
+    return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [exercises, identify]);
+
+  /** "Usar" do resultado da IA: só preenche o formulário (o coach confere e salva). */
+  const handleIdentifyUse = (value: IdentifyUse) => {
+    const target = identify;
+    const fill = (f: EditForm): EditForm => ({ ...f, nome: value.nome || f.nome, grupos: value.grupos.length ? value.grupos : f.grupos });
+    if (!dialogOpen) {
+      // Veio do "Editar mídia" da lista: abre o formulário daquele exercício já preenchido.
+      const ex = target?.exerciseId ? exercises.find((e) => e.id === target.exerciseId) : null;
+      if (ex) {
+        openEdit(ex);
+        setForm(fill({ nome: ex.nome, grupos: allGroupsOf(ex), imagem_url: ex.imagem_url ?? '', imagem_loop_url: ex.imagem_loop_url ?? '', video_embed: ex.video_embed ?? '' }));
+      } else {
+        openCreate();
+        setForm(fill(emptyForm));
+      }
+    } else {
+      setForm(fill);
+    }
+    setIdentify(null);
+    setMediaEditor(null);
+    toast.success('Nome e grupos preenchidos. Confira e salve.');
+  };
+
+  /** "Já existe: X" → abre aquele exercício. */
+  const handleOpenExisting = (id: string) => {
+    const ex = exercises.find((e) => e.id === id);
+    if (!ex) return;
+    setIdentify(null);
+    setMediaEditor(null);
+    openEdit(ex);
+  };
+
+  /** Vídeo final do "Juntar vídeos": mesmo envio do cadastro (Cloudflare Stream) → video_embed. */
+  const handleMergedSave = async (file: File, onProgress: (percent: number) => void) => {
+    const target = merge;
+    const embed = await uploadExerciseVideo(file, target?.nome || file.name, onProgress);
+    if (target?.exerciseId) {
+      const { error } = await supabase.from('exercises').update({ video_embed: embed || null }).eq('id', target.exerciseId);
+      if (error) throw error;
+      qc.invalidateQueries({ queryKey: ['exercises-admin'] });
+    }
+    if (dialogOpen && (editing?.id ?? null) === (target?.exerciseId ?? null)) setForm((f) => ({ ...f, video_embed: embed }));
+    toast.success(target?.exerciseId ? 'Vídeo do exercício atualizado.' : 'Vídeo enviado. Salve o exercício para guardar.');
+  };
+
+  const handleMergedOpenEditor = (file: File) => {
+    const target = merge;
+    const ex = target?.exerciseId ? exercises.find((e) => e.id === target.exerciseId) : null;
+    setMerge(null);
+    setMediaEditor({
+      exerciseId: target?.exerciseId ?? null,
+      nome: target?.nome || file.name,
+      source: { kind: 'file', file },
+      loopUrl: (dialogOpen ? form.imagem_loop_url : ex?.imagem_loop_url) || null,
+    });
+  };
   const filtered = exercises.filter(
     (e) =>
       e.nome.toLowerCase().includes(search.toLowerCase()) ||
@@ -549,7 +591,16 @@ const Exercicios: React.FC = () => {
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="nome">Nome</Label>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="nome">Nome</Label>
+                    <button
+                      type="button"
+                      onClick={() => setIdentify({ exerciseId: editing?.id ?? null, nome: form.nome, grabFrame: null })}
+                      className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> Identificar com IA
+                    </button>
+                  </div>
                   <Input
                     id="nome"
                     value={form.nome}
@@ -694,6 +745,16 @@ const Exercicios: React.FC = () => {
                     <Crop className="h-4 w-4" />
                     Editar mídia
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="gap-2"
+                    onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })}
+                  >
+                    <Layers className="h-4 w-4" />
+                    Juntar vídeos
+                  </Button>
                   {form.video_embed && (
                     <Button
                       type="button"
@@ -772,6 +833,28 @@ const Exercicios: React.FC = () => {
           source={mediaEditor?.source ?? null}
           loopUrl={mediaEditor?.loopUrl}
           onChange={handleMediaChange}
+          onIdentify={(grabFrame) => mediaEditor && setIdentify({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome, grabFrame })}
+          onMerge={() => mediaEditor && setMerge({ exerciseId: mediaEditor.exerciseId, nome: mediaEditor.nome })}
+        />
+
+        <IdentifyExerciseDialog
+          open={!!identify}
+          onClose={() => setIdentify(null)}
+          exerciseName={identify?.nome}
+          groups={muscleGroups}
+          exercises={exercises}
+          currentId={identify?.exerciseId}
+          grabFrame={identify?.grabFrame}
+          onUse={handleIdentifyUse}
+          onOpenExisting={handleOpenExisting}
+        />
+
+        <MergeVideosDialog
+          open={!!merge}
+          onClose={() => setMerge(null)}
+          exerciseName={merge?.nome ?? ''}
+          onSave={handleMergedSave}
+          onOpenEditor={handleMergedOpenEditor}
         />
 
         <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>

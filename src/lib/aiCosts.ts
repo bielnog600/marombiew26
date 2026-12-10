@@ -44,6 +44,7 @@ export const AI_FEATURES: Record<string, { label: string; unit: string }> = {
   composicao_corporal_ia: { label: 'Composição corporal por foto', unit: 'análise' },
   busca_alimento_ia: { label: 'Busca de alimentos com IA', unit: 'busca' },
   variacoes_exercicio_ia: { label: 'Organizar variações de exercícios', unit: 'pedido' },
+  identificar_exercicio_ia: { label: 'Identificar exercício por foto', unit: 'identificação' },
   metadados_exercicio_ia: { label: 'Revisão dos dados dos exercícios', unit: 'exercício' },
   scanner: { label: 'Scanner (outros)', unit: 'uso' },
   outra_ia: { label: 'Outras chamadas de IA', unit: 'uso' },

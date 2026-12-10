@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { ChevronLeft, ChevronRight, Film, ImageIcon, Loader2, Pause, Play, Trash2, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Film, ImageIcon, Layers, Loader2, Pause, Play, Sparkles, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   ASPECTS, ASPECT_KEYS, DEFAULT_ASPECT, FRAME_S, MAX_LOOP_S, MIN_LOOP_S,
@@ -28,6 +28,10 @@ export interface ExerciseMediaEditorProps {
   /** Loop que o exercício já tem. */
   loopUrl?: string | null;
   onChange: (patch: MediaPatch) => void;
+  /** "Identificar com IA": recebe a captura do recorte do quadro atual (null sem vídeo aberto). */
+  onIdentify?: (grabFrame: (() => Promise<Blob>) | null) => void;
+  /** Abre "Juntar vídeos". */
+  onMerge?: () => void;
 }
 
 const errorText = (e: unknown): string => {
@@ -36,8 +40,11 @@ const errorText = (e: unknown): string => {
   return err?.message || 'Não deu certo. Tente de novo.';
 };
 
-export function ExerciseMediaEditor({ open, onClose, source, ...rest }: ExerciseMediaEditorProps) {
+export function ExerciseMediaEditor({ open, onClose, source, onIdentify, onMerge, ...rest }: ExerciseMediaEditorProps) {
   const [picked, setPicked] = useState<EditorSource | null>(null);
+  /** Captura do recorte atual, registrada pelo corpo do editor enquanto há vídeo aberto. */
+  const grabRef = useRef<(() => Promise<Blob>) | null>(null);
+  const headerBtn = 'flex h-10 shrink-0 items-center gap-2 rounded-lg border border-[#2B2F37] bg-[#111318] px-3 text-xs font-semibold text-white/80 hover:text-white';
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!open) setPicked(null); }, [open]);
   const active = picked ?? source;
@@ -68,16 +75,26 @@ export function ExerciseMediaEditor({ open, onClose, source, ...rest }: Exercise
               if (file) setPicked({ kind: 'file', file });
             }}
           />
+          {onIdentify && (
+            <button type="button" onClick={() => onIdentify(grabRef.current)} className={headerBtn} aria-label="Identificar com IA" style={{ borderColor: `${YELLOW}80`, color: YELLOW }}>
+              <Sparkles className="h-4 w-4" /> <span className="hidden lg:inline">Identificar com IA</span>
+            </button>
+          )}
+          {onMerge && (
+            <button type="button" onClick={onMerge} className={headerBtn} aria-label="Juntar vídeos">
+              <Layers className="h-4 w-4" /> <span className="hidden lg:inline">Juntar vídeos</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex h-10 shrink-0 items-center gap-2 rounded-lg border border-[#2B2F37] bg-[#111318] px-3 text-xs font-semibold text-white/80 hover:text-white"
+            className={headerBtn}
           >
             <Upload className="h-4 w-4" /> <span className="hidden sm:inline">Usar arquivo do aparelho</span><span className="sm:hidden">Arquivo</span>
           </button>
         </div>
         {active ? (
-          <EditorBody key={sourceKey} source={active} onClose={onClose} {...rest} />
+          <EditorBody key={sourceKey} source={active} onClose={onClose} grabRef={grabRef} {...rest} />
         ) : (
           <div className="flex min-h-[320px] flex-col items-center justify-center gap-4 p-8 text-center">
             <Film className="h-10 w-10 text-white/40" />
@@ -92,10 +109,13 @@ export function ExerciseMediaEditor({ open, onClose, source, ...rest }: Exercise
   );
 }
 
-type BodyProps = Omit<ExerciseMediaEditorProps, 'open' | 'source'> & { source: EditorSource };
+type BodyProps = Omit<ExerciseMediaEditorProps, 'open' | 'source' | 'onIdentify' | 'onMerge'> & {
+  source: EditorSource;
+  grabRef: React.MutableRefObject<(() => Promise<Blob>) | null>;
+};
 interface Meta { w: number; h: number; duration: number }
 
-function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClose }: BodyProps) {
+function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClose, grabRef }: BodyProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const workRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -121,8 +141,19 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, onChange, onClo
   const [saved, setSaved] = useState<{ size: number; ext: string; url: string } | null>(null);
 
   // Valores lidos dentro do laço de animação sem recriá-lo.
-  const live = useRef({ crop, trim, tab, busy });
-  live.current = { crop, trim, tab, busy };
+  const live = useRef({ crop, trim, tab, busy, aspect });
+  live.current = { crop, trim, tab, busy, aspect };
+
+  // "Identificar com IA" usa o recorte do quadro em que o vídeo está agora.
+  useEffect(() => {
+    grabRef.current = async () => {
+      const video = videoRef.current;
+      if (!video || !video.videoWidth) throw new Error('O vídeo ainda está carregando.');
+      video.pause();
+      try { return await captureStill(video, live.current.crop, live.current.aspect); } catch (e) { throw new Error(errorText(e)); }
+    };
+    return () => { grabRef.current = null; };
+  }, [grabRef]);
 
   /** O vídeo auxiliar (miniaturas, capa e gravação) faz uma coisa de cada vez. */
   const queue = useRef<Promise<unknown>>(Promise.resolve());

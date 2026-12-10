@@ -18,6 +18,8 @@ const readExtras = (): string[] => {
     return [];
   }
 };
+/** Grupos criados no seletor que ainda não têm exercício. */
+export const readExtraMuscleGroups = (): string[] => readExtras();
 const writeExtras = (list: string[]) => localStorage.setItem(EXTRA_KEY, JSON.stringify(list));
 
 /**
