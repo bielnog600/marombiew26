@@ -166,15 +166,18 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
   const viewCrop = tab === 'video' ? FULL : crop;
 
   // Valores lidos dentro do laço de animação sem recriá-lo.
-  const live = useRef({ crop: viewCrop, trim, tab, busy, aspect });
-  live.current = { crop: viewCrop, trim, tab, busy, aspect };
+  /** Capa que o coach escolheu em "Trocar quadro" (null = nenhuma escolhida). */
+  const chosenCover = tab === 'video' ? videoCover : tab === 'loop' && coverManual ? coverTime : null;
+  const live = useRef({ crop: viewCrop, trim, tab, busy, aspect, chosenCover });
+  live.current = { crop: viewCrop, trim, tab, busy, aspect, chosenCover };
 
-  // "Identificar com IA" usa o recorte do quadro em que o vídeo está agora.
+  // "Identificar com IA" usa a capa escolhida, se houver; senão o quadro em que o vídeo está agora.
   useEffect(() => {
     grabRef.current = async () => {
       const video = videoRef.current;
       if (!video || !video.videoWidth) throw new Error('O vídeo ainda está carregando.');
       video.pause();
+      if (live.current.chosenCover != null) await seekTo(video, live.current.chosenCover);
       try { return await captureStill(video, live.current.crop, live.current.tab === 'video' ? video.videoWidth / video.videoHeight : live.current.aspect); } catch (e) { throw new Error(errorText(e)); }
     };
     return () => { grabRef.current = null; };

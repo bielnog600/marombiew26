@@ -28,7 +28,10 @@ export interface IdentifyExerciseDialogProps {
   exercises: ExistingExercise[];
   /** Exercício em edição: não conta como "já existe". */
   currentId?: string | null;
-  /** Captura o recorte do quadro atual do vídeo (só no editor de mídia). */
+  /**
+   * Captura a imagem escolhida do vídeo (só no editor de mídia): o quadro atual ou a capa escolhida.
+   * Com ela, a janela já abre com a imagem 1 e identifica na hora, sem passos extras.
+   */
   grabFrame?: (() => Promise<Blob>) | null;
   /** Preenche o formulário. Nada é salvo aqui. */
   onUse: (value: IdentifyUse) => void;
@@ -43,9 +46,34 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  /** Já houve uma tentativa nesta abertura: o botão vira "Identificar de novo". */
+  const [tried, setTried] = useState(false);
+  /** Cada abertura tem um número: o que chegar de uma abertura antiga é descartado. */
+  const session = useRef(0);
+
   useEffect(() => {
-    if (!open) { setImages([]); setResult(null); setFailed(false); setBusy(null); }
-  }, [open]);
+    session.current += 1;
+    setImages([]); setResult(null); setFailed(false); setBusy(null); setTried(false);
+    if (!open || !grabFrame) return;
+    // Aberto pelo editor de mídia: a imagem do vídeo entra sozinha e a identificação começa na hora.
+    const mine = session.current;
+    setBusy('ai');
+    (async () => {
+      let first: string;
+      try {
+        first = await compressImage(await grabFrame());
+      } catch (e) {
+        if (session.current !== mine) return;
+        setBusy(null);
+        toast.error((e as Error)?.message || 'Não consegui capturar o quadro do vídeo. Envie uma foto.');
+        return;
+      }
+      if (session.current !== mine) return;
+      setImages([first]);
+      await identify([first], mine);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, grabFrame]);
 
   const others = useMemo(() => exercises.filter((e) => e.id !== currentId), [exercises, currentId]);
   const full = images.length >= MAX_IDENTIFY_IMAGES;
@@ -77,20 +105,22 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
     try { await addBlobs([await grabFrame()]); } catch (e) { toast.error((e as Error)?.message || 'Não consegui capturar o quadro do vídeo.'); }
   };
 
-  const run = async () => {
-    if (!images.length || busy) return;
+  const identify = async (list: string[], mine: number) => {
     setBusy('ai');
     setResult(null);
     setFailed(false);
+    setTried(true);
     try {
-      const r = await identifyExercise(images, groups);
+      const r = await identifyExercise(list, groups);
+      if (session.current !== mine) return;
       if (r) setResult(r); else setFailed(true);
     } catch (e) {
-      toast.error((e as Error)?.message || 'Não consegui falar com a IA.');
+      if (session.current === mine) toast.error((e as Error)?.message || 'Não consegui falar com a IA.');
     } finally {
-      setBusy(null);
+      if (session.current === mine) setBusy(null);
     }
   };
+  const run = () => { if (images.length && !busy) void identify(images, session.current); };
 
   const uncertain = failed || (result ? identifyUncertain(result) : false);
   const options = result ? [result.nome_exercicio, ...result.sugestoes].filter(Boolean) : [];
@@ -130,7 +160,9 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
 
         <div className="space-y-4 p-4 md:p-6">
           <div>
-            <p className="mb-2 text-xs text-white/60">Até {MAX_IDENTIFY_IMAGES} imagens: a máquina e, se quiser, alguém executando.</p>
+            <p className="mb-2 text-xs text-white/60">
+              {grabFrame ? `A imagem 1 veio do vídeo. Pode juntar mais fotos (até ${MAX_IDENTIFY_IMAGES}) e identificar de novo.` : `Até ${MAX_IDENTIFY_IMAGES} imagens: a máquina e, se quiser, alguém executando.`}
+            </p>
             <div className="grid grid-cols-3 gap-2">
               {Array.from({ length: MAX_IDENTIFY_IMAGES }).map((_, i) => (
                 <div key={i} className="relative aspect-square overflow-hidden rounded-xl border border-[#23262D] bg-[#111318]">
@@ -171,7 +203,7 @@ export function IdentifyExerciseDialog({ open, onClose, exerciseName, groups, ex
             className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-base font-bold text-black disabled:opacity-50"
             style={{ ...anton, background: YELLOW }}
           >
-            {busy === 'ai' ? <><Loader2 className="h-5 w-5 animate-spin" /> IDENTIFICANDO…</> : <><Sparkles className="h-5 w-5" /> IDENTIFICAR</>}
+            {busy === 'ai' ? <><Loader2 className="h-5 w-5 animate-spin" /> IDENTIFICANDO…</> : <><Sparkles className="h-5 w-5" /> {tried ? 'IDENTIFICAR DE NOVO' : 'IDENTIFICAR'}</>}
           </button>
 
           {uncertain && (
