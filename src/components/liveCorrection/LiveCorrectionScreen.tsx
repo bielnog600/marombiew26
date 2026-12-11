@@ -10,7 +10,7 @@ import {
   FULL_BODY_HOLD_MS, SKELETON_COLOR, SIDE_POINTS,
   POSITION_MESSAGES, AUTO_FINISH_MESSAGE,
   DEPTH_LEVELS, DEPTH_LEVEL_ORDER, DEFAULT_DEPTH_LEVEL, normalizeDepthLevel, type DepthLevel,
-  LandmarkSmoother, StillnessDetector, FacingGate, AutoFinishDetector,
+  StillnessDetector, FacingGate, AutoFinishDetector,
   canSpeak, isFullBodyVisible, isFacingCamera, isStillMovement,
   diagnosePositioning, countdownValue, planRepSpeech, repNumberWord,
   type Landmark, type PositionIssue, type Side,
@@ -29,9 +29,10 @@ import { coachVoiceBadgeLabel, coachVoiceProblem, type CoachVoiceStatus } from '
 import { MotivationPicker, type MotivationClip, type VoiceMoment } from '@/lib/liveCorrection/voice/motivation';
 import type { VoiceItem } from '@/lib/liveCorrection/voice/queue';
 
-const MP_VERSION = '0.10.17';
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+import { PoseStabilizer } from '@/lib/poseTracking/stabilizer';
+import { POSE_VIDEO_SIZE, POSE_VIDEO_SIZE_LOW, PoseModelFallback, initialPoseTier, rememberLiteTier } from '@/lib/poseTracking/modelPolicy';
+import { createPoseLandmarker } from '@/lib/poseTracking/landmarker';
+
 /** Corpo fora do quadro por mais que isto cancela a rep em andamento. */
 const BODY_LOST_MS = 600;
 /** Aviso de posicionamento só fala depois de se manter por este tempo. */
@@ -239,6 +240,25 @@ const GuideSvg: React.FC<{ active: boolean; kind: SilhouetteKind; children: Reac
   </svg>
 );
 
+/** De frente, corpo inteiro, pés afastados (sumô). */
+const FrontFullSilhouette: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg
+    viewBox="0 0 160 260"
+    className={cn('h-[68%] max-h-[560px] text-primary transition-opacity duration-300', active ? 'opacity-70' : 'opacity-40')}
+    fill="none"
+    aria-hidden="true"
+    data-testid="live-guide-silhouette"
+    data-silhouette="front_full"
+  >
+    <g stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" strokeDasharray="6 5">
+      <circle cx="80" cy="24" r="16" fill="currentColor" fillOpacity="0.15" />
+      <path d="M56 46 L104 46 L100 128 L60 128 Z" fill="currentColor" fillOpacity="0.12" />
+      <path d="M56 50 L44 118 M104 50 L116 118" />
+      <path d="M66 128 L40 190 L28 250 M94 128 L120 190 L132 250" strokeWidth="5" />
+    </g>
+  </svg>
+);
+
 /** Deitado no banco, braços para cima (supino). */
 const BenchSilhouette: React.FC<{ active: boolean }> = ({ active }) => (
   <GuideSvg active={active} kind="bench">
@@ -287,6 +307,7 @@ const GuideSilhouette: React.FC<{ active: boolean; kind?: SilhouetteKind }> = ({
   : kind === 'bench' ? <BenchSilhouette active={active} />
   : kind === 'leg_press' ? <LegPressSilhouette active={active} />
   : kind === 'plank' ? <PlankSilhouette active={active} />
+  : kind === 'front_full' ? <FrontFullSilhouette active={active} />
   : kind === 'hip_thrust' ? <HipThrustSilhouette active={active} />
   : kind !== 'standing' ? <SplitSilhouette active={active} bench={kind === 'split_bench'} /> : (
   <svg
@@ -312,7 +333,7 @@ interface Feedback { text: string; tone: 'ok' | 'error' | 'info' }
 /** O que a tela mostra num exercício de tempo (só muda quando algo visível muda). */
 interface TimedView { goodSec: number; totalSec: number; fault: string | null; inPosition: boolean; outText: string | null }
 
-function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, lms: Landmark[] | null, side: Side, kind: 'legs' | 'arms' | 'arm_side' = 'legs') {
+function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, lms: Landmark[] | null, side: Side, kind: 'legs' | 'arms' | 'arm_side' | 'legs_front' = 'legs') {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -336,10 +357,10 @@ function drawSkeleton(canvas: HTMLCanvasElement, video: HTMLVideoElement, lms: L
   ctx.lineCap = 'round';
   (['left', 'right'] as Side[]).forEach((s) => {
     // Braços (vista de frente): os dois lados contam igual.
-    const main = kind === 'arms' || s === side;
+    const main = kind === 'arms' || kind === 'legs_front' || s === side;
     const p = SIDE_POINTS[s], a = ARM_POINTS[s];
     // De lado (rosca, tríceps francês): braço medido em destaque.
-    const chain = kind !== 'legs' ? [a.hip, a.shoulder, a.elbow, a.wrist] : [p.shoulder, p.hip, p.knee, p.ankle];
+    const chain = kind === 'arms' || kind === 'arm_side' ? [a.hip, a.shoulder, a.elbow, a.wrist] : [p.shoulder, p.hip, p.knee, p.ankle];
     ctx.globalAlpha = main ? 1 : 0.3;
     ctx.lineWidth = main ? 4 : 2;
     ctx.shadowBlur = main ? 10 : 0;
@@ -405,7 +426,10 @@ const LiveCorrectionScreen: React.FC<Props> = ({
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef<number | null>(null);
   const lastVideoTimeRef = useRef(-1);
-  const smootherRef = useRef(new LandmarkSmoother());
+  /** Pontos estabilizados (visibilidade, trava de segmento e filtro One Euro). */
+  const smootherRef = useRef(new PoseStabilizer());
+  /** Modelo completo por padrão; cai para o leve se o aparelho não acompanhar. */
+  const modelRef = useRef(new PoseModelFallback(initialPoseTier()));
   const counterRef = useRef<LiveRepCounter | null>(null);
   // Um contador por regra; trocar de exercício (teste do admin) cria um novo.
   if (!counterRef.current || counterRef.current.ruleId !== rule.id) {
@@ -540,7 +564,11 @@ const LiveCorrectionScreen: React.FC<Props> = ({
     stopStream();
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: { ideal: mode }, width: { ideal: 640 }, height: { ideal: 480 } },
+      video: {
+        facingMode: { ideal: mode },
+        width: { ideal: (modelRef.current.tier === 'lite' ? POSE_VIDEO_SIZE_LOW : POSE_VIDEO_SIZE).width },
+        height: { ideal: (modelRef.current.tier === 'lite' ? POSE_VIDEO_SIZE_LOW : POSE_VIDEO_SIZE).height },
+      },
     });
     streamRef.current = stream;
     const video = videoRef.current;
@@ -556,12 +584,14 @@ const LiveCorrectionScreen: React.FC<Props> = ({
     const video = videoRef.current, canvas = canvasRef.current;
     if (!video || !canvas) return;
     const w = video.videoWidth || 1, h = video.videoHeight || 1;
-    const lms = raw && raw.length ? smootherRef.current.push(raw) : null;
-    if (!raw) smootherRef.current.reset();
+    const stabilizer = smootherRef.current;
+    const lms = raw && raw.length ? stabilizer.push(raw, now, w / h) as Landmark[] : null;
+    if (!lms) stabilizer.reset();
     const counter = counterRef.current;
     const currentRule = ruleRef.current;
     if (!counter) return;
-    if (lms && !counter.inRep) sideRef.current = counter.measureSide(lms);
+    // O lado medido é escolhido no posicionamento e fica travado durante a série.
+    if (lms && phaseRef.current !== 'tracking') sideRef.current = counter.measureSide(lms);
     const side = sideRef.current;
     drawSkeleton(canvas, video, lms, side, currentRule.skeleton);
     const full = currentRule.isBodyVisible ? currentRule.isBodyVisible(lms, side) : isFullBodyVisible(lms, side);
@@ -594,6 +624,8 @@ const LiveCorrectionScreen: React.FC<Props> = ({
           speak(issueTextRef.current ?? positionMessage(currentRule, next));
         }
       }
+      // Parado e encaixado: mede os segmentos do corpo para a trava de pontos da série.
+      if (next === 'ok' && lms) stabilizer.observeStill(lms, w / h); else stabilizer.clearCalibration();
       if (next === 'ok') {
         if (holdStartRef.current == null) holdStartRef.current = now;
         const prog = Math.min(1, (now - holdStartRef.current) / FULL_BODY_HOLD_MS);
@@ -628,6 +660,7 @@ const LiveCorrectionScreen: React.FC<Props> = ({
         if (v > 0) { lastSpokeRef.current = Date.now(); speakSequence([repNumberWord(v)]); }
       }
       if (v === 0) {
+        stabilizer.lockCalibration();
         const resumingSeries = resumeRef.current;
         if (resumeRef.current) {
           // Depois de trocar de perna: continua a mesma série.
@@ -755,6 +788,16 @@ const LiveCorrectionScreen: React.FC<Props> = ({
     const now = performance.now();
     try {
       const res = lm.detectForVideo(video, now);
+      if (modelRef.current.frame(now, performance.now() - now)) {
+        // Aparelho não acompanha o modelo completo: troca para o leve sem parar a câmera.
+        rememberLiteTier();
+        streamRef.current?.getVideoTracks()[0]?.applyConstraints({ width: { ideal: POSE_VIDEO_SIZE_LOW.width }, height: { ideal: POSE_VIDEO_SIZE_LOW.height } }).catch(() => undefined);
+        void createPoseLandmarker('lite').then((lite) => {
+          const old = landmarkerRef.current;
+          landmarkerRef.current = lite;
+          try { old?.close(); } catch { /* ignore */ }
+        }).catch(() => undefined);
+      }
       processFrame(res.landmarks?.[0] as Landmark[] | undefined, now);
     } catch { /* frame perdido */ }
   }, [processFrame]);
@@ -769,24 +812,13 @@ const LiveCorrectionScreen: React.FC<Props> = ({
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('camera_unsupported');
       const cameraPromise = startCamera(facing);
-      if (!landmarkerRef.current) {
-        const vision = await import('@mediapipe/tasks-vision');
-        const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-        const create = (delegate: 'GPU' | 'CPU') => vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate },
-          runningMode: 'VIDEO',
-          numPoses: 1,
-          minPoseDetectionConfidence: 0.5,
-          minPosePresenceConfidence: 0.5,
-          minTrackingConfidence: 0.5,
-        });
-        landmarkerRef.current = await create('GPU').catch(() => create('CPU'));
-      }
+      if (!landmarkerRef.current) landmarkerRef.current = await createPoseLandmarker(modelRef.current.tier);
       await cameraPromise;
       try { wakeLockRef.current = await (navigator as any).wakeLock?.request?.('screen'); } catch { /* opcional */ }
       holdStartRef.current = null;
       setHoldProgress(0);
       smootherRef.current.reset();
+      smootherRef.current.clearCalibration();
       stillRef.current.reset();
       facingGateRef.current.reset();
       autoFinishRef.current.reset();

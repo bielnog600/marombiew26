@@ -51,7 +51,7 @@ describe('Correção ao vivo — tela inicial por exercício', () => {
 
   it('teste do admin lista os 8 exercícios', () => {
     render(<LiveCorrectionScreen studentId="u1" exerciseName="x" exercisePicker onClose={() => undefined} />);
-    expect(screen.getAllByRole('radio', { name: /Agachamento|Stiff|Búlgaro|Elevação lateral|Elevação pélvica|Rosca|Tríceps francês|Desenvolvimento/ })).toHaveLength(8);
+    expect(screen.getAllByRole('radio', { name: /^(Agachamento|Stiff|Búlgaro.*|Elevação lateral|Elevação pélvica|Rosca.*|Tríceps francês|Desenvolvimento)$/ })).toHaveLength(8);
   });
 
   it('rosca, francês e desenvolvimento: instrução própria, sem corpo inteiro', () => {
@@ -68,9 +68,19 @@ describe('Correção ao vivo — tela inicial por exercício', () => {
     expect(screen.getByText(/aparecer de frente, parado/)).toBeInTheDocument();
   });
 
-  it('teste do admin lista os 11 exercícios', () => {
+  it('teste do admin lista os 15 exercícios (11 anteriores + hack, supino vertical e os dois sumôs)', () => {
     render(<LiveCorrectionScreen studentId="u1" exerciseName="x" exercisePicker onClose={() => undefined} />);
-    expect(screen.getAllByRole('radio', { name: /Agachamento|Stiff|Búlgaro|Elevação|Rosca|Tríceps|Desenvolvimento|Supino|Leg press|Prancha/ })).toHaveLength(11);
+    expect(screen.getAllByRole('radio', { name: /Agachamento|Stiff|Búlgaro|Elevação|Rosca|Tríceps|Desenvolvimento|Supino|Leg press|Prancha|Hack|Sumô/ })).toHaveLength(15);
+    for (const name of ['Hack machine', 'Supino vertical', 'Agachamento sumô', 'Sumô terra']) expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+  });
+
+  it('hack e sumô: instrução de câmera própria', () => {
+    const { unmount } = render(<LiveCorrectionScreen studentId="u1" exerciseName="HACK MACHINE ART." onClose={() => undefined} />);
+    expect(screen.getByTestId('live-instruction')).toHaveTextContent('ao lado da máquina, com o corpo inteiro aparecendo');
+    unmount();
+    render(<LiveCorrectionScreen studentId="u1" exerciseName="SUMÔ TERRA SMITH" onClose={() => undefined} />);
+    expect(screen.getByTestId('live-instruction')).toHaveTextContent('de frente pra você, com o corpo inteiro aparecendo');
+    expect(screen.getByText(/aparecer de frente, de corpo inteiro, parado/)).toBeInTheDocument();
   });
 
   it('supino, leg press e prancha: instrução própria', () => {

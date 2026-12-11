@@ -216,7 +216,7 @@ const hint = `cotovelo até ${CURL_MAX_TOP_ANGLE}° em cima`;
 export const curlRule: ExerciseRule = {
   id: 'curl',
   label: 'Rosca',
-  keywords: ['ROSCA DIRETA', 'ROSCA ALTERNADA', 'ROSCA MARTELO', 'BICEPS MARTELO', 'ROSCA SCOTT'],
+  keywords: ['ROSCA DIRETA', 'ROSCA ALTERNADA', 'ROSCA MARTELO', 'BICEPS MARTELO', 'MARTELO ALTERNANDO', 'ROSCA SCOTT'],
   view: 'side',
   instruction: () => CURL_INSTRUCTION,
   silhouette: () => 'side_upper',

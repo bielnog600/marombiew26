@@ -69,7 +69,8 @@ export const REP_EXERCISES: readonly RepExerciseConfig[] = [
     id: 'squat', label: 'Agachamento', joint: 'joelho', landmarks: LEG, visible: LEG_VISIBLE,
     concentric: 'opening', countAt: 'return', typicalAmplitudeDeg: 70,
     verbs: { closing: 'desce', opening: 'sobe', concentricPast: 'subiu', concentricNoun: 'SUBIDA' },
-    keywords: ['AGACHAMENTO', 'HACK'], exclude: ['LEG PRESS', 'BULGARO', 'AFUNDO'],
+    // "GÊMEOS NO HACK" (panturrilha), "GOOD MORNING HACK" e "AGACHAMENTO ISOMETRIA" (parado) não são agachamento.
+    keywords: ['AGACHAMENTO', 'HACK'], exclude: ['LEG PRESS', 'BULGARO', 'AFUNDO', 'GEMEOS', 'GOOD MORNING', 'ISOMETRIA'],
   },
   {
     id: 'curl', label: 'Rosca', joint: 'cotovelo', landmarks: ARM, visible: ARM_VISIBLE,

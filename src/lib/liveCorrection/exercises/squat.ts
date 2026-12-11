@@ -31,8 +31,10 @@ class SquatRuleCounter implements LiveRepCounter {
 export const squatRule: ExerciseRule = {
   id: 'squat',
   label: 'Agachamento',
-  // AGACHAMENTO cobre livre, Smith, sumô etc.; GLOBET é como o app escreve goblet.
+  // AGACHAMENTO cobre livre, Smith etc. (sumô e hack têm regra própria, registradas antes); GLOBET é como o app escreve goblet.
   keywords: ['AGACHAMENTO', 'GOBLET', 'GLOBET'],
+  // "AGACHAMENTO ISOMETRIA" é parado: não há reps para contar.
+  excludeKeywords: ['ISOMETRIA'],
   view: 'side',
   instruction: () => POSITION_MESSAGES.no_body,
   silhouette: () => 'standing',

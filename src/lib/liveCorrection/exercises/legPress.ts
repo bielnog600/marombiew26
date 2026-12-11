@@ -135,6 +135,8 @@ export const legPressRule: ExerciseRule = {
   id: 'leg_press',
   label: 'Leg press',
   keywords: ['LEG PRESS', 'LEG 180', 'LEG 45'],
+  // "GÊMEOS LEG PRESS" é panturrilha feita na máquina, não leg press.
+  excludeKeywords: ['GEMEOS', 'PANTURRILHA'],
   view: 'side',
   instruction: () => LEG_PRESS_INSTRUCTION,
   silhouette: () => 'leg_press',

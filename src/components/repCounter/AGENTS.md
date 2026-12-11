@@ -7,3 +7,4 @@
 - "Corrigir" calls `correctCameraSet` in `TreinoExecucao`, which rewrites the already-confirmed set in place (never toggles it), so a correction cannot duplicate a set or restart the rest.
 - The counter speaks only through the coach's recorded clips: `src/lib/repCounter/voiceLines.ts` (pure) builds each line as groups of clip keys (own `contador_*` phrases listed in the voice catalog, numbers and borrowed approved clips as fallback) and `repCounter/voice.ts` reuses `createCoachVoice` (same cache/unlock, unlocked in the camera-button tap), so a line without a recording is silent or a short beep, never synthetic speech.
 - The load field in the camera calls `updateSet` for the pending set, the same state the list row edits, so the camera never keeps its own copy of the load.
+- Landmarks are stabilized by the shared `src/lib/poseTracking` (same filter/model policy as Correção ao vivo) before the angle is measured or drawn, so both camera features improve together.

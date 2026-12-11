@@ -4,12 +4,13 @@ import type { DepthLevel, Landmark, Side } from '../squatAnalysis';
 export type ExerciseRuleId =
   | 'squat' | 'stiff' | 'bulgaro' | 'lateral_raise' | 'hip_thrust'
   | 'curl' | 'triceps_french' | 'shoulder_press'
-  | 'bench_press' | 'leg_press' | 'plank';
+  | 'bench_press' | 'leg_press' | 'plank'
+  | 'hack' | 'chest_press' | 'sumo_squat' | 'sumo_deadlift';
 /** Vista que a câmera precisa ter da pessoa. */
 export type CameraView = 'side' | 'front';
 /** Contorno guia mostrado no posicionamento. */
 export type SilhouetteKind = 'standing' | 'split' | 'split_bench' | 'front_upper' | 'hip_thrust' | 'side_upper'
-  | 'bench' | 'leg_press' | 'plank';
+  | 'bench' | 'leg_press' | 'plank' | 'front_full';
 
 /** Rep de qualquer exercício, no formato que a tela e o resumo usam. */
 export interface LiveRep {
@@ -81,9 +82,10 @@ export interface ExerciseRule {
   stillScale?(lms: Landmark[], width: number, height: number, side: Side): number;
   /**
    * Linhas desenhadas na câmera; sem isto, 'legs' (ombro-quadril-joelho-tornozelo).
-   * 'arms' = os dois braços iguais (de frente); 'arm_side' = braço do lado medido em destaque (de lado).
+   * 'arms' = os dois braços iguais (de frente); 'arm_side' = braço do lado medido em destaque (de lado);
+   * 'legs_front' = as duas pernas iguais (de frente).
    */
-  skeleton?: 'legs' | 'arms' | 'arm_side';
+  skeleton?: 'legs' | 'arms' | 'arm_side' | 'legs_front';
   /** Texto da tela inicial sobre quando a contagem começa; sem isto, o texto padrão da vista. */
   startHint?: string;
   /** Avisos falados no máximo 1x por série (continuam na tela e no resumo). */

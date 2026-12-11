@@ -1,5 +1,11 @@
 # Roadmap
 
+## Correção ao vivo — regras novas e pontos mais estáveis
+- [x] Hack machine, supino vertical, agachamento sumô e sumô terra; gêmeos/isometria fora das regras erradas; Martelo alternando na rosca.
+- [x] Pontos estabilizados (One Euro, visibilidade, calibração de segmentos, lado travado) e modelo completo com queda para o leve, na Correção ao vivo e no Contar com câmera.
+- [ ] Conferir com pessoa e câmera de verdade: limites das 4 regras novas (principalmente sumô de frente), firmeza dos pontos e velocidade do modelo completo em iPhone — depende de um aparelho.
+- [ ] Gravar as falas novas ("Joelho pra fora", "Costas no encosto", "Volta mais", "Volta um pouco mais", "Controla a volta", "Não trava o cotovelo", "Encaixa o quadril em cima") — depende do Fabiew; até lá ficam mudas.
+
 ## Editor de mídia — corte na faixa e IA que aprende
 - [x] Faixa única (meio procura, alças cortam) com dica "arraste para cortar" e duração no título; conferido em iPhone 13 simulado.
 - [x] Glossário visual, descrição visual, tabela de correções (só admin) com a REMADA CAVALINHO já gravada, últimas 40 no pedido; função implantada.

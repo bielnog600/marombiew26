@@ -52,7 +52,7 @@ describe('Correção ao vivo — casamento de nomes', () => {
     ['GOBLET', 'squat'],
     ['AGACHAMENTO SMITH', 'squat'],
     ['AGACHAMENTO LIVRE', 'squat'],
-    ['AGACHAMENTO SUMÔ', 'squat'],
+    ['AGACHAMENTO SUMÔ', 'sumo_squat'],
   ])('"%s" usa a regra %s', (name, id) => {
     expect(matchExerciseRule(name)?.id).toBe(id);
   });
@@ -60,7 +60,6 @@ describe('Correção ao vivo — casamento de nomes', () => {
   it('exercícios sem regra não mostram o botão', () => {
     expect(matchExerciseRule('CADEIRA EXTENSORA')).toBeNull();
     expect(matchExerciseRule('LEVANTAMENTO TERRA')).toBeNull();
-    expect(matchExerciseRule('HACK MACHINE')).toBeNull();
     expect(matchExerciseRule('')).toBeNull();
     expect(matchExerciseRule(null)).toBeNull();
   });

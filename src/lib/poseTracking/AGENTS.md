@@ -1,0 +1,4 @@
+# Pose tracking (shared by Correção ao vivo and Contar com câmera)
+- Every camera screen feeds raw MediaPipe landmarks through the pure `PoseStabilizer` (visibility hold, calibrated segment-length gate, One Euro filter) and draws/measures only its output, so joints look fixed and the exercise rules keep receiving plain 2D landmarks with unchanged thresholds; angles stay on 2D image landmarks (worldLandmarks are not used) because every rule threshold was calibrated on them.
+- Model choice lives in pure `modelPolicy.ts` (full by default, one automatic drop to lite when detection cost means < 15 fps for 3 s, remembered per device for a week; never heavy) and loading in `landmarker.ts` (dynamic import, GPU then CPU), so screens never hard-code model URLs or confidences.
+- The measured body side is locked for the whole series (picked only while positioning) so left/right never alternates frame to frame.

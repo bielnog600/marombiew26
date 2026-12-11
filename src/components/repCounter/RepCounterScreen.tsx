@@ -20,9 +20,10 @@ import { loadStepFor } from '@/lib/setTypes';
 import { buildRepMarks, type RepMarks } from '@/lib/setVideo/core';
 import { SetRecorder, setRecorderSupported, type RecordedVideo } from '@/lib/setVideo/recorder';
 
-const MP_VERSION = '0.10.17';
-const WASM_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VERSION}/wasm`;
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+import { PoseStabilizer } from '@/lib/poseTracking/stabilizer';
+import { PoseModelFallback, initialPoseTier, rememberLiteTier } from '@/lib/poseTracking/modelPolicy';
+import { createPoseLandmarker } from '@/lib/poseTracking/landmarker';
+
 
 const YELLOW = '#F5C400';
 const AMBER = '#FF9F1C';
@@ -182,6 +183,10 @@ const RepCounterScreen: React.FC<Props> = ({
   const rafRef = useRef<number | null>(null);
   const sideRef = useRef<BodySide | null>(null);
   const lastSideRef = useRef<BodySide>('left');
+  /** Pontos estabilizados (visibilidade, trava de segmento e filtro One Euro). */
+  const stabilizerRef = useRef(new PoseStabilizer());
+  /** Modelo completo por padrão; cai para o leve se o aparelho não acompanhar. */
+  const modelRef = useRef(new PoseModelFallback(initialPoseTier()));
   const processRef = useRef<(lms: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => void>(() => {});
   const lastDetectRef = useRef(0);
   const frameCostRef = useRef({ ema: 0, n: 0, lowered: false });
@@ -435,8 +440,12 @@ const RepCounterScreen: React.FC<Props> = ({
     });
   };
 
-  const processFrame = (lms: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => {
+  const processFrame = (raw: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => {
     const flow = flowRef.current!;
+    const stabilizer = stabilizerRef.current;
+    const aspect = video.videoWidth / Math.max(1, video.videoHeight);
+    const lms = raw && raw.length ? stabilizer.push(raw, now, aspect) as PosePoint[] : undefined;
+    if (!lms) stabilizer.reset();
     const side = sideRef.current ?? (lms ? pickRepSide(config, lms) : lastSideRef.current);
     lastSideRef.current = side;
     const visible = isRepBodyVisible(config, lms, side);
@@ -454,15 +463,18 @@ const RepCounterScreen: React.FC<Props> = ({
           still = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < 0.04;
         }
       } else stillRef.current = [];
+      // Parado e visível: mede os segmentos do corpo para a trava de pontos da série.
+      if (lms && visible && still) stabilizer.observeStill(lms, aspect); else stabilizer.clearCalibration();
       const light = checkLight(video, now);
       setChecks((prev) => (prev.body === visible && prev.light === light && prev.still === still ? prev : { body: visible, light, still }));
     }
     if (flow.phase === 'finished' || pausedRef.current) { drawSkeleton(lms && visible ? lms : null, side, false); return; }
 
+    if (flow.phase === 'counting') stabilizer.lockCalibration();
     const tc = now - pausedTotalRef.current;
     const triple = config.landmarks[side];
     const usable = !!lms && triple.every((i) => (lms[i]?.visibility ?? 1) >= 0.3);
-    const angle = usable ? jointAngle(lms!, triple, video.videoWidth / Math.max(1, video.videoHeight)) : null;
+    const angle = usable ? jointAngle(lms!, triple, aspect) : null;
     const actions = [...flow.frame(tc, visible, angle), ...flow.rest(tc, restRemaining())];
     if (angle != null && flow.phase === 'counting') {
       curveRef.current.push({ t: tc, a: flow.counter.smoothed });
@@ -497,6 +509,16 @@ const RepCounterScreen: React.FC<Props> = ({
         fc.lowered = true;
         streamRef.current?.getVideoTracks()[0]?.applyConstraints({ width: { ideal: 640 }, height: { ideal: 480 } }).catch(() => {});
       }
+      if (modelRef.current.frame(now, cost)) {
+        // Aparelho não acompanha o modelo completo: troca para o leve sem parar a câmera.
+        rememberLiteTier();
+        void createPoseLandmarker('lite').then((lite) => {
+          const old = landmarkerRef.current;
+          if (!aliveRef.current) { try { lite.close(); } catch { /* ignore */ } return; }
+          landmarkerRef.current = lite;
+          try { old?.close(); } catch { /* ignore */ }
+        }).catch(() => {});
+      }
       processRef.current(res.landmarks?.[0] as PosePoint[] | undefined, now, video);
     } catch { /* quadro perdido */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -506,20 +528,13 @@ const RepCounterScreen: React.FC<Props> = ({
     setStage('loading');
     try {
       const cameraPromise = startCamera(mode);
-      if (!landmarkerRef.current) {
-        const vision = await import('@mediapipe/tasks-vision');
-        const fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-        const create = (delegate: 'GPU' | 'CPU') => vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: MODEL_URL, delegate },
-          runningMode: 'VIDEO', numPoses: 1,
-          minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5,
-        });
-        landmarkerRef.current = await create('GPU').catch(() => create('CPU'));
-      }
+      if (!landmarkerRef.current) landmarkerRef.current = await createPoseLandmarker(modelRef.current.tier);
       await cameraPromise;
       if (!aliveRef.current) return;
       sideRef.current = null;
       stillRef.current = [];
+      stabilizerRef.current.reset();
+      stabilizerRef.current.clearCalibration();
       setStage('ready');
       stopLoop();
       rafRef.current = requestAnimationFrame(loop);

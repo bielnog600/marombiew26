@@ -37,8 +37,8 @@ describe('Correção ao vivo — nomes da etapa 4', () => {
     expect(matchExerciseRule('AGACHAMENTO SMITH')?.id).toBe('squat');
   });
 
-  it('seletor com os 11 exercícios e mensagens antigas intactas', () => {
-    expect(EXERCISE_RULE_ORDER).toEqual([
+  it('seletor começa com os 11 exercícios anteriores e mensagens antigas intactas', () => {
+    expect(EXERCISE_RULE_ORDER.slice(0, 11)).toEqual([
       'squat', 'stiff', 'bulgaro', 'lateral_raise', 'hip_thrust', 'curl', 'triceps_french', 'shoulder_press',
       'bench_press', 'leg_press', 'plank',
     ]);

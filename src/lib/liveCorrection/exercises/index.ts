@@ -3,6 +3,10 @@
  * para "AGACHAMENTO BÚLGARO" virar búlgaro e não agachamento.
  */
 import { benchPressRule } from './benchPress';
+import { chestPressRule } from './chestPress';
+import { hackRule } from './hack';
+import { sumoDeadliftRule } from './sumoDeadlift';
+import { sumoSquatRule } from './sumoSquat';
 import { bulgaroRule, lungeAutoFinishRepCount } from './bulgaro';
 import { curlRule } from './curl';
 import { hipThrustRule } from './hipThrust';
@@ -17,15 +21,21 @@ import { tricepsFrenchRule } from './tricepsFrench';
 import type { ExerciseRule, ExerciseRuleId, LiveRep } from './types';
 
 export const EXERCISE_RULES: ExerciseRule[] = [
+  // "SUMÔ TERRA" é levantamento terra; os demais sumôs são agachamento de frente (antes do agachamento de lado).
+  sumoDeadliftRule, sumoSquatRule,
+  // "AGACHAMENTO HACK" é hack (costas apoiadas), não agachamento livre.
+  hackRule,
   bulgaroRule, stiffRule, lateralRaiseRule, hipThrustRule, squatRule,
   // "ROSCA FRANCESA" é tríceps: o francês vem antes da rosca.
   tricepsFrenchRule, curlRule, shoulderPressRule,
-  benchPressRule, legPressRule, plankRule,
+  // Supino vertical (máquina sentada) antes do supino deitado.
+  chestPressRule, benchPressRule, legPressRule, plankRule,
 ];
 /** Ordem do seletor de teste do admin. */
 export const EXERCISE_RULE_ORDER: ExerciseRuleId[] = [
   'squat', 'stiff', 'bulgaro', 'lateral_raise', 'hip_thrust', 'curl', 'triceps_french', 'shoulder_press',
   'bench_press', 'leg_press', 'plank',
+  'hack', 'chest_press', 'sumo_squat', 'sumo_deadlift',
 ];
 export const DEFAULT_EXERCISE_RULE: ExerciseRuleId = 'squat';
 
@@ -71,3 +81,8 @@ export * from './shoulderPress';
 export * from './benchPress';
 export * from './legPress';
 export * from './plank';
+export * from './hack';
+export * from './chestPress';
+export * from './frontLegs';
+export * from './sumoSquat';
+export * from './sumoDeadlift';
