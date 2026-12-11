@@ -42,8 +42,11 @@ export const SPOKEN_REP_MAX = 30;
 /** Tempos da prancha falados a cada 10 s além de trinta. */
 export const PLANK_SPOKEN_TENS = [40, 50, 60, 70, 80, 90, 100, 110, 120];
 
-const LEG_RULES: ExerciseRuleId[] = ['squat', 'stiff', 'bulgaro', 'hip_thrust', 'leg_press', 'hack', 'sumo_squat', 'sumo_deadlift'];
-const ARM_RULES: ExerciseRuleId[] = ['lateral_raise', 'curl', 'triceps_french', 'shoulder_press', 'bench_press', 'chest_press'];
+const LEG_RULES: ExerciseRuleId[] = ['squat', 'stiff', 'bulgaro', 'hip_thrust', 'leg_press', 'hack', 'sumo_squat', 'sumo_deadlift', 'leg_extension', 'leg_curl'];
+const ARM_RULES: ExerciseRuleId[] = [
+  'lateral_raise', 'curl', 'triceps_french', 'shoulder_press', 'bench_press', 'chest_press',
+  'row', 'pulldown', 'triceps_pushdown', 'triceps_skull', 'front_raise', 'push_up',
+];
 
 /** Texto → forma comparável (sem acento, minúsculas, sem pontuação). */
 export function normalizeSpeech(text: string): string {

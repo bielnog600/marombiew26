@@ -18,6 +18,13 @@ import { nameHasKeyword, normalizeExerciseName } from './common';
 import { squatRule } from './squat';
 import { stiffRule } from './stiff';
 import { tricepsFrenchRule } from './tricepsFrench';
+import { tricepsPushdownRule, tricepsSkullRule } from './tricepsCable';
+import { legExtensionRule } from './legExtension';
+import { legCurlRule } from './legCurl';
+import { rowRule } from './row';
+import { pulldownRule } from './pulldown';
+import { frontRaiseRule } from './frontRaise';
+import { pushUpRule } from './pushUp';
 import type { ExerciseRule, ExerciseRuleId, LiveRep } from './types';
 
 export const EXERCISE_RULES: ExerciseRule[] = [
@@ -25,17 +32,19 @@ export const EXERCISE_RULES: ExerciseRule[] = [
   sumoDeadliftRule, sumoSquatRule,
   // "AGACHAMENTO HACK" é hack (costas apoiadas), não agachamento livre.
   hackRule,
-  bulgaroRule, stiffRule, lateralRaiseRule, hipThrustRule, squatRule,
-  // "ROSCA FRANCESA" é tríceps: o francês vem antes da rosca.
-  tricepsFrenchRule, curlRule, shoulderPressRule,
+  bulgaroRule, stiffRule, lateralRaiseRule, frontRaiseRule, hipThrustRule, squatRule,
+  // "ROSCA FRANCESA" é tríceps: o francês vem antes da rosca e dos outros tríceps ("TRÍCEPS FRANCÊS POLIA" é francês).
+  tricepsFrenchRule, tricepsSkullRule, tricepsPushdownRule, curlRule, shoulderPressRule,
   // Supino vertical (máquina sentada) antes do supino deitado.
-  chestPressRule, benchPressRule, legPressRule, plankRule,
+  chestPressRule, benchPressRule, legPressRule, legExtensionRule, legCurlRule,
+  rowRule, pulldownRule, pushUpRule, plankRule,
 ];
 /** Ordem do seletor de teste do admin. */
 export const EXERCISE_RULE_ORDER: ExerciseRuleId[] = [
   'squat', 'stiff', 'bulgaro', 'lateral_raise', 'hip_thrust', 'curl', 'triceps_french', 'shoulder_press',
   'bench_press', 'leg_press', 'plank',
   'hack', 'chest_press', 'sumo_squat', 'sumo_deadlift',
+  'leg_extension', 'leg_curl', 'row', 'pulldown', 'triceps_pushdown', 'triceps_skull', 'front_raise', 'push_up',
 ];
 export const DEFAULT_EXERCISE_RULE: ExerciseRuleId = 'squat';
 
@@ -86,3 +95,11 @@ export * from './chestPress';
 export * from './frontLegs';
 export * from './sumoSquat';
 export * from './sumoDeadlift';
+export * from './angleRule';
+export * from './legExtension';
+export * from './legCurl';
+export * from './row';
+export * from './pulldown';
+export * from './tricepsCable';
+export * from './frontRaise';
+export * from './pushUp';

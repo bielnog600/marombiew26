@@ -6,7 +6,7 @@ import {
   DEFAULT_DEPTH_LEVEL, POSITION_MESSAGES, SIDE_POINTS, angleAt, normalizeDepthLevel, pickSide, toPx, trunkAngle,
   type DepthLevel, type Landmark, type Side,
 } from '../squatAnalysis';
-import { RepCycle, round6 } from './common';
+import { RepCycle, nameHasKeyword, normalizeExerciseName, round6 } from './common';
 import type { ExerciseRule, LiveRep, LiveRepCounter } from './types';
 
 /** Quadril (ombro-quadril-joelho) abaixo disto = começou a descer. */
@@ -34,6 +34,9 @@ export const STIFF_MESSAGES: Record<StiffError, string> = {
   knee: 'Menos joelho, quadril pra trás',
   descent: 'Controla a descida',
 };
+
+/** Peso morto convencional: o joelho dobra de propósito, então "Menos joelho" não vale. */
+export const isConventionalDeadlift = (name: string | null | undefined) => nameHasKeyword(normalizeExerciseName(name), 'PESO MORTO');
 
 export interface StiffMetrics {
   hipAngle: number;
@@ -72,7 +75,8 @@ export class StiffRepCounter implements LiveRepCounter {
   private bottomKnee = 180;
   private depthLevel: DepthLevel;
 
-  constructor(level: unknown = DEFAULT_DEPTH_LEVEL) { this.depthLevel = normalizeDepthLevel(level); }
+  /** `checkKnee` falso = peso morto convencional, em que dobrar o joelho faz parte do movimento. */
+  constructor(level: unknown = DEFAULT_DEPTH_LEVEL, readonly checkKnee = true) { this.depthLevel = normalizeDepthLevel(level); }
   get level() { return this.depthLevel; }
   setDepthLevel(level: unknown) { this.depthLevel = normalizeDepthLevel(level); }
   get inRep() { return this.cycle.inRep; }
@@ -101,7 +105,7 @@ export class StiffRepCounter implements LiveRepCounter {
     const errors: StiffError[] = [];
     const { deepEnough, near } = judgeStiffDepth(this.maxLean, this.depthLevel);
     if (!deepEnough) errors.push(near ? 'depth_near' : 'depth');
-    if (this.bottomKnee < STIFF_MIN_KNEE_ANGLE) errors.push('knee');
+    if (this.checkKnee && this.bottomKnee < STIFF_MIN_KNEE_ANGLE) errors.push('knee');
     const descentSeconds = this.cycle.descentSeconds();
     const fastDescent = descentSeconds != null && descentSeconds < STIFF_MIN_DESCENT_SECONDS;
     if (fastDescent) errors.push('descent');
@@ -126,7 +130,8 @@ export class StiffRepCounter implements LiveRepCounter {
 export const stiffRule: ExerciseRule = {
   id: 'stiff',
   label: 'Stiff',
-  keywords: ['STIFF', 'RDL', 'TERRA ROMENO'],
+  // Good morning e peso morto são o mesmo movimento de quadril (tronco reto, quadril pra trás, encaixa em cima).
+  keywords: ['STIFF', 'RDL', 'TERRA ROMENO', 'GOOD MORNING', 'PESO MORTO'],
   view: 'side',
   instruction: () => POSITION_MESSAGES.no_body,
   silhouette: () => 'standing',
@@ -139,5 +144,5 @@ export const stiffRule: ExerciseRule = {
     avancado: `tronco inclinado pelo menos ${STIFF_MIN_TRUNK_LEAN.avancado}°`,
     pro: `tronco inclinado pelo menos ${STIFF_MIN_TRUNK_LEAN.pro}°`,
   },
-  createCounter: (level) => new StiffRepCounter(level),
+  createCounter: (level, _leg, name) => new StiffRepCounter(level, !isConventionalDeadlift(name)),
 };

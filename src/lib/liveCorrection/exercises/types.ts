@@ -5,7 +5,8 @@ export type ExerciseRuleId =
   | 'squat' | 'stiff' | 'bulgaro' | 'lateral_raise' | 'hip_thrust'
   | 'curl' | 'triceps_french' | 'shoulder_press'
   | 'bench_press' | 'leg_press' | 'plank'
-  | 'hack' | 'chest_press' | 'sumo_squat' | 'sumo_deadlift';
+  | 'hack' | 'chest_press' | 'sumo_squat' | 'sumo_deadlift'
+  | 'leg_extension' | 'leg_curl' | 'row' | 'pulldown' | 'triceps_pushdown' | 'triceps_skull' | 'front_raise' | 'push_up';
 /** Vista que a câmera precisa ter da pessoa. */
 export type CameraView = 'side' | 'front';
 /** Contorno guia mostrado no posicionamento. */

@@ -4,10 +4,22 @@ import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import { Camera, Check, ChevronRight, Loader2, Minus, Pause, Pencil, Play, Plus, SwitchCamera, Video, Volume2, VolumeX, X } from 'lucide-react';
 import { useHoldAppUpdate } from '@/hooks/useHoldAppUpdate';
 import { cn } from '@/lib/utils';
+import { supabase } from '@/integrations/supabase/client';
 import {
-  isRepBodyVisible, jointAngle, pickRepSide, POSE,
-  type BodySide, type PosePoint, type RepExerciseConfig,
+  isRepBodyVisible, pickRepSide, repSignal, POSE,
+  type BodySide, type PosePoint, type RepExerciseConfig, type RepExerciseId,
 } from '@/lib/repCounter/exercises';
+import {
+  RuleSeriesCounter, buildRuleCameraMetrics, cameraSessionRow, isRuleRep, ruleRepSpeech, ruleVoiceKeys,
+  type CameraMode, type RuleSample,
+} from '@/lib/repCounter/ruleCounter';
+import {
+  DEPTH_LEVELS, FacingGate, SIDE_POINTS, isFacingCamera, isFullBodyVisible, type Landmark,
+} from '@/lib/liveCorrection/squatAnalysis';
+import { ARM_POINTS, LEG_LABELS, isWrongView, wrongViewMessage, type LiveSessionSummary } from '@/lib/liveCorrection/exercises';
+import { legSwitchMessage, voicePhraseKey } from '@/lib/liveCorrection/voice/phrases';
+import { MotivationPicker, type VoiceMoment } from '@/lib/liveCorrection/voice/motivation';
+import type { VoiceItem } from '@/lib/liveCorrection/voice/queue';
 import {
   buildCameraMetrics, formatSecondsPt, summarizeSeries,
   targetComparison, targetRepRange,
@@ -74,7 +86,13 @@ interface Props {
   /** Aluno do treino: baixa as gravações do personal liberadas para ele. */
   studentId?: string | null;
   exerciseName: string;
-  config: RepExerciseConfig;
+  /**
+   * Como contar: o contador simples, ou uma regra da Correção ao vivo dentro do mesmo fluxo
+   * sem toque (com correções para o aluno Premium; sem Premium, só conta).
+   */
+  mode: Exclude<CameraMode, { kind: 'timed' }>;
+  /** Nível de profundidade do aluno (definido pelo personal); só usado com regra. */
+  depthLevel?: string | null;
   sets: RepCounterSet[];
   rest: RepCounterRest | null;
   nextExercise: { name: string; camera: boolean } | null;
@@ -96,9 +114,15 @@ interface Props {
 
 type Stage = 'loading' | 'ready' | 'error';
 type View = { phase: FlowPhase; active: number | null; provisional: boolean };
-type LastSet = { setIndex: number; records: RepRecord[]; summary: RepSeriesSummary; reps: number; weight: string };
+type LastSet = {
+  setIndex: number; records: RepRecord[]; summary: RepSeriesSummary; reps: number; weight: string; metrics: CameraMetrics;
+  /** Há tempos de ida/volta (barrinhas e RIR estimado). */
+  timed: boolean;
+  /** Série contada com correções: completas/incompletas, erros e nível. */
+  correction: { summary: LiveSessionSummary; levelLabel: string } | null;
+};
 type Facing = 'environment' | 'user';
-type Alert = { kind: 'slow'; concentricS: number; baselineS: number } | { kind: 'short' } | null;
+type Alert = { kind: 'slow'; concentricS: number; baselineS: number } | { kind: 'short' } | { kind: 'correction'; text: string } | null;
 
 const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
 
@@ -130,14 +154,34 @@ const SpeedBars: React.FC<{ summary: RepSeriesSummary; height?: number }> = ({ s
 );
 
 const RepCounterScreen: React.FC<Props> = ({
-  studentId, exerciseName, config, sets, rest, nextExercise,
+  studentId, exerciseName, mode, depthLevel, sets, rest, nextExercise,
   onSave, onCorrect, onWeightChange, onRestSkip, onRestAdd, onNextExercise, onClose, onCameraDenied, record,
 }) => {
   useHoldAppUpdate(true);
 
+  // Regra da Correção ao vivo (quando o exercício tem uma) e o contador simples (ou só os tempos dele).
+  const rule = mode.kind === 'rule' ? mode.rule : null;
+  const corrections = mode.kind === 'rule' && mode.corrections;
+  const config: RepExerciseConfig | null = mode.kind === 'count' ? mode.config : mode.timing;
+  const depthRef = useRef(depthLevel);
+  depthRef.current = depthLevel;
+  const [frontLeg, setFrontLeg] = useState<BodySide | null>(null);
+  const frontLegRef = useRef<BodySide | null>(null);
+  const [positionHint, setPositionHint] = useState<string | null>(null);
+  const facingGateRef = useRef(new FacingGate());
+  /** Correções: intervalo de 3 s entre falas e avisos de "1x por série". */
+  const correctionRef = useRef<{ lastAt: number | null; spokenOnce: Set<string>; startedAt: Date | null }>({ lastAt: null, spokenOnce: new Set(), startedAt: null });
+
   const [stage, setStage] = useState<Stage>('loading');
   const flowRef = useRef<RepSessionFlow | null>(null);
-  if (!flowRef.current) flowRef.current = new RepSessionFlow(config, sets);
+  if (!flowRef.current) {
+    flowRef.current = rule
+      ? new RepSessionFlow(() => new RuleSeriesCounter(rule, {
+        corrections, level: depthRef.current, exerciseName, frontLeg: frontLegRef.current ?? undefined, timing: mode.kind === 'rule' ? mode.timing : null,
+      }), sets)
+      : new RepSessionFlow(config!, sets);
+  }
+  const ruleCounter = () => (rule ? flowRef.current!.counter as RuleSeriesCounter : null);
   const [view, setView] = useState<View>(() => ({ phase: flowRef.current!.phase, active: flowRef.current!.activeIndex, provisional: false }));
   const viewRef = useRef(view);
   const [errorText, setErrorText] = useState('');
@@ -149,7 +193,7 @@ const RepCounterScreen: React.FC<Props> = ({
   const [checks, setChecks] = useState({ body: false, light: false, still: false });
   const [paused, setPaused] = useState(false);
   const pausedRef = useRef(false);
-  const [live, setLive] = useState<{ count: number; last: RepRecord | null; status: string; interval: number | null; curve: string; ampRatio: number | null }>({ count: 0, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
+  const [live, setLive] = useState<{ count: number; last: RepRecord | null; status: string; interval: number | null; curve: string; ampRatio: number | null; incomplete: number }>({ count: 0, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null, incomplete: 0 });
   const [alert, setAlert] = useState<Alert>(null);
   const [bubble, setBubble] = useState<string | null>(null);
   const [liveSummary, setLiveSummary] = useState<RepSeriesSummary | null>(null);
@@ -224,6 +268,12 @@ const RepCounterScreen: React.FC<Props> = ({
     recorderRef.current = new SetRecorder();
     setRecording(false);
   };
+  /** Config das marcas do vídeo: a do contador simples ou, na regra, a fase que teve tempos medidos. */
+  const marksConfig = (reps: RepRecord[]): Pick<RepExerciseConfig, 'id' | 'concentric'> => {
+    if (!rule) return config!;
+    const timed = reps.some((r) => r.openingS != null);
+    return { id: rule.id as unknown as RepExerciseId, concentric: timed && config ? config.concentric : 'opening' };
+  };
   /** Série salva: fecha o vídeo e entrega com as marcas das reps no tempo do vídeo. */
   const deliverRecording = (setIndex: number, reps: RepRecord[]) => {
     const rec = recorderRef.current;
@@ -233,7 +283,7 @@ const RepCounterScreen: React.FC<Props> = ({
     const startedAt = rec.startedAtClock;
     void rec.stop().then((video) => {
       if (!video) return;
-      try { propsRef.current.record?.onVideo(setIndex, video, buildRepMarks(reps, startedAt, config, video.durationS)); } catch { /* o treino segue */ }
+      try { propsRef.current.record?.onVideo(setIndex, video, buildRepMarks(reps, startedAt, marksConfig(reps), video.durationS)); } catch { /* o treino segue */ }
     }).catch(() => {});
   };
   const toggleRecord = () => {
@@ -245,17 +295,34 @@ const RepCounterScreen: React.FC<Props> = ({
   };
 
   /** Só a voz gravada do personal (mesmo player da Correção ao vivo); sem gravação fica muda ou dá um bipe. */
-  const coachRef = useRef(getRepVoice(studentId));
-  const say = useCallback((line: RepLine, show = true) => {
+  const coachRef = useRef(getRepVoice(studentId, corrections));
+  /** Motivação do personal (só com correções, como na tela antiga): sempre depois do número/correção. */
+  const motivationRef = useRef<MotivationPicker | null>(null);
+  if (corrections && !motivationRef.current) motivationRef.current = new MotivationPicker(() => coachRef.current.motivationClips());
+  const motivation = (moment: VoiceMoment): VoiceItem[] => {
+    const clip = motivationRef.current?.pick(moment) ?? null;
+    return clip ? [{ clip: clip.key, text: clip.text }] : [];
+  };
+  const say = useCallback((line: RepLine, show = true, extra: VoiceItem[] = []) => {
     if (show) showBubble(line.text);
     if (!voiceRef.current) return;
     try {
       const voice = coachRef.current;
       const keys = resolveRepLine(line, (k) => voice.outputs.hasClip(k));
-      if (keys.length) voice.say(keys.map((clip) => ({ clip, text: '' })));
+      if (keys.length || extra.length) voice.say([...keys.map((clip) => ({ clip, text: '' })), ...extra]);
       else if (line.beep) voice.beep();
     } catch { /* voz é opcional */ }
   }, [showBubble]);
+  /** Áudios gravados pela chave (número, correção, motivação); o que não tiver gravação fica mudo. */
+  const sayClips = (clips: string[], extra: VoiceItem[] = [], beep = false) => {
+    if (!voiceRef.current) return;
+    try {
+      const voice = coachRef.current;
+      const ready = clips.filter((k) => voice.outputs.hasClip(k));
+      if (ready.length || extra.length) voice.say([...ready.map((clip) => ({ clip, text: '' })), ...extra]);
+      else if (beep) voice.beep();
+    } catch { /* voz é opcional */ }
+  };
 
   const toggleVoice = () => {
     const next = !voiceRef.current;
@@ -287,6 +354,25 @@ const RepCounterScreen: React.FC<Props> = ({
     await video.play().catch(() => {});
   };
 
+  /** Linhas desenhadas: as da regra (pernas, braço de lado, os dois braços…) ou as do contador simples. */
+  const skeletonLines = (side: BodySide): { lines: (readonly [number, number])[]; joint: number | null } => {
+    const chain = (ids: number[]): [number, number][] => ids.slice(1).map((id, k) => [ids[k], id]);
+    if (rule) {
+      const leg = (s: BodySide) => { const p = SIDE_POINTS[s]; return chain([p.shoulder, p.hip, p.knee, p.ankle]); };
+      const arm = (s: BodySide) => { const a = ARM_POINTS[s]; return chain([a.hip, a.shoulder, a.elbow, a.wrist]); };
+      const kind = rule.skeleton ?? 'legs';
+      if (kind === 'arms') return { lines: [...arm('left'), ...arm('right')], joint: null };
+      if (kind === 'legs_front') return { lines: [...leg('left'), ...leg('right')], joint: null };
+      return kind === 'arm_side' ? { lines: arm(side), joint: ARM_POINTS[side].elbow } : { lines: leg(side), joint: SIDE_POINTS[side].knee };
+    }
+    const cfg = config!;
+    if (cfg.lines) return { lines: [...cfg.lines], joint: null };
+    const [a, b, c] = cfg.landmarks[side];
+    // Só os membros usados: o trio do ângulo e a ligação com o tronco.
+    const trunk = side === 'left' ? [POSE.leftShoulder, POSE.leftHip] : [POSE.rightShoulder, POSE.rightHip];
+    return { lines: [[a, b], [b, c], [trunk[0], trunk[1]]], joint: b };
+  };
+
   const drawSkeleton = (lms: readonly PosePoint[] | null, side: BodySide, amber: boolean) => {
     const canvas = canvasRef.current, video = videoRef.current;
     if (!canvas || !video) return;
@@ -305,10 +391,7 @@ const RepCounterScreen: React.FC<Props> = ({
       const x = lms[i].x * vw * scale + dx;
       return { x: facingRef.current === 'user' ? cw - x : x, y: lms[i].y * vh * scale + dy };
     };
-    const [a, b, c] = config.landmarks[side];
-    // Só os membros usados: o trio do ângulo e a ligação com o tronco.
-    const trunk = side === 'left' ? [POSE.leftShoulder, POSE.leftHip] : [POSE.rightShoulder, POSE.rightHip];
-    const lines: [number, number][] = [[a, b], [b, c], [trunk[0], trunk[1]]];
+    const { lines, joint } = skeletonLines(side);
     const color = amber ? AMBER : YELLOW;
     ctx.lineCap = 'round';
     ctx.strokeStyle = color; ctx.fillStyle = color;
@@ -318,9 +401,9 @@ const RepCounterScreen: React.FC<Props> = ({
       const p = px(i), q = px(j);
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
     }
-    for (const i of new Set([a, b, c, ...trunk])) {
+    for (const i of new Set(lines.flat())) {
       const p = px(i);
-      ctx.beginPath(); ctx.arc(p.x, p.y, i === b ? 9 : 6, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x, p.y, i === joint ? 9 : 6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.shadowBlur = 0;
   };
@@ -353,8 +436,13 @@ const RepCounterScreen: React.FC<Props> = ({
       // Vídeo para o coach: grava enquanto a série conta; série vazia não guarda nada.
       if (f.phase === 'counting') startRecording();
       else if (f.phase === 'position') dropRecording();
+      if (f.phase === 'counting' && f.counter.count === 0) {
+        // Série nova: correções e motivação recomeçam.
+        correctionRef.current = { lastAt: null, spokenOnce: new Set(), startedAt: new Date() };
+        motivationRef.current?.resetSeries();
+      }
       setLiveSummary(null);
-      setLive({ count: f.counter.count, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null });
+      setLive({ count: f.counter.count, last: null, status: 'waiting', interval: null, curve: '', ampRatio: null, incomplete: 0 });
       if (pausedRef.current) { pausedTotalRef.current += performance.now() - pauseStartRef.current; pausedRef.current = false; setPaused(false); }
     }
     viewRef.current = { phase: f.phase, active: f.activeIndex, provisional: f.provisional };
@@ -367,6 +455,34 @@ const RepCounterScreen: React.FC<Props> = ({
     const short = events.find((e) => e.type === 'short');
     const goal = targetRef.current;
     if (alertTimer.current) { window.clearTimeout(alertTimer.current); alertTimer.current = null; }
+    const rc = ruleCounter();
+    if (rc && rule && rep && isRuleRep(rep.rep)) {
+      if (!corrections) {
+        // Sem Premium: só conta (nenhum aviso de correção, nem na tela nem na voz).
+        setAlert(null);
+        say(repLine(rep.rep.n, goal));
+        return;
+      }
+      const liveRep = rep.rep.live;
+      const completeCount = rc.completeCount;
+      const now = Date.now();
+      const speech = ruleRepSpeech({
+        rule, rep: liveRep, completeCount, target: goal,
+        lastCorrectionAt: correctionRef.current.lastAt, now, spokenOnce: correctionRef.current.spokenOnce,
+      });
+      if (speech.correctionSpoken) correctionRef.current.lastAt = now;
+      const cheer = motivationRef.current?.forRep({
+        complete: liveRep.complete, hasErrors: liveRep.errors.length > 0, correctionSpoken: speech.correctionSpoken,
+        completeCount, repIndex: rc.count, targetReps: goal,
+      }) ?? null;
+      sayClips(speech.clips, cheer ? [{ clip: cheer.key, text: cheer.text }] : [], liveRep.complete);
+      if (speech.tone === 'error') {
+        setAlert({ kind: 'correction', text: speech.text });
+        alertTimer.current = window.setTimeout(() => setAlert((a) => (a?.kind === 'correction' ? null : a)), 3000);
+      } else setAlert(null);
+      showBubble(speech.text, speech.tone === 'error' ? 3000 : 1200);
+      return;
+    }
     if (slow && slow.type === 'slow') {
       setAlert({ kind: 'slow', concentricS: slow.concentricS, baselineS: slow.baselineS });
       say(slowLine(slow.rep.n, goal, !!rep));
@@ -385,25 +501,40 @@ const RepCounterScreen: React.FC<Props> = ({
 
   const runActions = (actions: FlowAction[]) => {
     for (const a of actions) {
-      if (a.type === 'speak') say(a.line);
+      if (a.type === 'speak') {
+        // Motivação de início/fim de série entra depois da fala do sistema (só com correções).
+        const saved = actions.some((x) => x.type === 'save');
+        say(a.line, true, corrections ? motivation(saved ? 'fim_serie' : 'inicio_serie') : []);
+      }
       else if (a.type === 'events') handleRepEvents(a.events);
       else if (a.type === 'skipRest') propsRef.current.onRestSkip();
       else if (a.type === 'empty') showBubble('Nenhuma rep contada. Confere a posição e tenta de novo.', 4000);
       else if (a.type === 'discard') { setAlert(null); dropRecording(); }
       else if (a.type === 'save') {
         // Salva sozinho, com as reps contadas e a carga já preenchida da série.
-        const summary = summarizeSeries(a.reps, config.concentric);
+        const rc = rule && a.counter instanceof RuleSeriesCounter ? a.counter : null;
+        const timed = rc ? rc.timed : true;
+        const summary = summarizeSeries(a.reps, rc ? rc.concentric : config!.concentric);
         const weight = (propsRef.current.sets[a.setIndex]?.weight ?? '').trim();
-        const saved: LastSet = { setIndex: a.setIndex, records: a.reps, summary, reps: a.reps.length, weight };
+        const metrics = rc ? buildRuleCameraMetrics(rc, a.count) : buildCameraMetrics(a.reps, config!, a.count);
+        const saved: LastSet = {
+          setIndex: a.setIndex, records: a.reps, summary, reps: a.count, weight, metrics, timed,
+          correction: rc && rc.corrections ? { summary: rc.summary(), levelLabel: DEPTH_LEVELS[rc.level].label } : null,
+        };
         lastRef.current = saved;
         setLast(saved);
         setEdit(null);
         setAlert(null);
         deliverRecording(a.setIndex, a.reps);
-        propsRef.current.onSave(a.setIndex, {
-          reps: saved.reps, weight, rir: summary.rir?.value ?? null,
-          metrics: buildCameraMetrics(a.reps, config, saved.reps),
-        });
+        propsRef.current.onSave(a.setIndex, { reps: saved.reps, weight, rir: timed ? summary.rir?.value ?? null : null, metrics });
+        // Com correções, a série também fica em camera_sessions (o personal vê na ficha do aluno), como antes.
+        if (rc && rc.corrections && studentId) {
+          const row = cameraSessionRow({
+            studentId, exerciseName, counter: rc, side: lastSideRef.current,
+            startedAt: correctionRef.current.startedAt ?? new Date(), endedAt: new Date(),
+          });
+          void supabase.from('camera_sessions').insert(row as never).then(() => undefined, () => undefined);
+        }
       }
     }
     syncView();
@@ -428,10 +559,13 @@ const RepCounterScreen: React.FC<Props> = ({
       const span = Math.max(20, hi - lo);
       curve = pts.map((p) => `${(((p.t - t0) / CURVE_MS) * 100).toFixed(1)},${(4 + ((hi - p.a) / span) * 32).toFixed(1)}`).join(' ');
     }
-    const s = c.count ? summarizeSeries(c.reps, config.concentric) : null;
+    const rc = ruleCounter();
+    const s = !rc && c.count ? summarizeSeries(c.reps, config!.concentric) : null;
     setLiveSummary(s);
     setLive({
-      count: c.count,
+      // Com correções o número grande é o das reps completas (o mesmo que a voz fala).
+      count: rc && rc.corrections ? rc.completeCount : c.count,
+      incomplete: rc && rc.corrections ? rc.count - rc.completeCount : 0,
       last: c.reps[c.reps.length - 1] ?? null,
       status: c.status(now - pausedTotalRef.current),
       interval: c.meanIntervalS(),
@@ -446,15 +580,31 @@ const RepCounterScreen: React.FC<Props> = ({
     const aspect = video.videoWidth / Math.max(1, video.videoHeight);
     const lms = raw && raw.length ? stabilizer.push(raw, now, aspect) as PosePoint[] : undefined;
     if (!lms) stabilizer.reset();
-    const side = sideRef.current ?? (lms ? pickRepSide(config, lms) : lastSideRef.current);
+    const rc = ruleCounter();
+    const w = video.videoWidth || 1, h = video.videoHeight || 1;
+    const picked = !lms ? lastSideRef.current : rc ? rc.live.measureSide(lms as Landmark[]) : pickRepSide(config!, lms);
+    // Búlgaro/afundo: o lado medido é a perna da frente escolhida.
+    const side = rule?.needsFrontLeg && frontLegRef.current ? frontLegRef.current : sideRef.current ?? picked;
     lastSideRef.current = side;
-    const visible = isRepBodyVisible(config, lms, side);
+    let visible: boolean;
+    if (rule) {
+      // Mesmas condições da Correção ao vivo: pontos da regra visíveis, vista certa e posição da regra.
+      const body = lms as Landmark[] | undefined;
+      const full = !!body && (rule.isBodyVisible ? rule.isBodyVisible(body, side) : isFullBodyVisible(body, side));
+      const facingCamera = facingGateRef.current.update(!!body && isFacingCamera(body, w, h), now);
+      const wrong = isWrongView(rule.view, facingCamera, !!body);
+      const notReady = body && full && rule.notReadyMessage ? rule.notReadyMessage(body, side, w, h) : null;
+      const legMissing = rule.needsFrontLeg && !frontLegRef.current;
+      visible = full && !wrong && notReady == null && !legMissing;
+      const hint = !body ? null : legMissing ? 'Escolhe a perna da frente' : wrong ? wrongViewMessage(rule.view) : !full ? rule.lostMessage ?? 'Corpo inteiro na câmera' : notReady;
+      setPositionHint((prev) => (prev === hint ? prev : hint));
+    } else visible = isRepBodyVisible(config!, lms, side);
 
     if (flow.phase === 'position') {
       // Checklist só informa; a série arma sozinha com o corpo visível por 2 s.
       let still = false;
       if (lms && visible) {
-        const [, b] = config.landmarks[side];
+        const b = rule ? SIDE_POINTS[side].hip : config!.landmarks[side][1];
         const hist = stillRef.current;
         hist.push({ t: now, x: lms[b].x, y: lms[b].y });
         while (hist.length > 1 && now - hist[0].t > 700) hist.shift();
@@ -472,10 +622,12 @@ const RepCounterScreen: React.FC<Props> = ({
 
     if (flow.phase === 'counting') stabilizer.lockCalibration();
     const tc = now - pausedTotalRef.current;
-    const triple = config.landmarks[side];
-    const usable = !!lms && triple.every((i) => (lms[i]?.visibility ?? 1) >= 0.3);
-    const angle = usable ? jointAngle(lms!, triple, aspect) : null;
-    const actions = [...flow.frame(tc, visible, angle), ...flow.rest(tc, restRemaining())];
+    const angle = config ? repSignal(config, lms, side, aspect) : null;
+    // Regra: a amostra leva os pontos (e o ângulo do contador simples, só para os tempos).
+    const sample: RuleSample | number | null = rule
+      ? (visible && lms ? { lms: lms as Landmark[], width: w, height: h, side, angle } : null)
+      : angle;
+    const actions = [...flow.frame(tc, visible, sample), ...flow.rest(tc, restRemaining())];
     if (angle != null && flow.phase === 'counting') {
       curveRef.current.push({ t: tc, a: flow.counter.smoothed });
       while (curveRef.current.length > 1 && tc - curveRef.current[0].t > CURVE_MS) curveRef.current.shift();
@@ -485,7 +637,8 @@ const RepCounterScreen: React.FC<Props> = ({
     if (flow.phase === 'rest' && recordOnRef.current) { const left = restRemaining(); if (left != null && left <= PREPARE_AT_S) startRecording(); }
     const counting = flow.phase === 'counting';
     const lastRep = counting ? flow.counter.reps[flow.counter.reps.length - 1] : undefined;
-    drawSkeleton(lms && visible ? lms : null, side, !!lastRep && (lastRep.slow || lastRep.short));
+    const flagged = !!lastRep && (lastRep.slow || lastRep.short || (corrections && isRuleRep(lastRep) && lastRep.live.errors.length > 0));
+    drawSkeleton(lms && visible ? lms : null, side, flagged);
     if (counting) refreshLive(now, actions.some((a) => a.type === 'events'));
   };
 
@@ -535,6 +688,7 @@ const RepCounterScreen: React.FC<Props> = ({
       stillRef.current = [];
       stabilizerRef.current.reset();
       stabilizerRef.current.clearCalibration();
+      facingGateRef.current.reset();
       setStage('ready');
       stopLoop();
       rafRef.current = requestAnimationFrame(loop);
@@ -591,7 +745,7 @@ const RepCounterScreen: React.FC<Props> = ({
   // Gravações do personal: baixa ao abrir a câmera e reativa o áudio ao voltar para o app.
   useEffect(() => {
     const voice = coachRef.current;
-    void voice.preload(REP_VOICE_PRIORITY);
+    void voice.preload(rule && corrections ? [...REP_VOICE_PRIORITY, ...ruleVoiceKeys(rule)] : REP_VOICE_PRIORITY);
     const onVisible = () => { if (document.visibilityState === 'visible') void voice.prepare(); };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
@@ -629,6 +783,30 @@ const RepCounterScreen: React.FC<Props> = ({
     );
   };
 
+  // Nível definido pelo personal chegou depois de abrir a câmera: vale já para a série atual.
+  useEffect(() => {
+    if (depthLevel) ruleCounter()?.live.setDepthLevel(depthLevel);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depthLevel]);
+
+  /** Búlgaro/afundo: perna da frente (antes de começar) e "Trocar perna" no meio da série. */
+  const chooseFrontLeg = (leg: BodySide) => {
+    frontLegRef.current = leg;
+    setFrontLeg(leg);
+    sideRef.current = leg;
+    ruleCounter()?.live.setFrontLeg?.(leg);
+  };
+  const switchLeg = () => {
+    const rc = ruleCounter();
+    if (!rc) return;
+    const next: BodySide = (rc.live.frontLeg ?? frontLegRef.current ?? 'left') === 'left' ? 'right' : 'left';
+    chooseFrontLeg(next);
+    rc.live.waitForStanding();
+    const text = legSwitchMessage(next);
+    showBubble(text, 3000);
+    sayClips([voicePhraseKey(text)]);
+  };
+
   /** Atalho: não é preciso tocar, a série começa sozinha. */
   const startNow = () => runActions(flowRef.current!.begin());
   const endSeries = () => runActions(flowRef.current!.end(flowNow()));
@@ -646,7 +824,7 @@ const RepCounterScreen: React.FC<Props> = ({
     lastRef.current = fixed;
     setLast(fixed);
     setEdit(null);
-    onCorrect(last.setIndex, { reps, weight: fixed.weight, metrics: buildCameraMetrics(last.records, config, reps) });
+    onCorrect(last.setIndex, { reps, weight: fixed.weight, metrics: { ...last.metrics, reps_salvas: reps } });
     showBubble('Série corrigida');
   };
 
@@ -712,7 +890,21 @@ const RepCounterScreen: React.FC<Props> = ({
               <p className={cn('text-2xl font-black', mono)}>{last.summary.rir?.label ?? '—'}</p>
             </div>
           </div>
-          <div className="mt-2"><SpeedBars summary={last.summary} height={32} /></div>
+          {last.timed && <div className="mt-2"><SpeedBars summary={last.summary} height={32} /></div>}
+          {last.correction && (
+            <div className="mt-2 rounded-xl bg-white/5 p-2 text-[12px]" data-testid="rep-correction-summary">
+              <p className={cn('font-semibold text-white/85', mono)}>
+                <span style={{ color: YELLOW }}>{last.correction.summary.complete}</span> completas · {last.correction.summary.incomplete} incompletas · Nível: {last.correction.levelLabel}
+              </p>
+              {last.correction.summary.errors.length ? (
+                <ul className="mt-1 space-y-0.5 text-white/75">
+                  {last.correction.summary.errors.slice(0, 4).map((e) => (
+                    <li key={e.key} className="flex justify-between gap-2"><span className="min-w-0 truncate">{e.label}</span><span className={cn('shrink-0', mono)} style={{ color: AMBER }}>{e.count}×</span></li>
+                  ))}
+                </ul>
+              ) : <p className="mt-1 text-white/75">Sem correções nesta série. Boa!</p>}
+            </div>
+          )}
           <div className="mt-2 flex items-center gap-2">
             <p className="min-w-0 flex-1 text-[12px] text-white/75" data-testid="rep-target-comparison">{targetComparison(last.reps, targetRepRange(sets[last.setIndex]?.targetLabel))}</p>
             <button type="button" onClick={() => setEdit({ reps: last.reps, weight: last.weight })} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-white/20 px-3 text-sm font-semibold"><Pencil className="h-4 w-4" /> Corrigir</button>
@@ -780,9 +972,28 @@ const RepCounterScreen: React.FC<Props> = ({
             {bubble && <p className="absolute inset-x-3 bottom-3 rounded-xl bg-white px-3 py-2 text-center text-sm font-semibold text-black">{bubble}</p>}
           </div>
           <div className="mt-3 max-h-[78%] shrink-0 space-y-3 overflow-y-auto rounded-t-3xl border-t border-white/10 px-4 pt-4" style={{ background: 'rgba(11,13,16,.94)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 14px)' }}>
-            <p className="text-[13px] leading-snug text-white/80">Celular no chão ou no banco, de lado, a 2–3 m. Corpo inteiro dentro da moldura.</p>
+            {corrections && rule && (
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em]" style={{ color: YELLOW }} data-testid="rep-correction-badge">
+                Correção ao vivo · {rule.label} · Nível {DEPTH_LEVELS[ruleCounter()?.level ?? 'intermediario'].label}
+              </p>
+            )}
+            <p className="text-[13px] leading-snug text-white/80" data-testid="rep-position-instruction">
+              {rule ? `${rule.instruction(exerciseName)}.` : config?.instruction ?? 'Celular no chão ou no banco, de lado, a 2–3 m. Corpo inteiro dentro da moldura.'}
+            </p>
+            {rule?.needsFrontLeg && (
+              <div data-testid="rep-front-leg-picker">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.18em] text-white/70">Perna da frente</p>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Perna da frente">
+                  {(['left', 'right'] as BodySide[]).map((leg) => (
+                    <button key={leg} type="button" role="radio" aria-checked={frontLeg === leg} onClick={() => chooseFrontLeg(leg)} className="min-h-11 rounded-xl border text-sm font-bold" style={frontLeg === leg ? { background: YELLOW, borderColor: YELLOW, color: '#000' } : { borderColor: 'rgba(255,255,255,.2)' }}>
+                      {LEG_LABELS[leg]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-1.5" data-testid="rep-checklist">
-              <CheckRow ok={checks.body} label="Corpo inteiro visível" />
+              <CheckRow ok={checks.body} label={rule ? 'Na posição certa' : 'Corpo inteiro visível'} />
               <CheckRow ok={checks.light} label="Luz boa" />
               <CheckRow ok={checks.still} label="Celular parado" />
             </div>
@@ -799,9 +1010,9 @@ const RepCounterScreen: React.FC<Props> = ({
             </button>
             {recordSwitch}
             <p className="text-center text-sm font-semibold" style={{ color: YELLOW }} data-testid="rep-auto-hint">
-              {checks.body ? 'Corpo visível · a série começa sozinha em 2 s' : 'Sem tocar: a série começa sozinha quando o corpo inteiro aparecer'}
+              {checks.body ? 'Corpo visível · a série começa sozinha em 2 s' : positionHint ?? 'Sem tocar: a série começa sozinha quando o corpo inteiro aparecer'}
             </p>
-            <button type="button" onClick={startNow} className="min-h-12 w-full rounded-2xl border border-white/20 text-base uppercase text-white" style={anton}>
+            <button type="button" onClick={startNow} disabled={!!rule?.needsFrontLeg && !frontLeg} className="min-h-12 w-full rounded-2xl border border-white/20 text-base uppercase text-white disabled:opacity-40" style={anton}>
               Começar agora
             </button>
             <p className="text-center text-[11px] text-white/50" data-testid="rep-privacy-note">{recordOn ? 'O vídeo vai só para o teu coach.' : 'O vídeo fica só no celular. Nada é gravado nem enviado.'}</p>
@@ -836,7 +1047,10 @@ const RepCounterScreen: React.FC<Props> = ({
                   ))}
                 </div>
               )}
-              <p className="mt-1.5 text-[11px] text-white/60">{left == null ? 'sem meta de reps' : left === 0 ? 'meta batida' : left === 1 ? 'falta 1' : `faltam ${left}`}</p>
+              <p className="mt-1.5 text-[11px] text-white/60">
+                {left == null ? 'sem meta de reps' : left === 0 ? 'meta batida' : left === 1 ? 'falta 1' : `faltam ${left}`}
+                {live.incomplete > 0 && <span style={{ color: AMBER }} data-testid="rep-incomplete-count"> · {live.incomplete} {live.incomplete === 1 ? 'incompleta' : 'incompletas'}</span>}
+              </p>
             </div>
 
             {alert?.kind === 'slow' && liveSummary ? (
@@ -845,6 +1059,16 @@ const RepCounterScreen: React.FC<Props> = ({
                 <div className="mt-1.5"><SpeedBars summary={liveSummary} height={40} /></div>
                 <p className={cn('mt-1.5 text-[11px] text-white/75', mono)}>queda de {Math.round((liveSummary.velocityDrop ?? 0) * 100)}%</p>
               </div>
+            ) : rule ? (
+              <div className="rounded-2xl border bg-black/60 p-3 backdrop-blur" style={{ borderColor: alert?.kind === 'correction' ? AMBER : 'rgba(255,255,255,.1)' }} data-testid="rep-correction-card">
+                <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">{corrections ? 'Correção ao vivo' : rule.label}</p>
+                <p className="mt-1 text-base font-bold leading-tight" style={{ color: alert?.kind === 'correction' ? AMBER : '#fff' }}>
+                  {alert?.kind === 'correction' ? alert.text : live.count + live.incomplete === 0 ? 'esperando a 1ª rep' : corrections ? 'Boa!' : 'Contando'}
+                </p>
+                <p className={cn('mt-1.5 text-[11px] text-white/55', mono)}>
+                  {corrections ? `Nível ${DEPTH_LEVELS[ruleCounter()?.level ?? 'intermediario'].label}` : live.interval != null ? `${formatSecondsPt(live.interval)} por rep` : ' '}
+                </p>
+              </div>
             ) : (
               <div className="rounded-2xl border border-white/10 bg-black/60 p-3 backdrop-blur" data-testid="rep-cadence-card">
                 <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Cadência</p>
@@ -852,7 +1076,7 @@ const RepCounterScreen: React.FC<Props> = ({
                   {live.curve && <polyline points={live.curve} fill="none" stroke={accent} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
                 </svg>
                 <p className={cn('mt-1 text-[11px] text-white/85', mono)}>
-                  {live.last ? `${config.verbs.closing} ${formatSecondsPt(closingS).replace(' s', 's')} · ${config.verbs.opening} ${formatSecondsPt(openingS).replace(' s', 's')}` : 'esperando a 1ª rep'}
+                  {live.last && config ? `${config.verbs.closing} ${formatSecondsPt(closingS).replace(' s', 's')} · ${config.verbs.opening} ${formatSecondsPt(openingS).replace(' s', 's')}` : 'esperando a 1ª rep'}
                 </p>
                 <p className={cn('text-[11px] text-white/55', mono)}>{live.ampRatio != null ? `amplitude ${Math.round(live.ampRatio * 100)}%` : ' '}</p>
               </div>
@@ -869,7 +1093,7 @@ const RepCounterScreen: React.FC<Props> = ({
                 {alert?.kind === 'slow' ? (
                   <>
                     <p className="text-lg uppercase leading-tight" style={{ ...anton, color: AMBER }}>Ficando lento</p>
-                    <p className={cn('text-xs text-white/80', mono)}>{config.verbs.concentricPast} em {formatSecondsPt(alert.concentricS)}, nas primeiras foi {formatSecondsPt(alert.baselineS)}</p>
+                    <p className={cn('text-xs text-white/80', mono)}>{config?.verbs.concentricPast ?? 'subiu'} em {formatSecondsPt(alert.concentricS)}, nas primeiras foi {formatSecondsPt(alert.baselineS)}</p>
                     {liveSummary?.rir && <p className="text-xs text-white/60">Estimativa: RIR {liveSummary.rir.label}</p>}
                   </>
                 ) : alert?.kind === 'short' ? (
@@ -877,18 +1101,21 @@ const RepCounterScreen: React.FC<Props> = ({
                     <p className="text-lg uppercase leading-tight" style={{ ...anton, color: AMBER }}>Rep curta</p>
                     <p className="text-xs text-white/80">Vai até o fim</p>
                   </>
+                ) : alert?.kind === 'correction' ? (
+                  <p className="text-lg uppercase leading-tight" style={{ ...anton, color: AMBER }} data-testid="rep-correction-alert">{alert.text}</p>
                 ) : paused ? (
                   <p className="text-sm font-semibold text-white/85">Pausado · toque em continuar</p>
                 ) : live.status === 'paused' ? (
                   <p className="text-sm font-semibold text-white/85">Pausou · contagem segura</p>
                 ) : live.count === 0 ? (
-                  <p className="text-sm font-semibold text-white/85">Valendo · pode começar</p>
+                  <p className="text-sm font-semibold text-white/85">{live.incomplete ? 'Contando · só as completas valem' : 'Valendo · pode começar'}</p>
                 ) : (
                   <p className={cn('text-sm font-semibold text-white/90', mono)}>
                     Contando · rep {live.count}{target != null ? ` de ${target}` : ''}{live.interval != null ? ` · ${formatSecondsPt(live.interval)} por rep` : ''}
                   </p>
                 )}
               </div>
+              {rule?.needsFrontLeg && <button type="button" onClick={switchLeg} className="min-h-12 shrink-0 rounded-xl border border-white/25 px-3 text-sm font-semibold" data-testid="rep-switch-leg">Trocar perna</button>}
               <button type="button" onClick={endSeries} className="min-h-12 shrink-0 rounded-xl px-4 text-base uppercase text-black" style={{ ...anton, background: accent }}>Encerrar</button>
             </div>
           </div>

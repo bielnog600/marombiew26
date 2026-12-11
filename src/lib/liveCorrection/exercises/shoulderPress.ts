@@ -41,7 +41,12 @@ export const PRESS_INSTRUCTION =
 export interface PressMetrics {
   leftElbow: number;
   rightElbow: number;
+  /** Os dois punhos na altura da orelha ou abaixo (halteres: vale mesmo com o cotovelo mais aberto que o limite). */
+  handsAtEar?: boolean;
 }
+
+/** Folga da altura da orelha, em frações do tronco. */
+export const PRESS_EAR_MARGIN = 0.05;
 
 export function pressMetrics(lms: Landmark[], width: number, height: number): PressMetrics {
   const P = (i: number) => toPx(lms[i], width, height);
@@ -49,7 +54,13 @@ export function pressMetrics(lms: Landmark[], width: number, height: number): Pr
     const a = ARM_POINTS[s];
     return angleAt(P(a.shoulder), P(a.elbow), P(a.wrist));
   };
-  return { leftElbow: elbow('left'), rightElbow: elbow('right') };
+  const trunk = Math.abs((P(ARM_POINTS.left.hip).y + P(ARM_POINTS.right.hip).y) / 2 - (P(ARM_POINTS.left.shoulder).y + P(ARM_POINTS.right.shoulder).y) / 2) || 1;
+  const atEar = (s: Side) => {
+    const a = ARM_POINTS[s];
+    const ear = lms[a.ear];
+    return !!ear && (ear.visibility ?? 1) >= 0.5 && P(a.wrist).y >= P(a.ear).y - PRESS_EAR_MARGIN * trunk;
+  };
+  return { leftElbow: elbow('left'), rightElbow: elbow('right'), handsAtEar: atEar('left') && atEar('right') };
 }
 
 export function judgePressBottom(minAvgElbow: number) {
@@ -65,7 +76,7 @@ export interface PressRep extends LiveRep {
   topArmDiff: number;
 }
 
-interface Pending { min: number; bottomDiff: number; descent: number | null }
+interface Pending { min: number; bottomDiff: number; descent: number | null; atEar: boolean }
 
 export class ShoulderPressCounter implements LiveRepCounter {
   readonly ruleId = 'shoulder_press' as const;
@@ -75,6 +86,7 @@ export class ShoulderPressCounter implements LiveRepCounter {
   private rest = new AngleRest();
   private bottomDiff = 0;
   private topDiff = 0;
+  private atEar = false;
   private depthLevel: DepthLevel;
 
   constructor(level: unknown = DEFAULT_DEPTH_LEVEL) { this.depthLevel = normalizeDepthLevel(level); }
@@ -107,9 +119,11 @@ export class ShoulderPressCounter implements LiveRepCounter {
       if (this.hold.track(a)) this.topDiff = diff;
       if (ev === 'start' || this.hold.shouldClose(a, now)) out = this.close();
     }
+    if (ev === 'start') this.atEar = false;
+    if (this.cycle.inRep && m.handsAtEar) this.atEar = true;
     if (ev === 'start' || ev === 'bottom') this.bottomDiff = diff;
     if (ev === 'end') {
-      this.hold.open({ min: this.cycle.minAngle, bottomDiff: this.bottomDiff, descent: this.cycle.descentSeconds() }, a, now);
+      this.hold.open({ min: this.cycle.minAngle, bottomDiff: this.bottomDiff, descent: this.cycle.descentSeconds(), atEar: this.atEar }, a, now);
       this.topDiff = diff;
       this.cycle.finish();
     }
@@ -122,14 +136,16 @@ export class ShoulderPressCounter implements LiveRepCounter {
     const { data, peak } = taken;
     const errors: PressError[] = [];
     const verdict = judgePressBottom(data.min);
-    if (!verdict.complete) errors.push(verdict.near ? 'press_near' : 'press_low');
+    // Halteres: a mão na altura da orelha já é o fundo, mesmo que o cotovelo abra mais que o limite.
+    const complete = verdict.complete || data.atEar;
+    if (!complete) errors.push(verdict.near ? 'press_near' : 'press_low');
     if (round6(peak) < PRESS_MIN_LOCKOUT_ANGLE) errors.push('lockout');
     if (round6(data.bottomDiff) > PRESS_MAX_ASYMMETRY || round6(this.topDiff) > PRESS_MAX_ASYMMETRY) errors.push('asymmetry');
     const fastDescent = data.descent != null && data.descent < PRESS_MIN_DESCENT_SECONDS;
     if (fastDescent) errors.push('descent');
     const rep: PressRep = {
       index: this.reps.length + 1,
-      complete: verdict.complete,
+      complete,
       errors,
       descentSeconds: data.descent,
       fastDescent,

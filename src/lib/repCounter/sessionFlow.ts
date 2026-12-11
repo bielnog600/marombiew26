@@ -4,7 +4,7 @@
  * a tela só entrega quadros e o descanso do app e executa as ações devolvidas.
  */
 import type { RepExerciseConfig } from './exercises';
-import { RepCounter, type RepEvent, type RepRecord } from './counter';
+import { RepCounter, type RepEvent, type RepRecord, type SeriesCounter } from './counter';
 import { nextLine, prepareLine, savedLine, startLine, type RepLine } from './voiceLines';
 
 /** Corpo visível por este tempo arma a série sozinho. */
@@ -28,7 +28,7 @@ export type FlowAction =
   | { type: 'speak'; text: string; line: RepLine }
   | { type: 'events'; events: RepEvent[] }
   /** Grava a série uma única vez, pelo mesmo caminho do ✓ manual. */
-  | { type: 'save'; setIndex: number; reps: RepRecord[]; last: boolean }
+  | { type: 'save'; setIndex: number; reps: RepRecord[]; last: boolean; count: number; counter: SeriesCounter }
   /** O aluno começou antes do fim do descanso: encerra o descanso do app. */
   | { type: 'skipRest' }
   /** Série encerrada sem nenhuma rep: volta a posicionar. */
@@ -40,7 +40,7 @@ const speak = (line: RepLine): FlowAction => ({ type: 'speak', text: line.text, 
 
 export class RepSessionFlow {
   phase: FlowPhase = 'position';
-  counter: RepCounter;
+  counter: SeriesCounter;
   /** Série sendo contada ou a próxima a contar; null = exercício concluído. */
   activeIndex: number | null;
   /** Contagem iniciada dentro do descanso, ainda sem a 2ª rep. */
@@ -52,9 +52,13 @@ export class RepSessionFlow {
   private restSeen = false;
   private prepared = false;
 
-  constructor(private readonly cfg: Pick<RepExerciseConfig, 'concentric' | 'countAt' | 'typicalAmplitudeDeg'>, sets: FlowSet[]) {
+  private readonly makeCounter: () => SeriesCounter;
+
+  /** `source` = config do contador simples, ou uma fábrica de contador (regra da Correção ao vivo). */
+  constructor(source: Pick<RepExerciseConfig, 'concentric' | 'countAt' | 'typicalAmplitudeDeg'> | (() => SeriesCounter), sets: FlowSet[]) {
     this.sets = sets;
-    this.counter = new RepCounter(cfg);
+    this.makeCounter = typeof source === 'function' ? source : () => new RepCounter(source);
+    this.counter = this.makeCounter();
     this.activeIndex = this.nextPending();
     if (this.activeIndex == null) this.phase = 'finished';
   }
@@ -74,7 +78,7 @@ export class RepSessionFlow {
   }
 
   private resetCounter() {
-    this.counter = new RepCounter(this.cfg);
+    this.counter = this.makeCounter();
     this.visibleSince = null;
   }
 
@@ -93,8 +97,8 @@ export class RepSessionFlow {
     return [speak(startLine(this.activeIndex + 1))];
   }
 
-  /** Um quadro da câmera: `visible` = pontos do exercício visíveis; `angle` null = ilegível. */
-  frame(t: number, visible: boolean, angle: number | null): FlowAction[] {
+  /** Um quadro da câmera: `visible` = pontos do exercício visíveis; `angle` (ângulo ou amostra da regra) null = ilegível. */
+  frame(t: number, visible: boolean, angle: unknown | null): FlowAction[] {
     if (this.phase === 'position') return this.stable(t, visible) ? this.begin() : [];
     if (this.phase === 'rest') {
       // Só depois de 2 s com o corpo visível o movimento volta a ser lido.
@@ -136,6 +140,8 @@ export class RepSessionFlow {
     const setIndex = this.activeIndex;
     if (this.saved.has(setIndex)) return [];
     this.saved.add(setIndex);
+    const counter = this.counter;
+    const count = counter.savedCount?.() ?? reps.length;
     const next = this.nextPending();
     const last = next == null;
     // "Exercício concluído" só quando não sobra série nenhuma (nem as de método, fora da câmera).
@@ -147,8 +153,8 @@ export class RepSessionFlow {
     this.restSeen = false;
     this.prepared = false;
     return [
-      { type: 'save', setIndex, reps, last },
-      speak(savedLine(setIndex + 1, reps.length, this.sets[setIndex]?.restSeconds ?? 0, last && allDone)),
+      { type: 'save', setIndex, reps, last, count, counter },
+      speak(savedLine(setIndex + 1, count, this.sets[setIndex]?.restSeconds ?? 0, last && allDone)),
     ];
   }
 

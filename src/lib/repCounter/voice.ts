@@ -13,24 +13,32 @@ export const repVoiceEnabled = (): boolean => {
   try { return localStorage.getItem(REP_VOICE_KEY) !== '0'; } catch { return true; }
 };
 
-let shared: { studentId: string | null; voice: CoachVoice } | null = null;
+let shared: { key: string; voice: CoachVoice } | null = null;
 
-export function getRepVoice(studentId?: string | null): CoachVoice {
+/**
+ * `corrections` = câmera com as correções da Correção ao vivo (aluno Premium): baixa todas as
+ * gravações liberadas para o aluno (números, correções e motivação), como a tela antiga fazia.
+ * Sem correções, só as falas do contador.
+ */
+export function getRepVoice(studentId?: string | null, corrections = false): CoachVoice {
   const id = studentId ?? null;
-  if (shared && shared.studentId === id) return shared.voice;
-  const voice = createCoachVoice({
-    studentId: id,
-    fetchApproved: async () => {
-      const { data, error } = await supabase.rpc('coach_voice_clips', id ? { _student_id: id } : {});
-      if (error) throw error;
-      return (Array.isArray(data) ? data : []).filter(
-        (r: any) => (!r.tipo || r.tipo === 'sistema') && REP_VOICE_KEYS.has(String(r.phrase_key)),
-      );
-    },
-    fetchMotivationEnabled: async () => false,
-    fetchNamePhrasesEnabled: async () => false,
-  });
-  shared = { studentId: id, voice };
+  const key = `${id ?? ''}|${corrections ? 'c' : 'r'}`;
+  if (shared && shared.key === key) return shared.voice;
+  const voice = corrections
+    ? createCoachVoice({ studentId: id })
+    : createCoachVoice({
+      studentId: id,
+      fetchApproved: async () => {
+        const { data, error } = await supabase.rpc('coach_voice_clips', id ? { _student_id: id } : {});
+        if (error) throw error;
+        return (Array.isArray(data) ? data : []).filter(
+          (r: any) => (!r.tipo || r.tipo === 'sistema') && REP_VOICE_KEYS.has(String(r.phrase_key)),
+        );
+      },
+      fetchMotivationEnabled: async () => false,
+      fetchNamePhrasesEnabled: async () => false,
+    });
+  shared = { key, voice };
   return voice;
 }
 
@@ -38,10 +46,10 @@ export function getRepVoice(studentId?: string | null): CoachVoice {
  * Chamado dentro do toque que abre a câmera: libera o áudio no iPhone (a contagem
  * começa sem toque) e já começa a baixar as gravações.
  */
-export function primeRepVoice(studentId?: string | null): void {
+export function primeRepVoice(studentId?: string | null, corrections = false, extraPriority: readonly string[] = []): void {
   try {
-    const voice = getRepVoice(studentId);
+    const voice = getRepVoice(studentId, corrections);
     voice.unlock();
-    void voice.preload(REP_VOICE_PRIORITY);
+    void voice.preload([...REP_VOICE_PRIORITY, ...extraPriority]);
   } catch { /* voz é opcional */ }
 }

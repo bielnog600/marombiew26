@@ -52,6 +52,21 @@ export type RepEvent =
 
 export type RepStatus = 'waiting' | 'counting' | 'paused' | 'ended';
 
+/** O que o fluxo sem toque precisa de um contador de série (o simples ou o de uma regra de correção). */
+export interface SeriesCounter {
+  readonly reps: RepRecord[];
+  readonly count: number;
+  /** Último valor do sinal (curva da tela). */
+  smoothed: number;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  push(t: number, sample: any): RepEvent[];
+  status(t?: number): RepStatus;
+  finish(): RepRecord[];
+  meanIntervalS(): number | null;
+  /** Reps que vão para a série ao salvar; sem isto, todas as contadas. */
+  savedCount?(): number;
+}
+
 export const median = (values: number[]): number => {
   if (!values.length) return 0;
   const s = [...values].sort((a, b) => a - b);
@@ -61,7 +76,7 @@ export const median = (values: number[]): number => {
 
 type Sample = { t: number; a: number };
 
-export class RepCounter {
+export class RepCounter implements SeriesCounter {
   readonly reps: RepRecord[] = [];
   private window: Sample[] = [];
   private phase: 'open' | 'closing' = 'open';
@@ -300,6 +315,17 @@ export interface CameraMetrics {
   queda_velocidade: number | null;
   rir_estimado: string | null;
   exercicio_config: string;
+  /** Regra da Correção ao vivo usada na contagem (ausente = contador simples). */
+  regra?: string;
+  /** A série foi contada com correções (aluno Premium). */
+  correcoes?: boolean;
+  /** Só com correções: reps completas/incompletas, erros por chave, descida e nível. */
+  reps_completas?: number;
+  reps_incompletas?: number;
+  erros?: Record<string, number>;
+  tempo_medio_descida?: number | null;
+  reps_descida_rapida?: number;
+  nivel?: string;
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;

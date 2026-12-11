@@ -242,7 +242,7 @@ const hint = `quadril até ${HIP_THRUST_MIN_PEAK}° (alinhado)`;
 export const hipThrustRule: ExerciseRule = {
   id: 'hip_thrust',
   label: 'Elevação pélvica',
-  keywords: ['ELEVACAO PELVICA', 'HIP THRUST'],
+  keywords: ['ELEVACAO PELVICA', 'HIP THRUST', 'PONTE DE GLUTEO'],
   view: 'side',
   instruction: () => HIP_THRUST_INSTRUCTION,
   silhouette: () => 'hip_thrust',
