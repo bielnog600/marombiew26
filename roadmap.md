@@ -532,3 +532,7 @@ Fora do escopo desta entrega (Fases 3-6): LOW/MEDIUM/HIGH, novo carb cycling, aj
 - [ ] Teste com câmera e pessoa de verdade em iPhone/Android (voz sem toque no iPhone não verificada) — depende do Fabiew.
 - [x] Carga − / + dentro da câmera (antes da série e no descanso) na mesma linha da lista; só voz gravada do Fabiew no contador e na Correção ao vivo, voz sintética removida (teste falha se voltar).
 - [ ] Fabiew gerar e aprovar as 16 falas "Contar com câmera" na tela de voz (aba Comandos); até lá o contador usa as falas já gravadas ou fica mudo.
+
+## Ginásio nos exercícios
+- [x] Campo Ginásio no formulário (sugestões, último usado lembrado), selo e filtro na lista do admin; CRUCIFIXO INCLINADO ART. marcado como Mr. Big.
+- [ ] Próximo passo (não pedido ainda): ligar o ginásio do aluno ao filtro de exercícios no app do aluno e na geração de treino — depende do Fabiew pedir.

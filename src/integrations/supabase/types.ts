@@ -2503,6 +2503,7 @@ export type Database = {
           equipment_type: string | null
           exercise_class: string | null
           fatigue_cost: string | null
+          ginasio: string | null
           grupo_muscular: string
           grupos_musculares: string[]
           id: string
@@ -2538,6 +2539,7 @@ export type Database = {
           equipment_type?: string | null
           exercise_class?: string | null
           fatigue_cost?: string | null
+          ginasio?: string | null
           grupo_muscular: string
           grupos_musculares?: string[]
           id?: string
@@ -2572,6 +2574,7 @@ export type Database = {
           equipment_type?: string | null
           exercise_class?: string | null
           fatigue_cost?: string | null
+          ginasio?: string | null
           grupo_muscular?: string
           grupos_musculares?: string[]
           id?: string
@@ -5359,6 +5362,7 @@ export type Database = {
           equipment_type: string | null
           exercise_class: string | null
           fatigue_cost: string | null
+          ginasio: string | null
           grupo_muscular: string
           grupos_musculares: string[]
           id: string

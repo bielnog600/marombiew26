@@ -519,6 +519,13 @@
       "when": 1796943812582,
       "tag": "0073_exercise_ai_corrections",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796947491882,
+      "tag": "0074_exercises_ginasio",
+      "breakpoints": true
     }
   ]
 }

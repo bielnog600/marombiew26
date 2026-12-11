@@ -29,6 +29,11 @@ import { ExerciseMediaEditor, type FinalizeOutcome } from '@/components/admin/ex
 import { AiSuggestionNotice } from '@/components/admin/exerciseMedia/AiSuggestionNotice';
 import { ExerciseNameNotice } from '@/components/admin/exerciseMedia/ExerciseNameNotice';
 import { checkExerciseName, nameCheckHasNotice } from '@/lib/exerciseIdentify/nameFamily';
+import { GymField } from '@/components/admin/exerciseMedia/GymField';
+import { NO_GYM, canonicalGym, distinctGyms, matchesGymFilter, readLastGym, writeLastGym } from '@/lib/exerciseIdentify/gym';
+import { useAuth } from '@/contexts/AuthContext';
+import { useSearchParams } from 'react-router-dom';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { hintWorthShowing, planAiFill, type AiHint } from '@/lib/exerciseIdentify/suggestion';
 import { aiTraceOf, correctionFor, type AiTrace } from '@/lib/exerciseIdentify/corrections';
@@ -63,6 +68,8 @@ interface Exercise {
   imagem_loop_url: string | null;
   video_embed: string | null;
   ajustes: string[] | null;
+  /** Ginásio onde o vídeo foi gravado (lista livre, opcional). */
+  ginasio: string | null;
 }
 
 type EditForm = {
@@ -73,9 +80,11 @@ type EditForm = {
   /** Trecho em loop criado no editor de mídia ('' = sem loop). */
   imagem_loop_url: string;
   video_embed: string;
+  /** Ginásio onde o vídeo foi gravado ('' = sem ginásio). */
+  ginasio: string;
 };
 
-const emptyForm: EditForm = { nome: '', grupos: [], imagem_url: '', imagem_loop_url: '', video_embed: '' };
+const emptyForm: EditForm = { nome: '', grupos: [], imagem_url: '', imagem_loop_url: '', video_embed: '', ginasio: '' };
 
 interface MediaEditorState {
   /** Exercício já salvo (grava direto nele); null = exercício novo, ainda no formulário. */
@@ -95,6 +104,14 @@ const isInternalUrl = (url: string | null) => !!url && url.includes(STORAGE_PUBL
 
 const Exercicios: React.FC = () => {
   const qc = useQueryClient();
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const gymFilter = searchParams.get('ginasio') ?? '';
+  const setGymFilter = (value: string) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (value) next.set('ginasio', value); else next.delete('ginasio');
+    return next;
+  }, { replace: true });
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState(false);
@@ -127,7 +144,7 @@ const Exercicios: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('exercises')
-        .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes')
+        .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes, ginasio')
         .order('nome');
       if (error) throw error;
       return (data ?? []) as Exercise[];
@@ -170,8 +187,10 @@ const Exercicios: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const ginasio = canonicalGym(form.ginasio, gyms);
       const payload = {
         nome: form.nome.trim(),
+        ginasio,
         grupo_muscular: (form.grupos[0] ?? '').trim(),
         grupos_musculares: form.grupos,
         imagem_url: form.imagem_url.trim() || null,
@@ -195,6 +214,8 @@ const Exercicios: React.FC = () => {
       // Nome salvo diferente do sugerido (ou IA sem certeza): guarda a correção. Nunca impede o salvar.
       const fix = correctionFor(aiTrace.current, { nome: payload.nome, grupo: payload.grupo_muscular, exerciseId: savedId });
       aiTrace.current = null;
+      // Lembra o ginásio para o próximo "Novo exercício" (vazio também: o coach apagou de propósito).
+      writeLastGym(user?.id, ginasio);
       if (fix) {
         const { error } = await supabase.from('exercise_ai_corrections').insert(fix);
         if (error) console.warn('Correção da IA não gravada:', error.message);
@@ -327,6 +348,7 @@ const Exercicios: React.FC = () => {
       imagem_url: ex.imagem_url ?? '',
       imagem_loop_url: ex.imagem_loop_url ?? '',
       video_embed: ex.video_embed ?? '',
+      ginasio: ex.ginasio ?? '',
     });
     setAjustes(ex.ajustes ?? []);
   };
@@ -336,7 +358,8 @@ const Exercicios: React.FC = () => {
     aiTrace.current = null;
     setEditing(null);
     setCreating(true);
-    setForm(emptyForm);
+    // Já vem com o último ginásio salvo, para cadastrar vários vídeos seguidos do mesmo lugar.
+    setForm({ ...emptyForm, ginasio: readLastGym(user?.id) });
     setAjustes([]);
   };
 
@@ -393,6 +416,9 @@ const Exercicios: React.FC = () => {
     return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
   }, [exercises, identify]);
 
+  /** Ginásios já usados nos exercícios (uma grafia por ginásio). */
+  const gyms = React.useMemo(() => distinctGyms(exercises), [exercises]);
+
   /** "Usar" do resultado da IA: só preenche o formulário (o coach confere e salva). */
   const handleIdentifyUse = (value: IdentifyUse) => {
     const target = identify;
@@ -402,10 +428,10 @@ const Exercicios: React.FC = () => {
       const ex = target?.exerciseId ? exercises.find((e) => e.id === target.exerciseId) : null;
       if (ex) {
         openEdit(ex);
-        setForm(fill({ nome: ex.nome, grupos: allGroupsOf(ex), imagem_url: ex.imagem_url ?? '', imagem_loop_url: ex.imagem_loop_url ?? '', video_embed: ex.video_embed ?? '' }));
+        setForm(fill);
       } else {
         openCreate();
-        setForm(fill(emptyForm));
+        setForm(fill);
       }
     } else {
       setForm(fill);
@@ -438,7 +464,7 @@ const Exercicios: React.FC = () => {
     // Lê o exercício de novo: a mídia acabou de mudar e o formulário não pode abrir com a antiga.
     const { data } = await supabase
       .from('exercises')
-      .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes')
+      .select('id, nome, grupo_muscular, grupos_musculares, imagem_url, imagem_loop_url, video_embed, ajustes, ginasio')
       .eq('id', current.id)
       .maybeSingle();
     if (!data) return;
@@ -484,8 +510,9 @@ const Exercicios: React.FC = () => {
   };
   const filtered = exercises.filter(
     (e) =>
-      e.nome.toLowerCase().includes(search.toLowerCase()) ||
-      allGroupsOf(e).some((g) => g.toLowerCase().includes(search.toLowerCase()))
+      matchesGymFilter(e.ginasio, gymFilter) &&
+      (e.nome.toLowerCase().includes(search.toLowerCase()) ||
+        allGroupsOf(e).some((g) => g.toLowerCase().includes(search.toLowerCase())))
   );
 
   const previewUrl = form.imagem_url.trim();
@@ -551,8 +578,8 @@ const Exercicios: React.FC = () => {
         <ExerciseVariationsDialog open={variationsOpen} onOpenChange={setVariationsOpen} />
 
         <Card>
-          <CardContent className="p-4">
-            <div className="relative">
+          <CardContent className="p-4 flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Buscar por nome ou grupo muscular..."
@@ -561,6 +588,16 @@ const Exercicios: React.FC = () => {
                 className="pl-9"
               />
             </div>
+            <Select value={gymFilter || 'todos'} onValueChange={(v) => setGymFilter(v === 'todos' ? '' : v)}>
+              <SelectTrigger className="sm:w-56" aria-label="Filtrar por ginásio">
+                <SelectValue placeholder="Ginásio" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Ginásio: todos</SelectItem>
+                {gyms.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
+                <SelectItem value={NO_GYM}>Sem ginásio</SelectItem>
+              </SelectContent>
+            </Select>
           </CardContent>
         </Card>
 
@@ -599,8 +636,11 @@ const Exercicios: React.FC = () => {
                       )}
                     </TableCell>
                     <TableCell className="font-medium">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {ex.nome}
+                        {ex.ginasio && (
+                          <Badge variant="outline" className="text-[10px] border-border text-foreground/80" data-testid="gym-badge">{ex.ginasio}</Badge>
+                        )}
                         {ex.imagem_loop_url && (
                           <Badge variant="outline" className="text-[10px] border-primary/50 text-primary">LOOP</Badge>
                         )}
@@ -708,6 +748,7 @@ const Exercicios: React.FC = () => {
                     }, {})}
                     onGroupsChanged={() => qc.invalidateQueries({ queryKey: ['exercises-admin'] })}
                   />
+                  <GymField value={form.ginasio} onChange={(v) => setForm((f) => ({ ...f, ginasio: v }))} gyms={gyms} />
                 </div>
               </div>
 
