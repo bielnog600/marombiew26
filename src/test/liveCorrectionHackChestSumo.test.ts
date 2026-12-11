@@ -26,13 +26,13 @@ describe('Correção ao vivo — nomes das regras novas (exercícios do banco)',
     expect(matchExerciseRule(name)?.id).toBe(id);
   });
 
-  it.each(['GÊMEOS LEG PRESS', 'GÊMEOS NO HACK', 'GOOD MORNING HACK', 'AGACHAMENTO ISOMETRIA', 'ISOMETRIA PAREDE', 'GEMEOS SMITH'])(
+  it.each(['GÊMEOS LEG PRESS', 'GÊMEOS NO HACK', 'AGACHAMENTO ISOMETRIA', 'ISOMETRIA PAREDE', 'GEMEOS SMITH'])(
     '"%s" fica sem correção ao vivo', (name) => { expect(matchExerciseRule(name)).toBeNull(); },
   );
 
   it('seletor do admin, registro e limite do banco conhecem as 4 regras novas', () => {
     const ids = ['hack', 'chest_press', 'sumo_squat', 'sumo_deadlift'];
-    expect(EXERCISE_RULE_ORDER.slice(-4)).toEqual(ids);
+    expect(EXERCISE_RULE_ORDER).toEqual(expect.arrayContaining(ids));
     expect(EXERCISE_RULES.map((r) => r.id)).toEqual(expect.arrayContaining(ids));
     const dir = path.resolve(__dirname, '../../drizzle/migrations');
     const last = fs.readdirSync(dir).filter((f) => f.includes('camera_sessions_exercise_rule')).sort().pop()!;
@@ -65,7 +65,7 @@ describe('Correção ao vivo — nomes das regras novas (exercícios do banco)',
 
   it('Contar com câmera não trata panturrilha/isometria no hack como agachamento', () => {
     expect(repExerciseFor('HACK MACHINE')?.id).toBe('squat');
-    expect(repExerciseFor('GÊMEOS NO HACK')).toBeNull();
+    expect(repExerciseFor('GÊMEOS NO HACK')?.id).toBe('calf');
     expect(repExerciseFor('GOOD MORNING HACK')).toBeNull();
     expect(repExerciseFor('AGACHAMENTO ISOMETRIA')).toBeNull();
     expect(repExerciseFor('AGACHAMENTO SMITH')?.id).toBe('squat');

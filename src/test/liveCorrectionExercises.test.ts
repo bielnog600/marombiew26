@@ -58,7 +58,7 @@ describe('Correção ao vivo — casamento de nomes', () => {
   });
 
   it('exercícios sem regra não mostram o botão', () => {
-    expect(matchExerciseRule('CADEIRA EXTENSORA')).toBeNull();
+    expect(matchExerciseRule('CROSS OVER')).toBeNull();
     expect(matchExerciseRule('LEVANTAMENTO TERRA')).toBeNull();
     expect(matchExerciseRule('')).toBeNull();
     expect(matchExerciseRule(null)).toBeNull();

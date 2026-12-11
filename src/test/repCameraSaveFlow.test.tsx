@@ -11,7 +11,7 @@ const mock = vi.hoisted(() => ({
   user: { id: 'camera-student' },
   exercises: [
     { id: 'slot-0', exercise: 'REMADA BAIXA', series: '3', reps: '8-10', pause: '90s' },
-    { id: 'slot-1', exercise: 'LEG PRESS', series: '3', reps: '10' },
+    { id: 'slot-1', exercise: 'CROSS OVER', series: '3', reps: '10' },
   ],
   updates: [] as any[],
   local: vi.fn(),
@@ -132,7 +132,7 @@ describe('Contar com câmera — salvar série', () => {
     expect(mock.screenProps.sets).toHaveLength(3);
     expect(mock.screenProps.sets[0]).toMatchObject({ completed: true, weight: '40' });
     expect(mock.screenProps.sets[1]).toMatchObject({ completed: false, countable: true, targetLabel: '8-10', restSeconds: 90 });
-    expect(mock.screenProps.nextExercise).toEqual({ name: 'LEG PRESS', camera: false });
+    expect(mock.screenProps.nextExercise).toEqual({ name: 'CROSS OVER', camera: false });
     fireEvent.click(screen.getByRole('button', { name: 'stub salvar série' }));
     const state = lastSets();
     const saved = state.sets[0][1];
@@ -148,7 +148,7 @@ describe('Contar com câmera — salvar série', () => {
     expect(screen.queryByRole('button', { name: 'Contar série 2 com câmera' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Contar série 3 com câmera' })).toBeInTheDocument();
     // As medições seguem para o registro da série.
-    const { rows } = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...state, exerciseNames: ['REMADA BAIXA', 'LEG PRESS'] }, '2026-12-08T21:00:00Z');
+    const { rows } = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...state, exerciseNames: ['REMADA BAIXA', 'CROSS OVER'] }, '2026-12-08T21:00:00Z');
     expect(rows[1]).toMatchObject({ set_number: 2, reps: 9, weight_kg: 42.5, rir: 1, camera_metrics: { ...METRICS, reps_salvas: 9 } });
     expect(rows[0].camera_metrics).toBeUndefined();
 
@@ -161,7 +161,7 @@ describe('Contar com câmera — salvar série', () => {
     expect(fixed.sets[0][1]).toMatchObject({ reps: '8', weight: '40', completed: true, rir: '1' });
     expect(fixed.sets[0][2].completed).toBe(false);
     expect(mock.screenProps.rest).toMatchObject({ setIndex: restBefore.setIndex, total: restBefore.total });
-    const fixedRows = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...fixed, exerciseNames: ['REMADA BAIXA', 'LEG PRESS'] }, '2026-12-08T21:00:00Z').rows;
+    const fixedRows = buildSessionStateLogRows({ id: 's', student_id: mock.user.id, phase: null, day_name: 'SEGUNDA-FEIRA' }, { ...fixed, exerciseNames: ['REMADA BAIXA', 'CROSS OVER'] }, '2026-12-08T21:00:00Z').rows;
     expect(fixedRows.filter((r: any) => r.set_number === 2)).toHaveLength(1);
     expect(fixedRows[1]).toMatchObject({ set_number: 2, reps: 8, weight_kg: 40, camera_metrics: { reps_detectadas: 9, reps_salvas: 8 } });
     expect(fixedRows).toHaveLength(2);
@@ -188,7 +188,7 @@ describe('Contar com câmera — salvar série', () => {
     withCamera(true);
     mock.currentIndex = 1;
     render(<TreinoExecucao />);
-    await screen.findByRole('heading', { name: 'LEG PRESS' });
+    await screen.findByRole('heading', { name: 'CROSS OVER' });
     expect(screen.queryByTestId('rep-camera-button')).toBeNull();
   });
 
@@ -258,7 +258,7 @@ describe('Contar com câmera — salvar série', () => {
     // Outro exercício (sem contagem pela câmera): sem selo, com o botão só de gravar na série atual.
     mock.currentIndex = 1;
     render(<TreinoExecucao />);
-    await screen.findByRole('heading', { name: 'LEG PRESS' });
+    await screen.findByRole('heading', { name: 'CROSS OVER' });
     expect(await screen.findByTestId('set-video-button')).toHaveTextContent('Gravar para o coach');
     expect(screen.queryByTestId('coach-requested-badge')).toBeNull();
     expect(screen.queryByTestId('rep-camera-button')).toBeNull();
@@ -267,7 +267,7 @@ describe('Contar com câmera — salvar série', () => {
   it('sem suporte a gravação no aparelho, nada de vídeo aparece', async () => {
     mock.currentIndex = 1;
     render(<TreinoExecucao />);
-    await screen.findByRole('heading', { name: 'LEG PRESS' });
+    await screen.findByRole('heading', { name: 'CROSS OVER' });
     expect(screen.queryByTestId('set-video-button')).toBeNull();
   });
 });

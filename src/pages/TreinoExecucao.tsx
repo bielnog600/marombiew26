@@ -45,13 +45,12 @@ import { MachineAdjustSheet } from '@/components/training/MachineAdjustSheet';
 import { ExerciseLoadHistorySheet } from '@/components/training/ExerciseLoadHistorySheet';
 import { SessionRpeDialog } from '@/components/training/SessionRpeDialog';
 import ExerciseVideoCapture from '@/components/training/ExerciseVideoCapture';
-import { Settings2, Info, BarChart3, Camera, Maximize2, ScanEye, Video } from 'lucide-react';
+import { Settings2, Info, BarChart3, Camera, Maximize2, Video } from 'lucide-react';
 import { PainChip, PainReportSheet, PainStrip, useExercisePain } from '@/components/training/ExercisePain';
-import { usePremiumCamera } from '@/hooks/usePremiumCamera';
-import { matchExerciseRule } from '@/lib/liveCorrection/exercises';
+import { usePremiumCameraProfile } from '@/hooks/usePremiumCamera';
 const LiveCorrectionScreen = lazyWithRetry(() => import('@/components/liveCorrection/LiveCorrectionScreen'));
 const RepCounterScreen = lazyWithRetry(() => import('@/components/repCounter/RepCounterScreen'));
-import { repExerciseFor } from '@/lib/repCounter/exercises';
+import { cameraModeFor } from '@/lib/repCounter/ruleCounter';
 import type { CameraMetrics } from '@/lib/repCounter/counter';
 import type { RepCounterCorrection, RepCounterResult } from '@/components/repCounter/RepCounterScreen';
 import { primeRepVoice } from '@/lib/repCounter/voice';
@@ -297,7 +296,7 @@ const TreinoExecucaoInner = () => {
   const [liveCorrectionName, setLiveCorrectionName] = useState<string | null>(null);
   /** Série que estava ativa quando a câmera abriu (destino do "Salvar na série"). */
   const [liveCorrectionTarget, setLiveCorrectionTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
-  const premiumCamera = usePremiumCamera(user?.id);
+  const { enabled: premiumCamera, depthLevel: cameraDepthLevel } = usePremiumCameraProfile(user?.id);
   /** Série aberta no "Contar com câmera" (mesmo exercício da tela). */
   const [repCamera, setRepCamera] = useState<{ exIdx: number } | null>(null);
   /** Vídeo da série para o coach: pedidos, feedbacks, envio e a tela só de gravação. */
@@ -2052,25 +2051,6 @@ const TreinoExecucaoInner = () => {
           {user && exercise && (
             <PainChip active={!!painFor(effectiveNameFor(exercise))} onClick={() => setShowPain(true)} />
           )}
-          {user && premiumCamera && exercise && matchExerciseRule(effectiveNameFor(exercise)) && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!navigator.onLine) {
-                  toast.error('A Correção ao vivo precisa de internet.');
-                  return;
-                }
-                const setIdx = currentSets.findIndex((s) => !s.completed);
-                setLiveCorrectionTarget(setIdx >= 0 ? { exIdx: currentIndex, setIdx } : null);
-                setLiveCorrectionName(effectiveNameFor(exercise));
-              }}
-              className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground border border-primary px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider hover:bg-primary/90 transition-colors whitespace-nowrap"
-              data-testid="live-correction-button"
-            >
-              <ScanEye className="h-3 w-3" />
-              Correção ao vivo
-            </button>
-          )}
         </div>
 
       </div>
@@ -2103,7 +2083,7 @@ const TreinoExecucaoInner = () => {
         <div className="space-y-2">
           {(() => {
             const nextPendingIndex = currentSets.findIndex((s) => !s.completed);
-            const repCameraConfig = user && repCameraSupported() ? repExerciseFor(selectedExerciseName) : null;
+            const repCameraConfig = user && repCameraSupported() ? cameraModeFor(selectedExerciseName, premiumCamera) : null;
             const canRecordForCoach = !!user && setRecorderSupported();
             const coachAskedVideo = recordDefaultOn(setVideo.requestedKeys, selectedExerciseName);
             return currentSets.map((set, i) => {
@@ -2140,8 +2120,18 @@ const TreinoExecucaoInner = () => {
                     <button type="button" aria-label={`Série ${i + 1} diminuir reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', -1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">−</button>
                     <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', 1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
-                    {repCameraConfig && repsRequired && !set.completed && i === nextPendingIndex && (
-                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => { primeRepVoice(user?.id); setRepCamera({ exIdx: currentIndex }); }} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
+                    {repCameraConfig && (repsRequired || repCameraConfig.kind === 'timed') && !set.completed && i === nextPendingIndex && (
+                      <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => {
+                        // Prancha (tempo): a tela de tempo da correção, aberta pelo mesmo botão de câmera.
+                        if (repCameraConfig.kind === 'timed') {
+                          if (!navigator.onLine) { toast.error('A correção da prancha precisa de internet.'); return; }
+                          setLiveCorrectionTarget({ exIdx: currentIndex, setIdx: i });
+                          setLiveCorrectionName(selectedExerciseName);
+                          return;
+                        }
+                        primeRepVoice(user?.id, repCameraConfig.kind === 'rule' && repCameraConfig.corrections);
+                        setRepCamera({ exIdx: currentIndex });
+                      }} className="h-11 w-9 shrink-0 rounded-md bg-primary/15 border border-primary/40 text-primary flex items-center justify-center touch-manipulation" data-testid="rep-camera-button">
                         <Camera className="h-4 w-4" />
                       </button>
                     )}
@@ -2151,7 +2141,7 @@ const TreinoExecucaoInner = () => {
                   </Button>
                 </div>
                 {/* Exercício sem contagem pela câmera: só grava a série para o coach. */}
-                {canRecordForCoach && !(repCameraConfig && repsRequired) && !set.completed && i === nextPendingIndex && (
+                {canRecordForCoach && !(repCameraConfig && repCameraConfig.kind !== 'timed' && repsRequired) && !set.completed && i === nextPendingIndex && (
                   <button type="button" onClick={() => setRecordOnly({ exIdx: currentIndex, setIdx: i })} className={`mx-2 mb-2 flex h-9 w-[calc(100%-1rem)] items-center justify-center gap-1.5 rounded-md border text-xs font-semibold touch-manipulation ${coachAskedVideo ? 'border-[#FF9F1C] bg-[#FF9F1C]/15 text-[#FF9F1C]' : 'border-border/60 text-muted-foreground'}`} data-testid="set-video-button">
                     <Video className="h-3.5 w-3.5" /> Gravar para o coach
                   </button>
@@ -2182,8 +2172,8 @@ const TreinoExecucaoInner = () => {
       </Sheet>
 
       {repCamera && user && exercise && repCamera.exIdx === currentIndex && (() => {
-        const cfg = repExerciseFor(selectedExerciseName);
-        if (!cfg || !currentSets.length) return null;
+        const cfg = cameraModeFor(selectedExerciseName, premiumCamera);
+        if (!cfg || cfg.kind === 'timed' || !currentSets.length) return null;
         const planSecs = parseInt(String(exercise.pause ?? '').match(/(\d+)/)?.[1] ?? '60', 10);
         const inGroup = groupFlow.indices.length === 2;
         const types = setPlan.map((p) => p.type);
@@ -2205,7 +2195,8 @@ const TreinoExecucaoInner = () => {
         const nextEx = nextBlock ? exercises[nextBlock.indices[0]] : null;
         const nextName = nextEx ? effectiveNameFor(nextEx) : '';
         const nextPlan = nextEx ? buildSetPlan(nextEx.series, nextEx.series2, nextEx.reps, nextEx.setScheme) : [];
-        const nextCamera = !!nextEx && nextBlock.indices.length === 1 && !!repExerciseFor(nextName)
+        const nextMode = cameraModeFor(nextName, premiumCamera);
+        const nextCamera = !!nextEx && nextBlock.indices.length === 1 && !!nextMode && nextMode.kind !== 'timed'
           && Array.from({ length: nextPlan.length || 3 }).some((_, i) => requiresExecutedReps(nextName, nextPlan[i]?.reps || nextEx.reps || '') && !methodOnSet(nextEx, i, nextPlan.length || 3, (nextPlan[i]?.type ?? 'work') !== 'work'));
         const rest = inlineRest.rest && inlineRest.rest.exIdx === currentIndex ? inlineRest.rest : null;
         return (
@@ -2214,7 +2205,8 @@ const TreinoExecucaoInner = () => {
               key={repCamera.exIdx}
               studentId={user.id}
               exerciseName={selectedExerciseName}
-              config={cfg}
+              mode={cfg}
+              depthLevel={cameraDepthLevel}
               sets={cameraSets}
               rest={rest ? { remaining: rest.remaining, total: rest.total, setIndex: rest.setIndex, label: rest.label } : null}
               nextExercise={nextEx ? { name: nextName, camera: nextCamera } : null}
@@ -2239,7 +2231,7 @@ const TreinoExecucaoInner = () => {
               onNextExercise={() => {
                 if (!nextBlock) return;
                 confirmFilledOnLeave(currentIndex);
-                primeRepVoice(user.id);
+                primeRepVoice(user.id, nextMode?.kind === 'rule' && nextMode.corrections);
                 setCurrentIndex(nextBlock.indices[0]);
                 setRepCamera(nextCamera ? { exIdx: nextBlock.indices[0] } : null);
               }}

@@ -92,7 +92,7 @@ export const REP_EXERCISES: readonly RepExerciseConfig[] = [
     id: 'row', label: 'Remada', joint: 'cotovelo', landmarks: ARM, visible: ARM_VISIBLE,
     concentric: 'closing', countAt: 'bottom', typicalAmplitudeDeg: 70,
     verbs: { closing: 'puxa', opening: 'volta', concentricPast: 'puxou', concentricNoun: 'PUXADA' },
-    keywords: ['REMADA'], exclude: ['REMADA ALTA'],
+    keywords: ['REMADA', 'CAVALINHO', 'REMO'], exclude: ['REMADA ALTA'],
   },
   {
     id: 'pull', label: 'Puxada', joint: 'cotovelo', landmarks: ARM, visible: ARM_VISIBLE,

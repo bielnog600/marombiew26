@@ -189,35 +189,21 @@ describe('student rest by set type', () => {
   });
 });
 
-describe('Correção ao vivo (Premium) button', () => {
-  it('hidden on a squat when premium_camera is off', async () => {
+describe('Botão antigo "Correção ao vivo" (ao lado de Dor)', () => {
+  it('não aparece mais, com ou sem Premium: a câmera fica só no botão ao lado das reps', async () => {
     mock.currentIndex = 4;
     render(<TreinoExecucao />);
     await screen.findByText('AGACHAMENTO SMITH', { selector: 'h1' });
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId('live-correction-button')).toBeNull();
-  });
-
-  it('shown on matching exercises only when premium_camera is on, following the active variation', async () => {
+    expect(screen.queryByText('Correção ao vivo')).toBeNull();
+    cleanup();
     mock.premiumCamera = true;
-    mock.currentIndex = 4;
     render(<TreinoExecucao />);
     await screen.findByText('AGACHAMENTO SMITH', { selector: 'h1' });
-    expect(await screen.findByTestId('live-correction-button')).toHaveTextContent('Correção ao vivo');
-    cleanup();
-    mock.currentIndex = 3;
-    render(<TreinoExecucao />);
-    await screen.findByText('LEG PRESS', { selector: 'h1' });
-    // Leg press ganhou regra própria na etapa 4.
-    expect(await screen.findByTestId('live-correction-button')).toBeInTheDocument();
-    cleanup();
-    mock.currentIndex = 2;
-    render(<TreinoExecucao />);
-    await screen.findByText('HACK MACHINE', { selector: 'h1' });
+    await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId('live-correction-button')).toBeNull();
-    fireEvent.click(screen.getByText('Variação', { selector: 'button' }));
-    await screen.findByText('AGACHAMENTO LIVRE', { selector: 'h1' });
-    expect(await screen.findByTestId('live-correction-button')).toBeInTheDocument();
+    expect(screen.queryByText('Correção ao vivo')).toBeNull();
   });
 });
 

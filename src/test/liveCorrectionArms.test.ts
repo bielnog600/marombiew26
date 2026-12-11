@@ -35,7 +35,7 @@ describe('Correção ao vivo — nomes da etapa 3', () => {
     expect(matchExerciseRule('AFUNDO HALTERES')?.id).toBe('bulgaro');
     expect(matchExerciseRule('ELEVAÇÃO LATERAL')?.id).toBe('lateral_raise');
     expect(matchExerciseRule('ELEVAÇÃO PÉLVICA')?.id).toBe('hip_thrust');
-    expect(matchExerciseRule('TRÍCEPS CORDA')).toBeNull();
+    expect(matchExerciseRule('TRÍCEPS CORDA')?.id).toBe('triceps_pushdown');
   });
 
   it('seletor do admin com os 8 exercícios e mensagens antigas intactas', () => {

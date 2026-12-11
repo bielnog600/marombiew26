@@ -26,7 +26,7 @@ describe('Correção ao vivo — nomes da etapa 2', () => {
     expect(matchExerciseRule('AGACHAMENTO SMITH')?.id).toBe('squat');
     expect(matchExerciseRule('STIFF ROMENO')?.id).toBe('stiff');
     expect(matchExerciseRule('BÚLGARO')?.id).toBe('bulgaro');
-    expect(matchExerciseRule('ELEVAÇÃO FRONTAL')).toBeNull();
+    expect(matchExerciseRule('ELEVAÇÃO FRONTAL')?.id).toBe('front_raise');
   });
 
   it('mensagens das novas regras não sobrescrevem as antigas', () => {
