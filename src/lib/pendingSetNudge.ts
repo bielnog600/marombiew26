@@ -72,3 +72,27 @@ export function flagMissingFields(row: Element | null | undefined, missing: Part
     window.setTimeout(() => el.classList.remove('set-missing'), 2500);
   });
 }
+
+export type SkipReason = 'dor' | 'ocupado' | 'sem_tempo' | 'cansaco' | 'outro';
+export const SKIP_REASONS: { value: SkipReason; label: string }[] = [
+  { value: 'dor', label: 'Dor' },
+  { value: 'ocupado', label: 'Aparelho ocupado' },
+  { value: 'sem_tempo', label: 'Sem tempo' },
+  { value: 'cansaco', label: 'Cansaço' },
+  { value: 'outro', label: 'Outro' },
+];
+
+export type MissingExercise = { exIdx: number; name: string; missing: number; total: number };
+
+/** Exercícios com séries sem registro (sem ✓ e sem parte de método feita), na ordem do treino. */
+export function missingByExercise<T extends NudgeSet>(all: Record<number, T[] | undefined>, exercises: Array<unknown>, nameFor: (exIdx: number) => string): MissingExercise[] {
+  const out: MissingExercise[] = [];
+  exercises.forEach((ex, exIdx) => {
+    if (!ex) return;
+    const arr = all[exIdx] ?? [];
+    if (!arr.length) return;
+    const missing = arr.filter((s) => !s?.completed && !s?.subRecords?.some((r) => r.completed)).length;
+    if (missing) out.push({ exIdx, name: nameFor(exIdx), missing, total: arr.length });
+  });
+  return out;
+}

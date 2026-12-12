@@ -1,6 +1,7 @@
 import { workoutSessionMetrics } from '@/lib/workoutSessionCounts';
 import { autoConfirmFilledSets, autoConfirmToast } from '@/lib/filledSetAutoConfirm';
-import { nudgeBeforeSet, pendingBefore, shakeSetRow, buzz, missingSetToast, partialSets, partialSetToast, flagMissingFields } from '@/lib/pendingSetNudge';
+import { nudgeBeforeSet, pendingBefore, shakeSetRow, buzz, missingSetToast, partialSets, partialSetToast, flagMissingFields, missingByExercise, type MissingExercise, type SkipReason } from '@/lib/pendingSetNudge';
+import { MissingSetsDialog } from '@/components/training/MissingSetsDialog';
 import { applyWorkoutVisibleHeight } from '@/lib/workoutViewport';
 import { FinalSetRir } from '@/components/training/FinalSetRir';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
@@ -294,6 +295,8 @@ const TreinoExecucaoInner = () => {
   const [showAdjust, setShowAdjust] = useState(false);
   const [showVideoCapture, setShowVideoCapture] = useState(false);
   const [showPain, setShowPain] = useState(false);
+  const [missingItems, setMissingItems] = useState<MissingExercise[] | null>(null);
+  const [skipReasons, setSkipReasons] = useState<Record<number, SkipReason>>({});
   const [liveCorrectionName, setLiveCorrectionName] = useState<string | null>(null);
   /** Série que estava ativa quando a câmera abriu (destino do "Salvar na série"). */
   const [liveCorrectionTarget, setLiveCorrectionTarget] = useState<{ exIdx: number; setIdx: number } | null>(null);
@@ -1561,6 +1564,13 @@ const TreinoExecucaoInner = () => {
   }, [zoomOpen]);
 
   const requestWorkoutFinish = async () => {
+    const pendingList = missingByExercise(finalizeFilledSets(sets), exercises, (i) => effectiveNameFor(exercises[i]));
+    if (pendingList.length) { buzz(); setMissingItems(pendingList); return; }
+    await continueWorkoutFinish();
+  };
+
+  const continueWorkoutFinish = async () => {
+    setMissingItems(null);
     const final = finalizeFilledSets(sets);
     const rows = Object.entries(final).flatMap(([key, arr]) => {
       const ex = exercises[Number(key)];
@@ -1659,7 +1669,11 @@ const TreinoExecucaoInner = () => {
                 avg_rpe: sessionRpe,
                 total_volume_kg: totalVolumeKg || null,
                 total_sets: totalSets,
-                session_state: { progressionRecommendations: finalSnapshot } as any,
+                session_state: {
+                  progressionRecommendations: finalSnapshot,
+                  skippedExercises: missingByExercise(finalSets, exercises, (i) => effectiveNameFor(exercises[i]))
+                    .map((m) => ({ exercise: normalizeExName(m.name), reason: skipReasons[m.exIdx] ?? null, missing_sets: m.missing, total_sets: m.total })),
+                } as any,
               };
               let finalWrite;
               if (finalSessionId) {
@@ -2386,6 +2400,17 @@ const TreinoExecucaoInner = () => {
           )}
         </div>
       </div>
+
+      <MissingSetsDialog
+        open={!!missingItems}
+        items={missingItems ?? []}
+        reasons={skipReasons}
+        onReason={(exIdx, reason) => setSkipReasons((prev) => ({ ...prev, [exIdx]: reason }))}
+        onFill={(exIdx) => { setMissingItems(null); setCurrentIndex(exIdx); }}
+        onBack={() => setMissingItems(null)}
+        onFinish={() => void continueWorkoutFinish()}
+        busy={isFinishing}
+      />
 
       <AlertDialog open={shortWorkoutOpen} onOpenChange={setShortWorkoutOpen}>
         <AlertDialogContent>
