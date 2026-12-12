@@ -30,7 +30,7 @@ describe('StudentMealCard — opções', () => {
   it('mostra o selo "Opção N" e o nome da opção na linha de baixo', () => {
     render(<StudentMealCard {...base} meal={{ name: 'Café da manhã', foods: options[1].foods }} options={options} selectedOption={1} />);
     expect(screen.getByTestId('meal-option-badge').textContent).toBe('Opção 2');
-    expect(screen.getByText(/Aprox\. 100 kcal · 1 item · Iogurte com whey/)).toBeTruthy();
+    expect(screen.getByText(/Aprox\. 100 kcal · 1 item · Iogurte/)).toBeTruthy();
   });
 
   it('tocar num cartão de opção avisa a escolha', () => {

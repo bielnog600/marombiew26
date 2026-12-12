@@ -17,12 +17,14 @@ jobs:
         run: (npx tsc --noEmit -p tsconfig.app.json > /tmp/tsc.txt 2>&1; echo "exit=$?" >> /tmp/tsc.txt) || true
       - name: tests
         run: (npx vitest run --reporter=dot > /tmp/test.txt 2>&1; echo "exit=$?" >> /tmp/test.txt) || true
+      - name: office core bundle
+        run: (bun scripts/build-office-core.mjs > /tmp/office.txt 2>&1; echo "exit=$?" >> /tmp/office.txt) || true
       - name: build
         run: (npx vite build > /tmp/build.txt 2>&1; echo "exit=$?" >> /tmp/build.txt) || true
       - name: publish results
         run: |
           sha=$(git rev-parse --short HEAD)
-          mkdir -p /tmp/out && cp /tmp/tsc.txt /tmp/test.txt /tmp/build.txt /tmp/out/
+          mkdir -p /tmp/out && cp /tmp/tsc.txt /tmp/test.txt /tmp/build.txt /tmp/office.txt /tmp/out/ && cp supabase/functions/_shared/generated/officeCore.js /tmp/out/
           echo "$sha" > /tmp/out/sha.txt
           cd /tmp/out && git init -q && git checkout -q -b ci-results
           git -c user.name=ci -c user.email=ci@x add -A && git -c user.name=ci -c user.email=ci@x commit -qm "results $sha"
