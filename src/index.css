@@ -449,3 +449,4 @@
 @keyframes set-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
 .set-shake { animation: set-shake .45s ease-in-out 2; }
 .set-shake input { border-color: hsl(var(--destructive)) !important; box-shadow: 0 0 0 2px hsl(var(--destructive) / .35); }
+.set-missing { border-color: hsl(var(--destructive)) !important; box-shadow: 0 0 0 2px hsl(var(--destructive) / .45) !important; }

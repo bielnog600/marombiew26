@@ -1,4 +1,6 @@
 import { autoConfirmFilledSets } from './filledSetAutoConfirm';
+import { requiresLoadLogging } from './exerciseLoadType';
+import { isTimeBasedReps } from './sessionProgression';
 
 type NudgeSet = { completed?: boolean; reps?: unknown; weight?: unknown; subRecords?: Array<{ completed?: boolean }> };
 
@@ -29,3 +31,44 @@ export function buzz() {
 
 export const missingSetToast = (idx: number[]) =>
   idx.length === 1 ? `Preenche a série ${idx[0] + 1} antes: carga e reps` : `Preenche as séries ${idx.map((i) => i + 1).join(', ')} antes: carga e reps`;
+
+export type PartialSet = { index: number; missing: Array<'weight' | 'reps'> };
+
+/**
+ * Séries começadas e incompletas (só carga ou só reps), sem ✓. Carga colocada
+ * pelo app (`weightAuto`) não conta como digitada; exercício sem carga/por tempo só exige reps.
+ */
+export function partialSets<T extends NudgeSet & { weightAuto?: string }>(sets: T[], exerciseName: string, targetFor: (i: number) => string | null | undefined): PartialSet[] {
+  const out: PartialSet[] = [];
+  sets.forEach((s, i) => {
+    if (!s || s.completed || s.subRecords?.length) return;
+    const reps = String(s.reps ?? '').trim();
+    const wRaw = String(s.weight ?? '').trim();
+    const typedWeight = !!wRaw && !(s.weightAuto && wRaw === s.weightAuto);
+    const w = parseFloat(wRaw.replace(',', '.'));
+    const hasWeight = typedWeight && Number.isFinite(w) && w > 0;
+    const timed = isTimeBasedReps(String(targetFor(i) ?? '')) || isTimeBasedReps(reps);
+    const needsLoad = !timed && requiresLoadLogging(exerciseName);
+    if (reps && needsLoad && !hasWeight) out.push({ index: i, missing: ['weight'] });
+    else if (!reps && hasWeight) out.push({ index: i, missing: ['reps'] });
+  });
+  return out;
+}
+
+export const partialSetToast = (p: PartialSet[]) => {
+  const what = (m: PartialSet['missing']) => (m[0] === 'weight' ? 'a carga' : 'as reps');
+  if (p.length === 1) return `Série ${p[0].index + 1}: falta ${what(p[0].missing)}. Toca de novo em Próximo para pular`;
+  return `Séries ${p.map((x) => x.index + 1).join(', ')} incompletas. Toca de novo em Próximo para pular`;
+};
+
+/** Treme a linha e marca em vermelho só o campo que falta. */
+export function flagMissingFields(row: Element | null | undefined, missing: PartialSet['missing']) {
+  if (!row) return;
+  shakeSetRow(row);
+  missing.forEach((f) => {
+    const el = row.querySelector(`[data-set-field="${f}"]`);
+    if (!el) return;
+    el.classList.add('set-missing');
+    window.setTimeout(() => el.classList.remove('set-missing'), 2500);
+  });
+}

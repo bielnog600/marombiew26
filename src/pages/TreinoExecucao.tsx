@@ -1,6 +1,6 @@
 import { workoutSessionMetrics } from '@/lib/workoutSessionCounts';
 import { autoConfirmFilledSets, autoConfirmToast } from '@/lib/filledSetAutoConfirm';
-import { nudgeBeforeSet, pendingBefore, shakeSetRow, buzz, missingSetToast } from '@/lib/pendingSetNudge';
+import { nudgeBeforeSet, pendingBefore, shakeSetRow, buzz, missingSetToast, partialSets, partialSetToast, flagMissingFields } from '@/lib/pendingSetNudge';
 import { applyWorkoutVisibleHeight } from '@/lib/workoutViewport';
 import { FinalSetRir } from '@/components/training/FinalSetRir';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
@@ -318,6 +318,7 @@ const TreinoExecucaoInner = () => {
   /** Refs dos campos de carga por série — para focar a próxima ao confirmar. */
   const setWeightRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const lastNudgeAt = useRef(0);
+  const partialBlockRef = useRef<{ exIdx: number; at: number } | null>(null);
 
   // Mantém a tela ligada durante o treino (Screen Wake Lock; fallback silencioso).
   useEffect(() => {
@@ -1337,6 +1338,22 @@ const TreinoExecucaoInner = () => {
     setSets(next); syncLocalActiveSession(next, currentIndex);
     if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
   };
+  /** Próximo com série só com carga ou só com reps: treme o campo que falta e segura; 2º toque em até 5 s passa. */
+  const blockPartialOnLeave = (exIdx: number): boolean => {
+    if (groupFlow.indices.length === 2) return false;
+    const ex = exercises[exIdx];
+    if (!ex) return false;
+    const plan = buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme);
+    const partial = partialSets((sets[exIdx] ?? []) as any[], effectiveNameFor(ex), (i) => plan[i]?.reps || ex.reps || '');
+    if (!partial.length) { partialBlockRef.current = null; return false; }
+    const last = partialBlockRef.current;
+    if (last && last.exIdx === exIdx && Date.now() - last.at < 5000) { partialBlockRef.current = null; return false; }
+    partialBlockRef.current = { exIdx, at: Date.now() };
+    buzz();
+    partial.forEach((p) => flagMissingFields(document.querySelector(`[data-set-row="${exIdx}-${p.index}"]`), p.missing));
+    toast.warning(partialSetToast(partial));
+    return true;
+  };
   /** Focar uma série: registra as anteriores preenchidas; as vazias tremem + vibram. */
   const nudgeMissing = (missing: number[]) => {
     if (!missing.length || Date.now() - lastNudgeAt.current < 1500) return;
@@ -2138,12 +2155,12 @@ const TreinoExecucaoInner = () => {
                   </div>
                   <div className="flex items-center gap-0.5 min-w-0">
                     <button type="button" aria-label={`Série ${i + 1} diminuir carga`} disabled={set.completed} onClick={() => stepSetValue(i, 'weight', -2.5)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">−</button>
-                    <Input ref={(el) => { setWeightRefs.current[i] = el; }} type="text" inputMode="decimal" value={set.weight} onChange={(e) => updateSet(i, 'weight', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
+                    <Input ref={(el) => { setWeightRefs.current[i] = el; }} data-set-field="weight" type="text" inputMode="decimal" value={set.weight} onChange={(e) => updateSet(i, 'weight', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar carga`} disabled={set.completed} onClick={() => stepSetValue(i, 'weight', 2.5)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                   </div>
                   <div className="flex items-center gap-0.5 min-w-0">
                     <button type="button" aria-label={`Série ${i + 1} diminuir reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', -1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">−</button>
-                    <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
+                    <Input data-no-translate data-set-field="reps" aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', 1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                     {repCameraConfig && (repsRequired || repCameraConfig.kind === 'timed') && !set.completed && i === nextPendingIndex && (
                       <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => {
@@ -2255,6 +2272,7 @@ const TreinoExecucaoInner = () => {
               onRestAdd={inlineRest.adjust}
               onNextExercise={() => {
                 if (!nextBlock) return;
+                if (blockPartialOnLeave(currentIndex)) return;
                 confirmFilledOnLeave(currentIndex);
                 primeRepVoice(user.id, nextMode?.kind === 'rule' && nextMode.corrections);
                 setCurrentIndex(nextBlock.indices[0]);
@@ -2336,7 +2354,7 @@ const TreinoExecucaoInner = () => {
             Anterior
           </Button>
           {!exerciseBlocks(exercises).at(-1)?.indices.includes(currentIndex) ? (
-            <Button className={`flex-[2] h-11 min-w-0 ${inlineRest.completion?.exIdx === currentIndex && currentSets.every(s => s.completed) && !inlineRest.rest ? 'workout-rest-pulse ring-2 ring-primary/50' : ''}`} onClick={() => { confirmFilledOnLeave(currentIndex); const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.min(blocks.length - 1, i + 1)].indices[0]); }}>
+            <Button className={`flex-[2] h-11 min-w-0 ${inlineRest.completion?.exIdx === currentIndex && currentSets.every(s => s.completed) && !inlineRest.rest ? 'workout-rest-pulse ring-2 ring-primary/50' : ''}`} onClick={() => { if (blockPartialOnLeave(currentIndex)) return; confirmFilledOnLeave(currentIndex); const blocks = exerciseBlocks(exercises); const i = blocks.findIndex(b => b.indices.includes(currentIndex)); setCurrentIndex(blocks[Math.min(blocks.length - 1, i + 1)].indices[0]); }}>
               <span className="flex items-center min-w-0 gap-0.5">
                 <span className="shrink-0">Próximo:</span>
                 <span className="truncate font-normal opacity-90">{(() => {
