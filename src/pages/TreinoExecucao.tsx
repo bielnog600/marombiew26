@@ -1,5 +1,6 @@
 import { workoutSessionMetrics } from '@/lib/workoutSessionCounts';
 import { autoConfirmFilledSets, autoConfirmToast } from '@/lib/filledSetAutoConfirm';
+import { nudgeBeforeSet, pendingBefore, shakeSetRow, buzz, missingSetToast } from '@/lib/pendingSetNudge';
 import { applyWorkoutVisibleHeight } from '@/lib/workoutViewport';
 import { FinalSetRir } from '@/components/training/FinalSetRir';
 import { lazyWithRetry } from '@/lib/appUpdate/lazyWithRetry';
@@ -316,6 +317,7 @@ const TreinoExecucaoInner = () => {
   const zoomHlsRef = useRef<Hls | null>(null);
   /** Refs dos campos de carga por série — para focar a próxima ao confirmar. */
   const setWeightRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const lastNudgeAt = useRef(0);
 
   // Mantém a tela ligada durante o treino (Screen Wake Lock; fallback silencioso).
   useEffect(() => {
@@ -1232,6 +1234,7 @@ const TreinoExecucaoInner = () => {
     // Avançar para esta série contabiliza as anteriores preenchidas sem ✓.
     const earlier = completing ? autoConfirmFilledSets(sets[currentIndex] ?? [], selectedExerciseName, (i) => setPlan[i]?.reps || exercise?.reps || '', setIndex) : null;
     if (earlier?.confirmed.length) toast.success(autoConfirmToast(earlier.confirmed));
+    if (completing && groupFlow.indices.length !== 2 && earlier) nudgeMissing(pendingBefore(earlier.sets, setIndex));
 
     setSets((prev) => {
       const base = completing ? autoConfirmFilledSets(prev[currentIndex] ?? [], selectedExerciseName, (i) => setPlan[i]?.reps || exercise?.reps || '', setIndex).sets : (prev[currentIndex] || []);
@@ -1334,6 +1337,27 @@ const TreinoExecucaoInner = () => {
     setSets(next); syncLocalActiveSession(next, currentIndex);
     if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
   };
+  /** Focar uma série: registra as anteriores preenchidas; as vazias tremem + vibram. */
+  const nudgeMissing = (missing: number[]) => {
+    if (!missing.length || Date.now() - lastNudgeAt.current < 1500) return;
+    lastNudgeAt.current = Date.now();
+    buzz();
+    missing.forEach((i) => shakeSetRow(document.querySelector(`[data-set-row="${currentIndex}-${i}"]`)));
+    toast.warning(missingSetToast(missing));
+  };
+  const onSetFieldFocus = (setIndex: number) => {
+    if (groupFlow.indices.length === 2) return;
+    const arr = sets[currentIndex] ?? [];
+    if (!arr.slice(0, setIndex).some((s) => !s.completed)) return;
+    const res = nudgeBeforeSet(arr, selectedExerciseName, (i) => setPlan[i]?.reps || exercise?.reps || '', setIndex);
+    if (res.confirmed.length) {
+      toast.success(autoConfirmToast(res.confirmed));
+      const next = { ...sets, [currentIndex]: res.sets };
+      setSets(next); syncLocalActiveSession(next, currentIndex);
+      if (sessionId) void writeWithFallback({ table: 'workout_sessions', op: 'update', matchId: sessionId, payload: { session_state: { sets: next, currentIndex, ...sessionMeta } as any, last_active_at: new Date().toISOString() } });
+    }
+    nudgeMissing(res.missing);
+  };
 
   const finalizeFilledSets = (all: typeof sets): typeof sets => {
     let changed = false;
@@ -1350,6 +1374,7 @@ const TreinoExecucaoInner = () => {
 
   /** Botões rápidos ±: carga em passos de 2,5 kg (arredonda em 0,5), reps em 1. */
   const stepSetValue = (setIndex: number, field: 'weight' | 'reps', delta: number) => {
+    onSetFieldFocus(setIndex);
     const row = sets[currentIndex]?.[setIndex];
     // Carga vazia parte da sugestão; reps normais partem de zero, nunca da meta.
     const raw = ((row?.[field] ?? '').trim() || assumedSetValues(setIndex)[field]).replace(',', '.');
@@ -2093,7 +2118,7 @@ const TreinoExecucaoInner = () => {
             const isPrepType = plannedType !== 'work';
             const isNextPending = i === nextPendingIndex && (!inlineRest.rest || inlineRest.rest.exIdx !== currentIndex);
             const restProps = groupFlow.indices.length === 2 ? undefined : { exIdx: currentIndex, rest: inlineRest.rest, completion: inlineRest.completion, next: isNextPending, onAdd: inlineRest.adjust, onSkip: () => inlineRest.skip() };
-            if (methodOnSet(exercise, i, currentSets.length, isPrepType)) return <MethodSetRows key={i} exercise={exercise} set={set} index={i} count={currentSets.length} finalWork={i === finalWorkingSetIndex(currentSets.map((_, idx) => setPlan[idx]?.type ?? 'work'))} recognition={isRecognition} setType={plannedType} restPresentation={restProps} disabled={!!groupFlow.pause || (groupFlow.indices.length === 2 && !set.completed && groupFlow.indices.some(idx => sets[idx]?.slice(0, i).some(prior => !prior.completed)))} targetReps={planned?.reps} weightPlaceholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} onChange={entry => changeMethodSet(i, entry)} onComplete={entry => completeMethodSet(i, entry)} />;
+            if (methodOnSet(exercise, i, currentSets.length, isPrepType)) return <MethodSetRows key={i} exercise={exercise} set={set} index={i} count={currentSets.length} finalWork={i === finalWorkingSetIndex(currentSets.map((_, idx) => setPlan[idx]?.type ?? 'work'))} recognition={isRecognition} setType={plannedType} restPresentation={restProps} disabled={!!groupFlow.pause || (groupFlow.indices.length === 2 && !set.completed && groupFlow.indices.some(idx => sets[idx]?.slice(0, i).some(prior => !prior.completed)))} targetReps={planned?.reps} weightPlaceholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} onChange={entry => changeMethodSet(i, entry)} onComplete={entry => completeMethodSet(i, entry)} onFieldFocus={() => onSetFieldFocus(i)} rowKey={`${currentIndex}-${i}`} />;
             const repsPlaceholder = planned?.reps || exercise?.reps || 'reps';
             const repsRequired = requiresExecutedReps(selectedExerciseName, repsPlaceholder);
             const repsMissing = repsRequired && executedRepsInteger(set.reps) == null;
@@ -2105,7 +2130,7 @@ const TreinoExecucaoInner = () => {
                     {planned?.reps && <span className="normal-case tracking-normal font-medium text-muted-foreground">· {planned.reps} reps</span>}
                   </div>
                 )}
-                <div className="grid grid-cols-[32px_1fr_1fr_44px] gap-1.5 items-center p-2">
+                <div className="grid grid-cols-[32px_1fr_1fr_44px] gap-1.5 items-center p-2" data-set-row={`${currentIndex}-${i}`}>
                   <div className="flex flex-col items-center justify-center">
                     <span className={`text-sm font-bold text-center leading-none ${isNextPending ? 'text-primary' : 'text-foreground'}`}>{i + 1}</span>
                     {isNextPending && groupFlow.indices.length !== 2 && <span className="text-[8px] font-bold text-primary mt-1">AGORA</span>}
@@ -2113,12 +2138,12 @@ const TreinoExecucaoInner = () => {
                   </div>
                   <div className="flex items-center gap-0.5 min-w-0">
                     <button type="button" aria-label={`Série ${i + 1} diminuir carga`} disabled={set.completed} onClick={() => stepSetValue(i, 'weight', -2.5)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">−</button>
-                    <Input ref={(el) => { setWeightRefs.current[i] = el; }} type="text" inputMode="decimal" value={set.weight} onChange={(e) => updateSet(i, 'weight', e.target.value)} onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })} placeholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
+                    <Input ref={(el) => { setWeightRefs.current[i] = el; }} type="text" inputMode="decimal" value={set.weight} onChange={(e) => updateSet(i, 'weight', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar carga`} disabled={set.completed} onClick={() => stepSetValue(i, 'weight', 2.5)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                   </div>
                   <div className="flex items-center gap-0.5 min-w-0">
                     <button type="button" aria-label={`Série ${i + 1} diminuir reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', -1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">−</button>
-                    <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
+                    <Input data-no-translate aria-label={`Série ${i + 1} repetições`} type="text" inputMode="numeric" value={set.reps} onChange={(e) => updateSet(i, 'reps', e.target.value)} onFocus={(e) => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onSetFieldFocus(i); }} placeholder={repsPlaceholder} className="h-11 text-center bg-background/50 border-border/50 min-w-0 px-1" disabled={set.completed} />
                     <button type="button" aria-label={`Série ${i + 1} aumentar reps`} disabled={set.completed} onClick={() => stepSetValue(i, 'reps', 1)} className="h-11 w-6 shrink-0 rounded-md text-muted-foreground hover:text-foreground hover:bg-background/60 disabled:opacity-30 text-xs font-bold touch-manipulation">+</button>
                     {repCameraConfig && (repsRequired || repCameraConfig.kind === 'timed') && !set.completed && i === nextPendingIndex && (
                       <button type="button" aria-label={`Contar série ${i + 1} com câmera`} title="Contar com câmera" onClick={() => {
