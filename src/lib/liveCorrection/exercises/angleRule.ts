@@ -68,6 +68,8 @@ export class AngleRuleCounter implements LiveRepCounter {
   private nearExtremeAt: number | null = null;
   /** Posição de repouso antes da rep (maior sinal fora da rep), para estimar o tempo do movimento inteiro. */
   private restTop = -Infinity;
+  /** Medidas auxiliares no ponto de repouso (ex.: altura do quadril sentado antes de estender). */
+  private restAux: Record<string, number> = {};
   private depthLevel: DepthLevel;
 
   constructor(readonly spec: AngleRuleSpec, level: unknown = DEFAULT_DEPTH_LEVEL) {
@@ -84,7 +86,7 @@ export class AngleRuleCounter implements LiveRepCounter {
   /** Na posição inicial ou parado em qualquer posição por 1 s (fim automático). */
   get resting() { return !this.hold.active && (this.cycle.atTop || this.still.resting); }
 
-  reset() { this.cycle.reset(); this.reps.length = 0; this.hold.clear(); this.still.reset(); this.aux = {}; this.nearExtremeAt = null; this.restTop = -Infinity; }
+  reset() { this.cycle.reset(); this.reps.length = 0; this.hold.clear(); this.still.reset(); this.aux = {}; this.nearExtremeAt = null; this.restTop = -Infinity; this.restAux = {}; }
   abortRep() { this.cycle.abort(); this.hold.clear(); this.aux = {}; this.nearExtremeAt = null; }
   waitForStanding() { this.abortRep(); }
   measureSide(lms: Landmark[]): Side { return this.spec.measureSide(lms); }
@@ -100,17 +102,21 @@ export class AngleRuleCounter implements LiveRepCounter {
     const s = this.sign * f.signal;
     const now = t ?? null;
     this.still.push(f.signal, now);
-    if (!this.cycle.inRep) this.restTop = Math.max(this.restTop, s);
+    const values = f.aux ?? {};
+    if (!this.cycle.inRep && s >= this.restTop) { this.restTop = s; this.restAux = values; }
     const ev = this.cycle.step(s, t);
     let out: AngleRep | null = null;
     if (this.hold.active) {
       this.hold.track(s);
       if (ev === 'start' || this.hold.shouldClose(s, now)) out = this.flush();
     }
-    const values = f.aux ?? {};
     if (ev === 'start') {
       this.aux = {};
-      for (const [k, v] of Object.entries(values)) this.aux[k] = { start: v, min: v, max: v, atExtreme: v };
+      for (const [k, v] of Object.entries(values)) {
+        // "start" = posição de repouso antes da rep (o cruzamento do limite já é no meio do movimento).
+        const r0 = this.restAux[k] ?? v;
+        this.aux[k] = { start: r0, min: Math.min(r0, v), max: Math.max(r0, v), atExtreme: v };
+      }
       this.nearExtremeAt = now;
     } else if (this.cycle.inRep) {
       for (const [k, v] of Object.entries(values)) {
@@ -131,6 +137,7 @@ export class AngleRuleCounter implements LiveRepCounter {
       };
       this.cycle.finish();
       this.restTop = -Infinity;
+      this.restAux = {};
       this.aux = {};
       if (this.spec.lockout) this.hold.open(pending, s, now);
       else out = this.build(pending, null);
