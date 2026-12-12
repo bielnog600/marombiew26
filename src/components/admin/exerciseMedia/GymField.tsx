@@ -2,7 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { suggestGyms } from '@/lib/exerciseIdentify/gym';
+import { gymKey, suggestGyms } from '@/lib/exerciseIdentify/gym';
 import { nameChip } from './ExerciseNameNotice';
 
 export interface GymFieldProps {
@@ -14,7 +14,9 @@ export interface GymFieldProps {
 
 /** Campo "Ginásio" (opcional): texto livre com sugestões dos ginásios já usados em chips de 44 px. */
 export function GymField({ value, onChange, gyms }: GymFieldProps) {
-  const suggestions = React.useMemo(() => suggestGyms(value, gyms), [value, gyms]);
+  const selected = React.useMemo(() => gyms.find((g) => gymKey(g) === gymKey(value)) ?? null, [value, gyms]);
+  // Ginásio já escolhido: mostra todos como botões (o escolhido marcado) para trocar com um toque.
+  const suggestions = React.useMemo(() => (selected ? gyms.slice(0, 8) : suggestGyms(value, gyms)), [selected, value, gyms]);
   return (
     <div className="space-y-1.5">
       <Label htmlFor="ginasio">Ginásio <span className="font-normal text-muted-foreground">(opcional)</span></Label>
@@ -41,7 +43,13 @@ export function GymField({ value, onChange, gyms }: GymFieldProps) {
       {suggestions.length > 0 && (
         <div className="flex flex-wrap gap-2" data-testid="gym-suggestions">
           {suggestions.map((g) => (
-            <button key={g} type="button" className={nameChip} onClick={() => onChange(g)}>
+            <button
+              key={g}
+              type="button"
+              aria-pressed={g === selected}
+              className={g === selected ? `${nameChip} bg-primary text-primary-foreground hover:bg-primary` : nameChip}
+              onClick={() => onChange(g)}
+            >
               {g}
             </button>
           ))}

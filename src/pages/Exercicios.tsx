@@ -107,6 +107,13 @@ const Exercicios: React.FC = () => {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const gymFilter = searchParams.get('ginasio') ?? '';
+  /** Filtro "Falta mídia": sem vídeo ou sem imagem/loop (fica na URL). */
+  const onlyMissing = searchParams.get('midia') === 'falta';
+  const setOnlyMissing = (on: boolean) => setSearchParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (on) next.set('midia', 'falta'); else next.delete('midia');
+    return next;
+  }, { replace: true });
   const setGymFilter = (value: string) => setSearchParams((prev) => {
     const next = new URLSearchParams(prev);
     if (value) next.set('ginasio', value); else next.delete('ginasio');
@@ -123,6 +130,8 @@ const Exercicios: React.FC = () => {
   const [bulkMigrating, setBulkMigrating] = useState(false);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0 });
   const [videoUploading, setVideoUploading] = useState(false);
+  /** Envio em andamento: se o exercício for salvo antes de terminar, o vídeo entra nele sozinho depois. */
+  const uploadTarget = useRef<{ token: number; savedId: string | null; saved: boolean }>({ token: 0, savedId: null, saved: false });
   const [videoProgress, setVideoProgress] = useState(0);
   const [variationsOpen, setVariationsOpen] = useState(false);
   const [mediaEditor, setMediaEditor] = useState<MediaEditorState | null>(null);
@@ -137,6 +146,7 @@ const Exercicios: React.FC = () => {
   /** Embed do último vídeo juntado, para o editor já abrir sabendo que ele está no Cloudflare. */
   const mergedEmbed = useRef<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const videoCameraRef = useRef<HTMLInputElement>(null);
   const videoFileRef = useRef<HTMLInputElement>(null);
 
   const { data: exercises = [], isLoading } = useQuery({
@@ -220,10 +230,13 @@ const Exercicios: React.FC = () => {
         const { error } = await supabase.from('exercise_ai_corrections').insert(fix);
         if (error) console.warn('Correção da IA não gravada:', error.message);
       }
+      // Vídeo ainda subindo: guarda em qual exercício ele vai entrar quando terminar.
+      if (videoUploading && savedId) uploadTarget.current = { ...uploadTarget.current, savedId, saved: true };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['exercises-admin'] });
       toast.success(editing ? 'Exercício atualizado.' : 'Exercício criado.');
+      if (uploadTarget.current.saved) toast.info('O vídeo termina de enviar e entra no exercício sozinho.');
       closeDialog();
     },
     onError: (e: any) => toast.error(e?.message ?? 'Erro ao salvar.'),
@@ -322,10 +335,21 @@ const Exercicios: React.FC = () => {
     // O editor de corte abre já com o arquivo; o envio do vídeo completo segue em paralelo.
     setMediaEditor({ exerciseId: editing?.id ?? null, nome: form.nome || file.name, source: { kind: 'file', file }, loopUrl: form.imagem_loop_url || null, videoEmbed: null });
 
+    const token = uploadTarget.current.token + 1;
+    uploadTarget.current = { token, savedId: editing?.id ?? null, saved: false };
     setVideoUploading(true);
     setVideoProgress(0);
     try {
       const embed = await uploadExerciseVideo(file, form.nome || file.name, setVideoProgress);
+      const target = uploadTarget.current;
+      if (target.token === token && target.saved && target.savedId) {
+        // O exercício já foi salvo (e o formulário pode ter fechado): grava o vídeo direto nele.
+        const { error } = await supabase.from('exercises').update({ video_embed: normalizeVideoEmbed(embed) || null }).eq('id', target.savedId);
+        if (error) throw error;
+        qc.invalidateQueries({ queryKey: ['exercises-admin'] });
+        toast.success('Vídeo enviado e salvo no exercício.');
+        return;
+      }
       setForm((f) => ({ ...f, video_embed: embed }));
       toast.success('Vídeo enviado. Pode levar alguns segundos para processar no Cloudflare.');
     } catch (err: any) {
@@ -508,9 +532,12 @@ const Exercicios: React.FC = () => {
       videoEmbed: mergedEmbed.current,
     });
   };
+  const missingMedia = (e: Exercise) => !e.video_embed || !(e.imagem_url || e.imagem_loop_url);
+  const missingCount = exercises.filter(missingMedia).length;
   const filtered = exercises.filter(
     (e) =>
       matchesGymFilter(e.ginasio, gymFilter) &&
+      (!onlyMissing || missingMedia(e)) &&
       (e.nome.toLowerCase().includes(search.toLowerCase()) ||
         allGroupsOf(e).some((g) => g.toLowerCase().includes(search.toLowerCase())))
   );
@@ -598,6 +625,16 @@ const Exercicios: React.FC = () => {
                 <SelectItem value={NO_GYM}>Sem ginásio</SelectItem>
               </SelectContent>
             </Select>
+            <Button
+              type="button"
+              variant={onlyMissing ? 'default' : 'outline'}
+              className="min-h-10 gap-2"
+              aria-pressed={onlyMissing}
+              onClick={() => setOnlyMissing(!onlyMissing)}
+              data-testid="filter-missing-media"
+            >
+              <Video className="h-4 w-4" /> Falta mídia ({missingCount})
+            </Button>
           </CardContent>
         </Card>
 
@@ -643,6 +680,12 @@ const Exercicios: React.FC = () => {
                         )}
                         {ex.imagem_loop_url && (
                           <Badge variant="outline" className="text-[10px] border-primary/50 text-primary">LOOP</Badge>
+                        )}
+                        {!ex.video_embed && (
+                          <Badge variant="outline" className="text-[10px] border-destructive/50 text-destructive">SEM VÍDEO</Badge>
+                        )}
+                        {!ex.imagem_url && !ex.imagem_loop_url && (
+                          <Badge variant="outline" className="text-[10px] border-destructive/50 text-destructive">SEM IMAGEM</Badge>
                         )}
                         {ex.imagem_url && !isInternalUrl(ex.imagem_url) && (
                           <Badge variant="outline" className="text-[10px] border-amber-500/50 text-amber-500">
@@ -773,96 +816,97 @@ const Exercicios: React.FC = () => {
                   className="hidden"
                   onChange={handleVideoFileSelect}
                 />
-                <div className="flex gap-3 items-start rounded-xl border border-border bg-secondary/30 p-3">
-                  <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-lg border bg-muted flex items-center justify-center">
-                    {form.imagem_loop_url && /\.(mp4|webm|m4v|mov)(\?|$)/i.test(form.imagem_loop_url) ? (
-                      <video src={form.imagem_loop_url} className="h-full w-full object-cover" muted loop autoPlay playsInline />
-                    ) : (form.imagem_loop_url || previewUrl) ? (
-                      <img
-                        src={form.imagem_loop_url || previewUrl}
-                        alt="Imagem do exercício"
-                        className="h-full w-full object-cover"
-                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                      />
-                    ) : (
-                      <ImageIcon className="h-7 w-7 text-muted-foreground" />
-                    )}
-                    {form.imagem_loop_url && (
-                      <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">LOOP</span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0 space-y-2">
-                    <p className="text-xs text-muted-foreground">
-                      {form.video_embed
-                        ? 'Vídeo enviado. Corte, escolha o quadro da imagem e o loop no editor.'
-                        : 'Envie o vídeo da execução: o editor abre para cortar e escolher o quadro da imagem.'}
+                {/* "Gravar": abre a câmera traseira do celular direto (no computador vira escolher arquivo). */}
+                <input
+                  ref={videoCameraRef}
+                  type="file"
+                  accept="video/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleVideoFileSelect}
+                />
+                {videoUploading && (
+                  <div className="space-y-1" role="status">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando vídeo {videoProgress}% — pode salvar, ele entra sozinho
                     </p>
-                    {videoUploading && (
-                      <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando vídeo {videoProgress}%
-                      </p>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {form.video_embed ? (
-                        <Button
+                    <div className="h-1.5 overflow-hidden rounded-full bg-secondary"><div className="h-full bg-primary transition-[width]" style={{ width: `${videoProgress}%` }} /></div>
+                  </div>
+                )}
+                {!form.video_embed && !videoUploading ? (
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 p-5 text-center">
+                    <Video className="h-8 w-8 text-primary" />
+                    <div>
+                      <p className="font-semibold">Adicionar vídeo</p>
+                      <p className="text-xs text-muted-foreground">O editor abre para cortar e escolher o quadro da imagem.</p>
+                    </div>
+                    <div className="grid w-full grid-cols-2 gap-2">
+                      <Button type="button" className="min-h-11 gap-2" onClick={() => videoCameraRef.current?.click()}>
+                        <Video className="h-4 w-4" /> Gravar
+                      </Button>
+                      <Button type="button" variant="outline" className="min-h-11 gap-2" onClick={() => videoFileRef.current?.click()}>
+                        <Upload className="h-4 w-4" /> Galeria
+                      </Button>
+                    </div>
+                    <Button type="button" variant="ghost" size="sm" className="min-h-11 gap-2" onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })}>
+                      <Layers className="h-4 w-4" /> Juntar 2–4 vídeos
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      {([
+                        { key: 'img', label: 'Imagem', url: previewUrl, empty: 'Escolha o quadro no editor' },
+                        { key: 'loop', label: 'Loop', url: form.imagem_loop_url, empty: 'Sem loop' },
+                      ] as const).map((t) => (
+                        <button
+                          key={t.key}
                           type="button"
-                          size="sm"
-                          className="gap-2 min-h-11"
                           onClick={() => openMediaEditor({ id: editing?.id ?? null, nome: form.nome, video_embed: form.video_embed, imagem_loop_url: form.imagem_loop_url || null })}
+                          disabled={!form.video_embed}
+                          className="rounded-xl border border-border bg-secondary/30 p-2 text-left transition hover:border-primary/60 disabled:opacity-70"
+                          aria-label={`${t.label}: abrir editor`}
                         >
-                          <Crop className="h-4 w-4" />
-                          Editar mídia
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="gap-2 min-h-11"
-                          onClick={() => videoFileRef.current?.click()}
-                          disabled={videoUploading}
-                        >
-                          <Video className="h-4 w-4" />
-                          Adicionar vídeo
-                        </Button>
-                      )}
+                          <div className="relative flex h-28 items-center justify-center overflow-hidden rounded-lg bg-muted">
+                            {t.url && /\.(mp4|webm|m4v|mov)(\?|$)|\/downloads\//i.test(t.url) ? (
+                              <video src={t.url} className="h-full w-full object-cover" muted loop autoPlay playsInline />
+                            ) : t.url ? (
+                              <img src={t.url} alt={t.label} className="h-full w-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                            ) : (
+                              <span className="px-2 text-center text-xs text-muted-foreground">{t.empty}</span>
+                            )}
+                            <span className="absolute left-1.5 top-1.5 rounded bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{t.label.toUpperCase()}</span>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       <Button
                         type="button"
-                        size="sm"
-                        variant="outline"
-                        className="gap-2 min-h-11"
-                        onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })}
-                        disabled={videoUploading}
+                        className="min-h-11 gap-2"
+                        disabled={!form.video_embed}
+                        onClick={() => openMediaEditor({ id: editing?.id ?? null, nome: form.nome, video_embed: form.video_embed, imagem_loop_url: form.imagem_loop_url || null })}
                       >
-                        <Layers className="h-4 w-4" />
-                        Juntar vídeos
+                        <Crop className="h-4 w-4" /> Editar
                       </Button>
-                      {form.video_embed && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="gap-2 min-h-11"
-                          onClick={() => videoFileRef.current?.click()}
-                          disabled={videoUploading}
-                        >
-                          <Upload className="h-4 w-4" />
-                          Trocar vídeo
-                        </Button>
-                      )}
-                      {(form.video_embed || form.imagem_loop_url || previewUrl) && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-11 text-destructive hover:text-destructive"
-                          onClick={() => setForm((f) => ({ ...f, video_embed: '', imagem_loop_url: '', imagem_url: '' }))}
-                        >
-                          <X className="h-4 w-4" /> Remover
-                        </Button>
-                      )}
+                      <Button type="button" variant="outline" className="min-h-11 gap-2" onClick={() => videoFileRef.current?.click()} disabled={videoUploading}>
+                        <Upload className="h-4 w-4" /> Trocar
+                      </Button>
+                      <Button type="button" variant="outline" className="min-h-11 gap-2" onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })} disabled={videoUploading}>
+                        <Layers className="h-4 w-4" /> Juntar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11 text-destructive hover:text-destructive"
+                        disabled={videoUploading}
+                        onClick={() => setForm((f) => ({ ...f, video_embed: '', imagem_loop_url: '', imagem_url: '' }))}
+                      >
+                        <X className="h-4 w-4" /> Remover
+                      </Button>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
 
               <div>
@@ -903,9 +947,9 @@ const Exercicios: React.FC = () => {
               <Button variant="outline" onClick={closeDialog}>Cancelar</Button>
               <Button
                 onClick={() => saveMutation.mutate()}
-                disabled={saveMutation.isPending || uploading || migrating || videoUploading}
+                disabled={saveMutation.isPending || uploading || migrating}
               >
-                {saveMutation.isPending ? 'Salvando...' : 'Salvar'}
+                {saveMutation.isPending ? 'Salvando...' : videoUploading ? 'Salvar (vídeo segue enviando)' : 'Salvar'}
               </Button>
             </DialogFooter>
           </DialogContent>

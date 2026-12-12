@@ -649,8 +649,31 @@ function EditorBody({ source, exerciseId, exerciseName, loopUrl, streamId, video
   const failed = steps ? failedStep(steps) : null;
   const iconBtn = 'flex h-11 w-11 items-center justify-center rounded-lg border border-[#2B2F37] bg-[#111318] text-white hover:border-white/40 disabled:opacity-40';
 
+  // Etapas no topo: o que já foi feito e o que falta (só leitura; o fluxo continua o mesmo).
+  const flow: { key: string; label: string; state: 'done' | 'now' | 'todo' }[] = (() => {
+    const sent = !!sid && !videoUploading;
+    const cutDone = cutActive;
+    const coverDone = cover != null;
+    const order = [
+      { key: 'send', label: videoUploading ? 'Enviando' : 'Enviar', done: sent },
+      { key: 'cut', label: 'Cortar', done: cutDone },
+      { key: 'cover', label: 'Quadro', done: coverDone },
+      { key: 'save', label: 'Finalizar', done: false },
+    ];
+    const firstTodo = order.findIndex((o, i) => !o.done && i > 0);
+    return order.map((o, i) => ({ key: o.key, label: o.label, state: o.done ? 'done' : i === (firstTodo < 0 ? 3 : firstTodo) ? 'now' : 'todo' }));
+  })();
+
   return (
     <div className="relative grid min-w-0 grid-cols-[minmax(0,1fr)] gap-0 md:grid-cols-[minmax(0,1fr)_360px]">
+      <ol className="grid grid-cols-4 gap-1.5 border-b border-[#23262D] px-4 py-2.5 md:col-span-2 md:px-6" data-testid="media-flow-steps" aria-label="Etapas">
+        {flow.map((f) => (
+          <li key={f.key} data-state={f.state} className={`text-center text-[11px] ${f.state === 'now' ? 'font-bold text-white' : 'text-white/55'}`}>
+            <span className="mb-1 block h-1.5 rounded-full" style={{ background: f.state === 'done' ? '#3ECF74' : f.state === 'now' ? YELLOW : '#2B2F37' }} />
+            {f.state === 'done' ? '✓ ' : ''}{f.label}
+          </li>
+        ))}
+      </ol>
       {steps && (
         <div className="absolute inset-0 z-30 bg-[#0B0D10] p-5 md:p-8" data-testid="finalize-progress" aria-live="polite">
           <div className="mx-auto max-w-md space-y-5">
