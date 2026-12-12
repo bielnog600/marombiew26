@@ -763,159 +763,106 @@ const Exercicios: React.FC = () => {
                 />
               )}
 
-              {/* Imagem */}
-              <div className="space-y-2">
-                <Label>Imagem</Label>
-                <div className="flex gap-3 items-start">
-                  <div className="h-24 w-24 rounded-lg border bg-muted flex items-center justify-center overflow-hidden shrink-0">
-                    {previewUrl ? (
+              {/* Mídia: um caminho só — enviar o vídeo abre o editor (cortar, escolher o quadro da imagem e o loop). */}
+              <div className="space-y-2" data-testid="exercise-media-block">
+                <Label>Mídia do exercício</Label>
+                <input
+                  ref={videoFileRef}
+                  type="file"
+                  accept="video/*,video/mp4,video/quicktime,.mov,.mp4,.m4v,.webm"
+                  className="hidden"
+                  onChange={handleVideoFileSelect}
+                />
+                <div className="flex gap-3 items-start rounded-xl border border-border bg-secondary/30 p-3">
+                  <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-lg border bg-muted flex items-center justify-center">
+                    {form.imagem_loop_url && /\.(mp4|webm|m4v|mov)(\?|$)/i.test(form.imagem_loop_url) ? (
+                      <video src={form.imagem_loop_url} className="h-full w-full object-cover" muted loop autoPlay playsInline />
+                    ) : (form.imagem_loop_url || previewUrl) ? (
                       <img
-                        src={previewUrl}
-                        alt="Preview"
+                        src={form.imagem_loop_url || previewUrl}
+                        alt="Imagem do exercício"
                         className="h-full w-full object-cover"
                         onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                       />
                     ) : (
-                      <ImageIcon className="h-8 w-8 text-muted-foreground" />
+                      <ImageIcon className="h-7 w-7 text-muted-foreground" />
+                    )}
+                    {form.imagem_loop_url && (
+                      <span className="absolute left-1 top-1 rounded bg-primary px-1 text-[9px] font-bold text-primary-foreground">LOOP</span>
                     )}
                   </div>
-                  <div className="flex-1 space-y-2">
-                    <input
-                      ref={fileRef}
-                      type="file"
-                      accept="image/jpeg,image/jpg,image/png,image/webp"
-                      className="hidden"
-                      onChange={handleFileSelect}
-                    />
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      {form.video_embed
+                        ? 'Vídeo enviado. Corte, escolha o quadro da imagem e o loop no editor.'
+                        : 'Envie o vídeo da execução: o editor abre para cortar e escolher o quadro da imagem.'}
+                    </p>
+                    {videoUploading && (
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-primary">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> Enviando vídeo {videoProgress}%
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
+                      {form.video_embed ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="gap-2 min-h-11"
+                          onClick={() => openMediaEditor({ id: editing?.id ?? null, nome: form.nome, video_embed: form.video_embed, imagem_loop_url: form.imagem_loop_url || null })}
+                        >
+                          <Crop className="h-4 w-4" />
+                          Editar mídia
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="gap-2 min-h-11"
+                          onClick={() => videoFileRef.current?.click()}
+                          disabled={videoUploading}
+                        >
+                          <Video className="h-4 w-4" />
+                          Adicionar vídeo
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => fileRef.current?.click()}
-                        disabled={uploading}
+                        className="gap-2 min-h-11"
+                        onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })}
+                        disabled={videoUploading}
                       >
-                        {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                        {previewUrl ? 'Substituir' : 'Enviar imagem'}
+                        <Layers className="h-4 w-4" />
+                        Juntar vídeos
                       </Button>
-                      {previewUrl && (
+                      {form.video_embed && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="gap-2 min-h-11"
+                          onClick={() => videoFileRef.current?.click()}
+                          disabled={videoUploading}
+                        >
+                          <Upload className="h-4 w-4" />
+                          Trocar vídeo
+                        </Button>
+                      )}
+                      {(form.video_embed || form.imagem_loop_url || previewUrl) && (
                         <Button
                           type="button"
                           size="sm"
                           variant="ghost"
-                          onClick={handleRemoveImage}
-                          className="text-destructive hover:text-destructive"
+                          className="min-h-11 text-destructive hover:text-destructive"
+                          onClick={() => setForm((f) => ({ ...f, video_embed: '', imagem_loop_url: '', imagem_url: '' }))}
                         >
                           <X className="h-4 w-4" /> Remover
                         </Button>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground">JPG, PNG ou WEBP — até 5MB.</p>
                   </div>
                 </div>
-
-                <div className="space-y-1.5 pt-1">
-                  <Label htmlFor="imagem_url" className="text-xs text-muted-foreground">
-                    Ou cole uma URL (será migrada para o storage do projeto)
-                  </Label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="imagem_url"
-                      value={form.imagem_url}
-                      onChange={(e) => setForm((f) => ({ ...f, imagem_url: e.target.value }))}
-                      placeholder="https://..."
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleMigrateUrl}
-                      disabled={migrating || !previewIsExternal}
-                      title={previewIsExternal ? 'Baixar e salvar no storage' : 'URL já está no storage'}
-                    >
-                      {migrating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                      Migrar
-                    </Button>
-                  </div>
-                  {previewIsExternal && (
-                    <p className="text-xs text-amber-500">
-                      ⚠️ URL externa — clique em "Migrar" para hospedar no storage do projeto.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="video">Vídeo (embed/iframe ou URL)</Label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    ref={videoFileRef}
-                    type="file"
-                    accept="video/*,video/mp4,video/quicktime,.mov,.mp4,.m4v,.webm"
-                    className="hidden"
-                    onChange={handleVideoFileSelect}
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => videoFileRef.current?.click()}
-                    disabled={videoUploading}
-                    className="gap-2"
-                  >
-                    {videoUploading ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Enviando {videoProgress}%
-                      </>
-                    ) : (
-                      <>
-                        <Video className="h-4 w-4" />
-                        Enviar vídeo (Cloudflare)
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="gap-2"
-                    onClick={() => openMediaEditor({ id: editing?.id ?? null, nome: form.nome, video_embed: form.video_embed, imagem_loop_url: form.imagem_loop_url || null })}
-                  >
-                    <Crop className="h-4 w-4" />
-                    Editar mídia
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="gap-2"
-                    onClick={() => setMerge({ exerciseId: editing?.id ?? null, nome: form.nome })}
-                  >
-                    <Layers className="h-4 w-4" />
-                    Juntar vídeos
-                  </Button>
-                  {form.video_embed && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setForm((f) => ({ ...f, video_embed: '' }))}
-                      className="text-destructive hover:text-destructive"
-                    >
-                      <X className="h-4 w-4" /> Remover
-                    </Button>
-                  )}
-                </div>
-                <Textarea
-                  id="video"
-                  value={form.video_embed}
-                  onChange={(e) => setForm((f) => ({ ...f, video_embed: e.target.value }))}
-                  placeholder="<iframe ...></iframe> ou URL"
-                  rows={3}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Faça upload direto pro Cloudflare Stream ou cole um embed/URL manualmente. MP4 até 500MB.
-                </p>
               </div>
 
               <div>
