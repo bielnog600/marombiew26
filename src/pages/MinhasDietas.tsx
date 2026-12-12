@@ -1081,6 +1081,13 @@ const MinhasDietas = () => {
     setWeighTarget(target);
   }, [ensureCanRegister, weighedIndexes]);
 
+  /** Refeição já registrada: "Adicionar" entra direto na pesagem incremental (soma ao registro, não refaz). */
+  const openAddWeighed = useCallback((meal: number) => {
+    if (!ensureCanRegister()) return;
+    if (!latestLogs.get(weighLogKey(selectedDate, meal))) return;
+    setWeighTarget({ meal, add: true });
+  }, [ensureCanRegister, latestLogs, selectedDate]);
+
   /** "Editar pesagem": abre a pesagem salva do dia já no resumo editável (sem refazer as fotos). */
   const openEditWeigh = useCallback((meal: number) => {
     if (!ensureCanRegister()) return;
@@ -1745,6 +1752,7 @@ const MinhasDietas = () => {
                   onWeigh={premiumScale ? () => openWeigh({ meal: i }) : undefined}
                   onWeighFood={premiumScale ? (food) => openWeigh({ meal: i, food }) : undefined}
                   onEditWeigh={premiumScale && weighedIndexes.includes(i) ? () => openEditWeigh(i) : undefined}
+                  onAddWeighed={premiumScale && weighedIndexes.includes(i) ? () => openAddWeighed(i) : undefined}
                   onEditWeighedFood={weighedIndexes.includes(i) ? (food) => openDayFoodEdit(i, food as any) : undefined}
                   onRemoveWeighedFood={weighedIndexes.includes(i) ? (food) => { void changeWeighedFood(i, food, 'Alimento removido'); } : undefined}
                   onMoveWeighedFood={weighedIndexes.includes(i) ? (food, target) => { void moveWeighedFood(i, food, target); } : undefined}

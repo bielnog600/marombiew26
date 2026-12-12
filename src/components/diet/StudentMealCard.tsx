@@ -93,6 +93,8 @@ interface StudentMealCardProps {
   weighed?: boolean;
   /** Refeição pesada: abre o resumo editável da pesagem salva. */
   onEditWeigh?: () => void;
+  /** Refeição registrada (pesada ou escaneada): adicionar mais um alimento sem refazer a refeição. */
+  onAddWeighed?: () => void;
   /** Refeição registrada: tocar num alimento abre o painel (trocar, gramas, Não comi/Comi sem pesar, apagar). */
   onEditWeighedFood?: (food: ParsedFood) => void;
   /** Refeição pesada: remover um alimento registrado (vira "Não comeu" quando era do plano). */
@@ -136,6 +138,7 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
   displayText,
   weighed,
   onEditWeigh,
+  onAddWeighed,
   onEditWeighedFood,
   onRemoveWeighedFood,
   onMoveWeighedFood,
@@ -460,6 +463,17 @@ const StudentMealCard: React.FC<StudentMealCardProps> = ({
                   {adjustMode ? 'Concluir' : 'Ajustar'}
                 </button>
                 </>)}
+                {weighed && onAddWeighed && (
+                  <button
+                    type="button"
+                    onClick={onAddWeighed}
+                    data-testid="meal-add-weighed"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Adicionar
+                  </button>
+                )}
                 {weighed && onEditWeigh && (
                   <button
                     type="button"
