@@ -66,6 +66,10 @@ export class AngleRuleCounter implements LiveRepCounter {
   private still = new AngleRest();
   private aux: Record<string, AuxRange> = {};
   private nearExtremeAt: number | null = null;
+  /** Posição de repouso antes da rep (maior sinal fora da rep), para estimar o tempo do movimento inteiro. */
+  private restTop = -Infinity;
+  /** Medidas auxiliares no ponto de repouso (ex.: altura do quadril sentado antes de estender). */
+  private restAux: Record<string, number> = {};
   private depthLevel: DepthLevel;
 
   constructor(readonly spec: AngleRuleSpec, level: unknown = DEFAULT_DEPTH_LEVEL) {
@@ -82,7 +86,7 @@ export class AngleRuleCounter implements LiveRepCounter {
   /** Na posição inicial ou parado em qualquer posição por 1 s (fim automático). */
   get resting() { return !this.hold.active && (this.cycle.atTop || this.still.resting); }
 
-  reset() { this.cycle.reset(); this.reps.length = 0; this.hold.clear(); this.still.reset(); this.aux = {}; this.nearExtremeAt = null; }
+  reset() { this.cycle.reset(); this.reps.length = 0; this.hold.clear(); this.still.reset(); this.aux = {}; this.nearExtremeAt = null; this.restTop = -Infinity; this.restAux = {}; }
   abortRep() { this.cycle.abort(); this.hold.clear(); this.aux = {}; this.nearExtremeAt = null; }
   waitForStanding() { this.abortRep(); }
   measureSide(lms: Landmark[]): Side { return this.spec.measureSide(lms); }
@@ -98,16 +102,21 @@ export class AngleRuleCounter implements LiveRepCounter {
     const s = this.sign * f.signal;
     const now = t ?? null;
     this.still.push(f.signal, now);
+    const values = f.aux ?? {};
+    if (!this.cycle.inRep && s >= this.restTop) { this.restTop = s; this.restAux = values; }
     const ev = this.cycle.step(s, t);
     let out: AngleRep | null = null;
     if (this.hold.active) {
       this.hold.track(s);
       if (ev === 'start' || this.hold.shouldClose(s, now)) out = this.flush();
     }
-    const values = f.aux ?? {};
     if (ev === 'start') {
       this.aux = {};
-      for (const [k, v] of Object.entries(values)) this.aux[k] = { start: v, min: v, max: v, atExtreme: v };
+      for (const [k, v] of Object.entries(values)) {
+        // "start" = posição de repouso antes da rep (o cruzamento do limite já é no meio do movimento).
+        const r0 = this.restAux[k] ?? v;
+        this.aux[k] = { start: r0, min: Math.min(r0, v), max: Math.max(r0, v), atExtreme: v };
+      }
       this.nearExtremeAt = now;
     } else if (this.cycle.inRep) {
       for (const [k, v] of Object.entries(values)) {
@@ -121,16 +130,31 @@ export class AngleRuleCounter implements LiveRepCounter {
     if (ev === 'end') {
       const pending: Pending = {
         extreme: this.sign * this.cycle.minAngle,
-        first: this.cycle.descentSeconds(),
-        ret: now != null && this.nearExtremeAt != null && now >= this.nearExtremeAt ? Math.round((now - this.nearExtremeAt) / 10) / 100 : null,
+        first: scaleSeconds(this.cycle.descentSeconds(), this.fullRangeFactor()),
+        ret: now != null && this.nearExtremeAt != null && now >= this.nearExtremeAt
+          ? scaleSeconds((now - this.nearExtremeAt) / 1000, this.fullRangeFactor()) : null,
         aux: this.aux,
       };
       this.cycle.finish();
+      this.restTop = -Infinity;
+      this.restAux = {};
       this.aux = {};
       if (this.spec.lockout) this.hold.open(pending, s, now);
       else out = this.build(pending, null);
     }
     return out;
+  }
+
+  /**
+   * Os tempos são medidos só entre o limite de fim e o extremo (a parte que o ciclo enxerga);
+   * aqui viram o tempo do movimento inteiro, do repouso até o extremo, na mesma velocidade.
+   */
+  private fullRangeFactor(): number {
+    const min = this.cycle.minAngle;
+    const seen = this.sign * this.spec.end - min;
+    const full = this.restTop - min;
+    if (!Number.isFinite(full) || !(seen > 0) || full <= seen) return 1;
+    return Math.min(3, full / seen);
   }
 
   private verdict(ctx: AngleRepContext): AngleVerdict {
@@ -173,6 +197,9 @@ export class AngleRuleCounter implements LiveRepCounter {
     return rep;
   }
 }
+
+const scaleSeconds = (seconds: number | null, factor: number): number | null =>
+  seconds == null ? null : Math.round(seconds * factor * 100) / 100;
 
 /** Variação de uma medida auxiliar na rep (0 quando não medida). */
 export const auxSpan = (ctx: AngleRepContext, key: string): number => {

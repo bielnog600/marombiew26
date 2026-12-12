@@ -86,7 +86,7 @@ describe('contar com câmera — falas com os áudios do Fabiew', () => {
   it('as falas do contador aparecem na tela de voz do admin, sem mudar as da Correção ao vivo', () => {
     const contador = VOICE_CATALOG.filter((p) => p.category === 'contador');
     expect(contador.map((p) => p.key).sort()).toEqual(REP_VOICE_PHRASES.map((p) => p.key).sort());
-    expect(contador.find((p) => p.key === 'contador_faltam_duas')?.voiceText).toBe('Faltam duas');
+    expect(contador.find((p) => p.key === 'contador_faltam_duas')?.voiceText).toBe('Faltam duas, vai!');
     // Textos do contador não entram na busca por texto da Correção ao vivo.
     expect(phraseKeyForText('Descansa')).toBeNull();
     expect(phraseKeyForText('Pode começar')).toBe('pode_comecar');

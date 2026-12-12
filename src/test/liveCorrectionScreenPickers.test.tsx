@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: null }) }) }), insert: () => Promise.resolve({ error: null }) }) },
 }));
 
 import LiveCorrectionScreen from '@/components/liveCorrection/LiveCorrectionScreen';
+import { EXERCISE_RULE_ORDER } from '@/lib/liveCorrection/exercises';
 
 describe('Correção ao vivo — tela inicial por exercício', () => {
   it('teste do admin: seletor de exercício; búlgaro pede perna da frente e o banco', () => {
@@ -68,10 +69,12 @@ describe('Correção ao vivo — tela inicial por exercício', () => {
     expect(screen.getByText(/aparecer de frente, parado/)).toBeInTheDocument();
   });
 
-  it('teste do admin lista os 15 exercícios (11 anteriores + hack, supino vertical e os dois sumôs)', () => {
+  it('teste do admin lista um botão por regra (inclui hack, supino vertical, sumôs e as regras novas)', () => {
     render(<LiveCorrectionScreen studentId="u1" exerciseName="x" exercisePicker onClose={() => undefined} />);
-    expect(screen.getAllByRole('radio', { name: /Agachamento|Stiff|Búlgaro|Elevação|Rosca|Tríceps|Desenvolvimento|Supino|Leg press|Prancha|Hack|Sumô/ })).toHaveLength(15);
-    for (const name of ['Hack machine', 'Supino vertical', 'Agachamento sumô', 'Sumô terra']) expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    expect(within(screen.getByRole('radiogroup', { name: 'Exercício' })).getAllByRole('radio')).toHaveLength(EXERCISE_RULE_ORDER.length);
+    for (const name of ['Hack machine', 'Supino vertical', 'Agachamento sumô', 'Sumô terra', 'Cadeira extensora', 'Remada', 'Puxada']) {
+      expect(screen.getByRole('radio', { name })).toBeInTheDocument();
+    }
   });
 
   it('hack e sumô: instrução de câmera própria', () => {

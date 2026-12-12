@@ -44,7 +44,8 @@ const forcePortraitOrientation = () => {
     } catch {}
 
     try {
-      await screen.orientation?.lock?.("portrait");
+      // lock() existe no navegador, mas falta na tipagem do TS.
+      await (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> })?.lock?.("portrait");
     } catch {}
   };
 
