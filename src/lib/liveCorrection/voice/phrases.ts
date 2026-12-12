@@ -78,6 +78,33 @@ const VOICE_TEXT_OVERRIDES: Record<string, string> = {
   [START_MESSAGE]: 'Pode começar!',
   [AUTO_FINISH_MESSAGE]: 'Fechou a série!',
   [PLANK_FINISH_MESSAGE]: 'Fechou!',
+  // Correções novas: texto falado em tom de personal no ginásio (a tela continua curta).
+  'Controla a subida': 'Calma na subida, controla.',
+  'Controla a volta': 'Calma na volta… controla.',
+  'Costas no encosto': 'Encosta as costas aí.',
+  'Desce o peito': 'Desce o peito, vai!',
+  'Dobra mais o joelho': 'Dobra mais esse joelho!',
+  'Dobra um pouco mais': 'Mais um pouco… dobra!',
+  'Encaixa o quadril em cima': 'Sobe e encaixa o quadril!',
+  'Estica o joelho todo': 'Estica o joelho todo lá em cima!',
+  'Estica tudo embaixo': 'Estica tudo embaixo!',
+  'Estica um pouco mais': 'Estica mais um pouco…',
+  'Joelho pra fora': 'Opa, joelho pra fora!',
+  'Mantém a inclinação': 'Segura essa inclinação, não sobe o tronco.',
+  'Não trava o cotovelo': 'Não trava o cotovelo, deixa leve.',
+  'Peito no apoio': 'Peito colado no apoio!',
+  'Puxa até o cotovelo passar do tronco': 'Puxa! Leva o cotovelo pra trás do corpo.',
+  'Puxa até o queixo': 'Puxa até o queixo!',
+  'Puxa os dois iguais': 'Puxa os dois juntos, iguais.',
+  'Puxa um pouco mais': 'Puxa mais um pouco… isso!',
+  'Volta mais': 'Volta mais, abre o peito.',
+  'Volta um pouco mais': 'Volta mais um pouco…',
+  // Contar com câmera (as que tocam sozinhas; "Série", números e tempos seguem secos para emendar).
+  'Passou da metade': 'Passou da metade, segue!',
+  'Faltam duas': 'Faltam duas, vai!',
+  'Última': 'Última! Capricha.',
+  'Ficando lento': 'Ficando lento… força!',
+  'Exercício concluído': 'Exercício concluído, boa!',
 };
 
 export function buildVoiceCatalog(): VoicePhrase[] {
