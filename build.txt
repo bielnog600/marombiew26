@@ -1,0 +1,253 @@
+[36mvite v5.4.19 [32mbuilding for production...[36m[39m
+transforming...
+Browserslist: browsers data (caniuse-lite) is 10 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+[1m[33mwarn[39m[22m - The class `duration-[250ms]` is ambiguous and matches multiple utilities.
+[1m[33mwarn[39m[22m - If this is content and not a class, replace it with `duration-&lsqb;250ms&rsqb;` to silence this warning.
+[32m✓[39m 5814 modules transformed.
+rendering chunks...
+[1m[33m[plugin:vite:reporter][39m[22m [33m[plugin vite:reporter] 
+(!) /home/runner/work/marombiew26/marombiew26/src/lib/offlineQueue.ts is dynamically imported by /home/runner/work/marombiew26/marombiew26/src/components/training/DuoTrainerLogSheet.tsx, /home/runner/work/marombiew26/marombiew26/src/components/training/DuoTrainerLogSheet.tsx, /home/runner/work/marombiew26/marombiew26/src/components/training/TrainerLogSheet.tsx, /home/runner/work/marombiew26/marombiew26/src/components/training/TrainerLogSheet.tsx, /home/runner/work/marombiew26/marombiew26/src/components/training/TrainerLogSheet.tsx but also statically imported by /home/runner/work/marombiew26/marombiew26/src/components/home/StudentWeightCard.tsx, /home/runner/work/marombiew26/marombiew26/src/hooks/useActiveWorkoutSession.ts, /home/runner/work/marombiew26/marombiew26/src/hooks/useDailyTracking.ts, /home/runner/work/marombiew26/marombiew26/src/hooks/useOnlineStatus.ts, /home/runner/work/marombiew26/marombiew26/src/lib/cardioSessionApi.ts, /home/runner/work/marombiew26/marombiew26/src/lib/tabataSessionApi.ts, /home/runner/work/marombiew26/marombiew26/src/pages/TreinoExecucao.tsx, dynamic import will not move module into another chunk.
+[39m
+computing gzip size...
+[2mdist/[22m[32mapp-version.json                                    [39m[1m[2m    0.03 kB[22m[1m[22m[2m │ gzip:   0.05 kB[22m
+[2mdist/[22m[32mmanifest.webmanifest                                [39m[1m[2m    0.44 kB[22m[1m[22m
+[2mdist/[22m[2massets/[22m[32mmeasure.worker-qUqsRdVP.js                   [39m[1m[2m    3.57 kB[22m[1m[22m
+[2mdist/[22m[32mindex.html                                          [39m[1m[2m    8.67 kB[22m[1m[22m[2m │ gzip:   3.26 kB[22m
+[2mdist/[22m[2massets/[22m[32mworkout-hero-DNz88w3Y.jpg                    [39m[1m[2m   37.97 kB[22m[1m[22m
+[2mdist/[22m[2massets/[22m[32mcardio-hero-BcmSGg3m.jpg                     [39m[1m[2m   52.80 kB[22m[1m[22m
+[2mdist/[22m[2massets/[22m[32mlogo_marombiew-DfK3qRc4.png                  [39m[1m[2m  356.35 kB[22m[1m[22m
+[2mdist/[22m[2massets/[22m[35mYearRecapStories-D_PCuOdn.css                [39m[1m[2m   10.21 kB[22m[1m[22m[2m │ gzip:   2.89 kB[22m
+[2mdist/[22m[2massets/[22m[35mindex-DqxqNT85.css                           [39m[1m[2m  157.47 kB[22m[1m[22m[2m │ gzip:  27.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mmetadataVocabularies-DaluEHb0.js             [39m[1m[2m    0.03 kB[22m[1m[22m[2m │ gzip:   0.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mlogo_marombiew--JrSs9JG.js                   [39m[1m[2m    0.06 kB[22m[1m[22m[2m │ gzip:   0.08 kB[22m
+[2mdist/[22m[2massets/[22m[36msubDays-QdmPL2gu.js                          [39m[1m[2m    0.09 kB[22m[1m[22m[2m │ gzip:   0.10 kB[22m
+[2mdist/[22m[2massets/[22m[36maddWeeks-OEckdcj4.js                         [39m[1m[2m    0.10 kB[22m[1m[22m[2m │ gzip:   0.12 kB[22m
+[2mdist/[22m[2massets/[22m[36msaveError-Dj83_pva.js                        [39m[1m[2m    0.15 kB[22m[1m[22m[2m │ gzip:   0.15 kB[22m
+[2mdist/[22m[2massets/[22m[36maddDays-BS6jIits.js                          [39m[1m[2m    0.15 kB[22m[1m[22m[2m │ gzip:   0.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mdifferenceInCalendarMonths-Bzw-4E39.js       [39m[1m[2m    0.17 kB[22m[1m[22m[2m │ gzip:   0.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mendOfMonth-BeY6KSxe.js                       [39m[1m[2m    0.17 kB[22m[1m[22m[2m │ gzip:   0.16 kB[22m
+[2mdist/[22m[2massets/[22m[36meachDayOfInterval-DBzTf4we.js                [39m[1m[2m    0.27 kB[22m[1m[22m[2m │ gzip:   0.21 kB[22m
+[2mdist/[22m[2massets/[22m[36mendOfDay-CT9OIurT.js                         [39m[1m[2m    0.29 kB[22m[1m[22m[2m │ gzip:   0.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-BDOS3mRE.js                           [39m[1m[2m    0.29 kB[22m[1m[22m[2m │ gzip:   0.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mchevron-left-jUtTTMcx.js                     [39m[1m[2m    0.30 kB[22m[1m[22m[2m │ gzip:   0.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mcurrentCyclePlans-CAtu_bXt.js                [39m[1m[2m    0.31 kB[22m[1m[22m[2m │ gzip:   0.23 kB[22m
+[2mdist/[22m[2massets/[22m[36msquare-BY6cUXQc.js                           [39m[1m[2m    0.32 kB[22m[1m[22m[2m │ gzip:   0.26 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-check-B3seS-s7.js                     [39m[1m[2m    0.34 kB[22m[1m[22m[2m │ gzip:   0.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mmessage-square-Bvn2vv0k.js                   [39m[1m[2m    0.35 kB[22m[1m[22m[2m │ gzip:   0.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mclock-CLcnuWko.js                            [39m[1m[2m    0.35 kB[22m[1m[22m[2m │ gzip:   0.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-check-big-DU-xar_4.js                 [39m[1m[2m    0.36 kB[22m[1m[22m[2m │ gzip:   0.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mskip-forward-DFYWSIKM.js                     [39m[1m[2m    0.37 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mrotate-ccw-D2Et1WDo.js                       [39m[1m[2m    0.37 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-x-byLMYtdN.js                         [39m[1m[2m    0.37 kB[22m[1m[22m[2m │ gzip:   0.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mundo-2-5QTmpvAY.js                           [39m[1m[2m    0.38 kB[22m[1m[22m[2m │ gzip:   0.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mdroplet-f4uWMSoA.js                          [39m[1m[2m    0.38 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mpause-jg-wB46s.js                            [39m[1m[2m    0.38 kB[22m[1m[22m[2m │ gzip:   0.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mAnimatedSection-Tu6QgB_d.js                  [39m[1m[2m    0.39 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mcopy-DK_xLNSY.js                             [39m[1m[2m    0.40 kB[22m[1m[22m[2m │ gzip:   0.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-help-D8egXznT.js                      [39m[1m[2m    0.40 kB[22m[1m[22m[2m │ gzip:   0.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mcamera-BFfELveX.js                           [39m[1m[2m    0.42 kB[22m[1m[22m[2m │ gzip:   0.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mcircle-alert-DcXLgT7J.js                     [39m[1m[2m    0.42 kB[22m[1m[22m[2m │ gzip:   0.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mchart-column-DJMgNGLh.js                     [39m[1m[2m    0.42 kB[22m[1m[22m[2m │ gzip:   0.30 kB[22m
+[2mdist/[22m[2massets/[22m[36muser-check-v8lABD3S.js                       [39m[1m[2m    0.42 kB[22m[1m[22m[2m │ gzip:   0.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mupload-D0NilPvR.js                           [39m[1m[2m    0.43 kB[22m[1m[22m[2m │ gzip:   0.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mprogress-C1W5H0YA.js                         [39m[1m[2m    0.43 kB[22m[1m[22m[2m │ gzip:   0.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mimage-DvNm24s2.js                            [39m[1m[2m    0.44 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mLevelBadge-mOr2Ov1l.js                       [39m[1m[2m    0.44 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mlightbulb-TokXhoX2.js                        [39m[1m[2m    0.46 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36msend-BQPuYwao.js                             [39m[1m[2m    0.46 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mfolder-open-BiGDacRI.js                      [39m[1m[2m    0.46 kB[22m[1m[22m[2m │ gzip:   0.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mmaximize-2-DHy6Av1k.js                       [39m[1m[2m    0.47 kB[22m[1m[22m[2m │ gzip:   0.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mfile-down-CmSPt6I9.js                        [39m[1m[2m    0.47 kB[22m[1m[22m[2m │ gzip:   0.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mclipboard-check-DBEvTy5T.js                  [39m[1m[2m    0.47 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mflask-conical-Co7tepz3.js                    [39m[1m[2m    0.48 kB[22m[1m[22m[2m │ gzip:   0.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mbell-off-Bm0kvcMC.js                         [39m[1m[2m    0.49 kB[22m[1m[22m[2m │ gzip:   0.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mheart-pulse-BUQSSKHX.js                      [39m[1m[2m    0.49 kB[22m[1m[22m[2m │ gzip:   0.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mshield-check-Crmf_n7p.js                     [39m[1m[2m    0.49 kB[22m[1m[22m[2m │ gzip:   0.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mfile-text-dr-KFE3v.js                        [39m[1m[2m    0.50 kB[22m[1m[22m[2m │ gzip:   0.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mshare-2-DvLJ7-pK.js                          [39m[1m[2m    0.52 kB[22m[1m[22m[2m │ gzip:   0.33 kB[22m
+[2mdist/[22m[2massets/[22m[36mswitch-camera-CUw2nlri.js                    [39m[1m[2m    0.53 kB[22m[1m[22m[2m │ gzip:   0.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mimage-plus-riyTKxnr.js                       [39m[1m[2m    0.53 kB[22m[1m[22m[2m │ gzip:   0.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mlayers-cO4uMYWG.js                           [39m[1m[2m    0.53 kB[22m[1m[22m[2m │ gzip:   0.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mfoodSearch-C20o98PS.js                       [39m[1m[2m    0.53 kB[22m[1m[22m[2m │ gzip:   0.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mdroplets-B0Y0h61L.js                         [39m[1m[2m    0.54 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mpackage-DMaQe-SV.js                          [39m[1m[2m    0.56 kB[22m[1m[22m[2m │ gzip:   0.36 kB[22m
+[2mdist/[22m[2massets/[22m[36mcalendar-range-DFNKPuT_.js                   [39m[1m[2m    0.58 kB[22m[1m[22m[2m │ gzip:   0.36 kB[22m
+[2mdist/[22m[2massets/[22m[36moctagon-alert-D0QSJ2W2.js                    [39m[1m[2m    0.60 kB[22m[1m[22m[2m │ gzip:   0.35 kB[22m
+[2mdist/[22m[2massets/[22m[36marrow-up-BYTO5VF1.js                         [39m[1m[2m    0.61 kB[22m[1m[22m[2m │ gzip:   0.31 kB[22m
+[2mdist/[22m[2massets/[22m[36mphone-Cvkue8X5.js                            [39m[1m[2m    0.62 kB[22m[1m[22m[2m │ gzip:   0.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mscan-eye-COEFZ5CP.js                         [39m[1m[2m    0.63 kB[22m[1m[22m[2m │ gzip:   0.38 kB[22m
+[2mdist/[22m[2massets/[22m[36mNotFound-Cp-V6b42.js                         [39m[1m[2m    0.63 kB[22m[1m[22m[2m │ gzip:   0.38 kB[22m
+[2mdist/[22m[2massets/[22m[36mstar-BISUeyjh.js                             [39m[1m[2m    0.64 kB[22m[1m[22m[2m │ gzip:   0.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mcake-B-b8L3GI.js                             [39m[1m[2m    0.66 kB[22m[1m[22m[2m │ gzip:   0.37 kB[22m
+[2mdist/[22m[2massets/[22m[36mXpStreakLines-BLXd7o8i.js                    [39m[1m[2m    0.66 kB[22m[1m[22m[2m │ gzip:   0.44 kB[22m
+[2mdist/[22m[2massets/[22m[36mcalculator-D1PmJrSq.js                       [39m[1m[2m    0.70 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mVideos-C-Zt4-xr.js                           [39m[1m[2m    0.71 kB[22m[1m[22m[2m │ gzip:   0.46 kB[22m
+[2mdist/[22m[2massets/[22m[36muser-round-Duu2QTrL.js                       [39m[1m[2m    0.74 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mbadge-DTbQh25Q.js                            [39m[1m[2m    0.74 kB[22m[1m[22m[2m │ gzip:   0.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mslider-xGN5bkC9.js                           [39m[1m[2m    0.75 kB[22m[1m[22m[2m │ gzip:   0.43 kB[22m
+[2mdist/[22m[2massets/[22m[36mpill-CL2wjLwj.js                             [39m[1m[2m    0.77 kB[22m[1m[22m[2m │ gzip:   0.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mendOfWeek-BVakEFNZ.js                        [39m[1m[2m    0.79 kB[22m[1m[22m[2m │ gzip:   0.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mscroll-area-D-n4d4BX.js                      [39m[1m[2m    0.81 kB[22m[1m[22m[2m │ gzip:   0.43 kB[22m
+[2mdist/[22m[2massets/[22m[36mswitch-DKDzMiP2.js                           [39m[1m[2m    0.81 kB[22m[1m[22m[2m │ gzip:   0.44 kB[22m
+[2mdist/[22m[2massets/[22m[36museXpStatus-xhnZvrQi.js                      [39m[1m[2m    0.87 kB[22m[1m[22m[2m │ gzip:   0.45 kB[22m
+[2mdist/[22m[2massets/[22m[36mweight-BWyGOaaN.js                           [39m[1m[2m    0.88 kB[22m[1m[22m[2m │ gzip:   0.43 kB[22m
+[2mdist/[22m[2massets/[22m[36mutensils-crossed-CxqIjT78.js                 [39m[1m[2m    0.94 kB[22m[1m[22m[2m │ gzip:   0.47 kB[22m
+[2mdist/[22m[2massets/[22m[36mgenerateWorkoutDayPDF-BRSUmYVX.js            [39m[1m[2m    0.96 kB[22m[1m[22m[2m │ gzip:   0.62 kB[22m
+[2mdist/[22m[2massets/[22m[36mfootprints-CwWwqCx8.js                       [39m[1m[2m    1.02 kB[22m[1m[22m[2m │ gzip:   0.50 kB[22m
+[2mdist/[22m[2massets/[22m[36mvolume-x-CXfCh12e.js                         [39m[1m[2m    1.07 kB[22m[1m[22m[2m │ gzip:   0.44 kB[22m
+[2mdist/[22m[2massets/[22m[36mCorrecaoAoVivoTeste-CcpCef5S.js              [39m[1m[2m    1.07 kB[22m[1m[22m[2m │ gzip:   0.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mweb-1JdS4fes.js                              [39m[1m[2m    1.09 kB[22m[1m[22m[2m │ gzip:   0.36 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabs-Cqb3BmCc.js                             [39m[1m[2m    1.11 kB[22m[1m[22m[2m │ gzip:   0.47 kB[22m
+[2mdist/[22m[2massets/[22m[36mdietDayTargets-BkRo4HNt.js                   [39m[1m[2m    1.28 kB[22m[1m[22m[2m │ gzip:   0.58 kB[22m
+[2mdist/[22m[2massets/[22m[36museCardioChoice-BExTLC68.js                  [39m[1m[2m    1.31 kB[22m[1m[22m[2m │ gzip:   0.75 kB[22m
+[2mdist/[22m[2massets/[22m[36mCanonicalFoodPickerDialog-hb2cq_Iu.js        [39m[1m[2m    1.35 kB[22m[1m[22m[2m │ gzip:   0.74 kB[22m
+[2mdist/[22m[2massets/[22m[36museMealBank-pXo0PPz4.js                      [39m[1m[2m    1.48 kB[22m[1m[22m[2m │ gzip:   0.76 kB[22m
+[2mdist/[22m[2massets/[22m[36mtable-BVpVSHt4.js                            [39m[1m[2m    1.52 kB[22m[1m[22m[2m │ gzip:   0.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mprogressionHistory-BHgCgnhD.js               [39m[1m[2m    1.52 kB[22m[1m[22m[2m │ gzip:   0.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mProfileChoiceChips-BAK1l81d.js               [39m[1m[2m    1.56 kB[22m[1m[22m[2m │ gzip:   0.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mwheat-ZuryBbO7.js                            [39m[1m[2m    1.59 kB[22m[1m[22m[2m │ gzip:   0.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mSignedImage-Dq6ExS-0.js                      [39m[1m[2m    1.60 kB[22m[1m[22m[2m │ gzip:   0.87 kB[22m
+[2mdist/[22m[2massets/[22m[36mAiWizard-5m0gKR0_.js                         [39m[1m[2m    1.71 kB[22m[1m[22m[2m │ gzip:   0.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mPesarRefeicaoTeste-tS_f7wZb.js               [39m[1m[2m    1.79 kB[22m[1m[22m[2m │ gzip:   1.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mplanTranslation-DFmCOeeA.js                  [39m[1m[2m    2.04 kB[22m[1m[22m[2m │ gzip:   1.05 kB[22m
+[2mdist/[22m[2massets/[22m[36mplanFoodDecisions-ZhDJZwvD.js                [39m[1m[2m    2.28 kB[22m[1m[22m[2m │ gzip:   1.29 kB[22m
+[2mdist/[22m[2massets/[22m[36mpainAndMissed-DEVsBpaX.js                    [39m[1m[2m    2.30 kB[22m[1m[22m[2m │ gzip:   1.21 kB[22m
+[2mdist/[22m[2massets/[22m[36mxpLevels-DxnlC5d8.js                         [39m[1m[2m    2.33 kB[22m[1m[22m[2m │ gzip:   1.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mscanModel-D4iuWAiI.js                        [39m[1m[2m    2.41 kB[22m[1m[22m[2m │ gzip:   1.27 kB[22m
+[2mdist/[22m[2massets/[22m[36mquestionnaireProfile-Dfyj2O8p.js             [39m[1m[2m    2.53 kB[22m[1m[22m[2m │ gzip:   1.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mstudentProfileOptions-DsNw5tbd.js            [39m[1m[2m    2.57 kB[22m[1m[22m[2m │ gzip:   1.06 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataParser-BkVkfP1t.js                     [39m[1m[2m    2.67 kB[22m[1m[22m[2m │ gzip:   1.21 kB[22m
+[2mdist/[22m[2massets/[22m[36museStudentPlanRealtime-DS9HjVGM.js           [39m[1m[2m    2.69 kB[22m[1m[22m[2m │ gzip:   1.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mapi-BN1U8Uq4.js                              [39m[1m[2m    3.12 kB[22m[1m[22m[2m │ gzip:   1.39 kB[22m
+[2mdist/[22m[2massets/[22m[36mdailyDietRebalance-DzuT1JSS.js               [39m[1m[2m    3.24 kB[22m[1m[22m[2m │ gzip:   1.62 kB[22m
+[2mdist/[22m[2massets/[22m[36mgenerateDietPDF-ncNbF5B_.js                  [39m[1m[2m    3.38 kB[22m[1m[22m[2m │ gzip:   1.51 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataSessionApi-BxJsxFG2.js                 [39m[1m[2m    3.78 kB[22m[1m[22m[2m │ gzip:   1.37 kB[22m
+[2mdist/[22m[2massets/[22m[36mstudentDietOverrideDiff-D6wlEmXj.js          [39m[1m[2m    4.34 kB[22m[1m[22m[2m │ gzip:   1.92 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataVoiceCues-Cci8tf66.js                  [39m[1m[2m    4.41 kB[22m[1m[22m[2m │ gzip:   1.84 kB[22m
+[2mdist/[22m[2massets/[22m[36mMinhaAgenda-blTcwS4p.js                      [39m[1m[2m    4.41 kB[22m[1m[22m[2m │ gzip:   1.67 kB[22m
+[2mdist/[22m[2massets/[22m[36mTabataPlayerParts-nyKZGVqg.js                [39m[1m[2m    4.45 kB[22m[1m[22m[2m │ gzip:   1.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mScanViewer-COCw8Mxq.js                       [39m[1m[2m    4.53 kB[22m[1m[22m[2m │ gzip:   2.18 kB[22m
+[2mdist/[22m[2massets/[22m[36museDailyTracking-CpKyJoST.js                 [39m[1m[2m    4.59 kB[22m[1m[22m[2m │ gzip:   2.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mSendNotificationDialog-CTI5ztYn.js           [39m[1m[2m    4.78 kB[22m[1m[22m[2m │ gzip:   2.19 kB[22m
+[2mdist/[22m[2massets/[22m[36mTabataSessionsCard-Bm1i5r7u.js               [39m[1m[2m    4.83 kB[22m[1m[22m[2m │ gzip:   1.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mstudentStructuredDiet-DSDqPrGA.js            [39m[1m[2m    4.92 kB[22m[1m[22m[2m │ gzip:   1.99 kB[22m
+[2mdist/[22m[2massets/[22m[36mfoodScore-CwedMK6G.js                        [39m[1m[2m    4.95 kB[22m[1m[22m[2m │ gzip:   2.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mMeuNivel-_F6hF6xA.js                         [39m[1m[2m    5.05 kB[22m[1m[22m[2m │ gzip:   1.92 kB[22m
+[2mdist/[22m[2massets/[22m[36mlandmarker-C_Gk0hVk.js                       [39m[1m[2m    5.10 kB[22m[1m[22m[2m │ gzip:   2.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mfoodPreference-BBuM1Des.js                   [39m[1m[2m    5.25 kB[22m[1m[22m[2m │ gzip:   2.38 kB[22m
+[2mdist/[22m[2massets/[22m[36mTreinoPreview-fBM18nVC.js                    [39m[1m[2m    5.62 kB[22m[1m[22m[2m │ gzip:   2.09 kB[22m
+[2mdist/[22m[2massets/[22m[36museCalendarEvents-DK91pB34.js                [39m[1m[2m    5.68 kB[22m[1m[22m[2m │ gzip:   2.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataRules-DGjNaLqo.js                      [39m[1m[2m    5.73 kB[22m[1m[22m[2m │ gzip:   2.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mmealOptionsCore-B8khv1k_.js                  [39m[1m[2m    5.90 kB[22m[1m[22m[2m │ gzip:   2.13 kB[22m
+[2mdist/[22m[2massets/[22m[36maiCostsApi-B1CMj8ni.js                       [39m[1m[2m    5.90 kB[22m[1m[22m[2m │ gzip:   2.48 kB[22m
+[2mdist/[22m[2massets/[22m[36mvariationProfiles-C5NR_e2m.js                [39m[1m[2m    6.06 kB[22m[1m[22m[2m │ gzip:   2.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mcardioChooser-C2YoojgW.js                    [39m[1m[2m    6.08 kB[22m[1m[22m[2m │ gzip:   2.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mKarvonenZones-VvYON0yv.js                    [39m[1m[2m    6.18 kB[22m[1m[22m[2m │ gzip:   2.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mWeighItemEditSheet-DJyM51QR.js               [39m[1m[2m    6.57 kB[22m[1m[22m[2m │ gzip:   2.64 kB[22m
+[2mdist/[22m[2massets/[22m[36mfoodCatalogRules-D5T2Tptg.js                 [39m[1m[2m    6.78 kB[22m[1m[22m[2m │ gzip:   3.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mcardioIntervals-COuohVlu.js                  [39m[1m[2m    6.84 kB[22m[1m[22m[2m │ gzip:   2.74 kB[22m
+[2mdist/[22m[2massets/[22m[36mEstimateCalibrationPanel-DwNPzIAA.js         [39m[1m[2m    7.55 kB[22m[1m[22m[2m │ gzip:   2.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mDayWeighFoodSheet-DXShGaWS.js                [39m[1m[2m    7.70 kB[22m[1m[22m[2m │ gzip:   3.19 kB[22m
+[2mdist/[22m[2massets/[22m[36mperiodization-BXiTf38b.js                    [39m[1m[2m    7.97 kB[22m[1m[22m[2m │ gzip:   3.08 kB[22m
+[2mdist/[22m[2massets/[22m[36mEvolucao-CdwoypGx.js                         [39m[1m[2m    8.07 kB[22m[1m[22m[2m │ gzip:   3.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mNotificacoes-m293ux7k.js                     [39m[1m[2m    8.37 kB[22m[1m[22m[2m │ gzip:   3.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mcardioShare-B3MyfiHl.js                      [39m[1m[2m    8.45 kB[22m[1m[22m[2m │ gzip:   3.48 kB[22m
+[2mdist/[22m[2massets/[22m[36mMinhasAvaliacoes-DJ5B_Z3Y.js                 [39m[1m[2m    8.70 kB[22m[1m[22m[2m │ gzip:   2.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataProgression-D6ZzWYU7.js                [39m[1m[2m    8.76 kB[22m[1m[22m[2m │ gzip:   3.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mPerfil-DCKEz-xh.js                           [39m[1m[2m    9.02 kB[22m[1m[22m[2m │ gzip:   3.45 kB[22m
+[2mdist/[22m[2massets/[22m[36mFoodScanResult-C_UtJU2O.js                   [39m[1m[2m    9.10 kB[22m[1m[22m[2m │ gzip:   3.19 kB[22m
+[2mdist/[22m[2massets/[22m[36mcardioSessionApi-BXp6a47-.js                 [39m[1m[2m    9.34 kB[22m[1m[22m[2m │ gzip:   3.25 kB[22m
+[2mdist/[22m[2massets/[22m[36mSetVideoRecorderScreen-BOZ1xmOJ.js           [39m[1m[2m    9.76 kB[22m[1m[22m[2m │ gzip:   3.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mbackgroundBeepTrack-BFkjY_90.js              [39m[1m[2m    9.85 kB[22m[1m[22m[2m │ gzip:   4.01 kB[22m
+[2mdist/[22m[2massets/[22m[36mdietMarkdownSerializer-LpaQWujn.js           [39m[1m[2m   10.30 kB[22m[1m[22m[2m │ gzip:   4.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mCardioAluno-Dy_1IreZ.js                      [39m[1m[2m   10.93 kB[22m[1m[22m[2m │ gzip:   3.64 kB[22m
+[2mdist/[22m[2massets/[22m[36mAssessmentScan3D-x_9DYeoH.js                 [39m[1m[2m   12.00 kB[22m[1m[22m[2m │ gzip:   4.60 kB[22m
+[2mdist/[22m[2massets/[22m[36mcalibrationApi-DSerT_TT.js                   [39m[1m[2m   12.18 kB[22m[1m[22m[2m │ gzip:   4.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mtabataResume-CDPWWwRc.js                     [39m[1m[2m   12.44 kB[22m[1m[22m[2m │ gzip:   4.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mgenerateComparisonPDF-v_wgYo06.js            [39m[1m[2m   12.45 kB[22m[1m[22m[2m │ gzip:   5.14 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-DBV0ugPJ.js                            [39m[1m[2m   13.00 kB[22m[1m[22m[2m │ gzip:   5.18 kB[22m
+[2mdist/[22m[2massets/[22m[36mExerciseMetadataReview-CmveEuMj.js           [39m[1m[2m   13.36 kB[22m[1m[22m[2m │ gzip:   4.60 kB[22m
+[2mdist/[22m[2massets/[22m[36msomatotype-CJ5Kg8bN.js                       [39m[1m[2m   13.89 kB[22m[1m[22m[2m │ gzip:   4.94 kB[22m
+[2mdist/[22m[2massets/[22m[36mAlunos-CGIEv555.js                           [39m[1m[2m   14.26 kB[22m[1m[22m[2m │ gzip:   3.99 kB[22m
+[2mdist/[22m[2massets/[22m[36mbrowserVoice-Bbtjp3Ct.js                     [39m[1m[2m   14.43 kB[22m[1m[22m[2m │ gzip:   6.11 kB[22m
+[2mdist/[22m[2massets/[22m[36museWeeklyTraining-B5D4sUe1.js                [39m[1m[2m   14.67 kB[22m[1m[22m[2m │ gzip:   4.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mCustosIA-CIVYdVKP.js                         [39m[1m[2m   14.68 kB[22m[1m[22m[2m │ gzip:   4.91 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-CRgYAgP3.js                            [39m[1m[2m   14.82 kB[22m[1m[22m[2m │ gzip:   5.86 kB[22m
+[2mdist/[22m[2massets/[22m[36mSetVideoList-DBgMZz1E.js                     [39m[1m[2m   15.57 kB[22m[1m[22m[2m │ gzip:   5.22 kB[22m
+[2mdist/[22m[2massets/[22m[36mscannerApi-D8yOnf-o.js                       [39m[1m[2m   15.63 kB[22m[1m[22m[2m │ gzip:   6.50 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-DEc_q7DR.js                            [39m[1m[2m   15.73 kB[22m[1m[22m[2m │ gzip:   6.73 kB[22m
+[2mdist/[22m[2massets/[22m[36mMeusTreinos-BRSKIhTD.js                      [39m[1m[2m   15.83 kB[22m[1m[22m[2m │ gzip:   6.09 kB[22m
+[2mdist/[22m[2massets/[22m[36mpostureCanvas-CFOPWIDW.js                    [39m[1m[2m   15.97 kB[22m[1m[22m[2m │ gzip:   5.44 kB[22m
+[2mdist/[22m[2massets/[22m[36mBillingPlanDialog-DWodFItI.js                [39m[1m[2m   16.02 kB[22m[1m[22m[2m │ gzip:   3.77 kB[22m
+[2mdist/[22m[2massets/[22m[36mdietCarbCycle-EyR1e3YX.js                    [39m[1m[2m   16.15 kB[22m[1m[22m[2m │ gzip:   6.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mDietQuestionnaire-CHdfAkF_.js                [39m[1m[2m   16.85 kB[22m[1m[22m[2m │ gzip:   5.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mYearRecapStories-D86IhNY7.js                 [39m[1m[2m   18.05 kB[22m[1m[22m[2m │ gzip:   5.96 kB[22m
+[2mdist/[22m[2massets/[22m[36mMeuProgresso-D-dj1bUl.js                     [39m[1m[2m   19.25 kB[22m[1m[22m[2m │ gzip:   5.56 kB[22m
+[2mdist/[22m[2massets/[22m[36mpurify.es-C5KSVp3G.js                        [39m[1m[2m   22.74 kB[22m[1m[22m[2m │ gzip:   8.79 kB[22m
+[2mdist/[22m[2massets/[22m[36mCanonicalFoodSubstitutionDialog-CU36XFeX.js  [39m[1m[2m   24.79 kB[22m[1m[22m[2m │ gzip:   8.88 kB[22m
+[2mdist/[22m[2massets/[22m[36mWorkoutSummaryShare-OSyPIziG.js              [39m[1m[2m   24.89 kB[22m[1m[22m[2m │ gzip:   7.79 kB[22m
+[2mdist/[22m[2massets/[22m[36mgeneratePDF-DvlCmeFy.js                      [39m[1m[2m   27.18 kB[22m[1m[22m[2m │ gzip:   9.90 kB[22m
+[2mdist/[22m[2massets/[22m[36mFoodScanner-2wv9OTVh.js                      [39m[1m[2m   27.27 kB[22m[1m[22m[2m │ gzip:   9.06 kB[22m
+[2mdist/[22m[2massets/[22m[36mPostureAnalysis-YHk3-KbH.js                  [39m[1m[2m   27.59 kB[22m[1m[22m[2m │ gzip:   8.59 kB[22m
+[2mdist/[22m[2massets/[22m[36mRelatorio-SN_s3VQ3.js                        [39m[1m[2m   28.39 kB[22m[1m[22m[2m │ gzip:   7.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mCardioIA-BjiFEybI.js                         [39m[1m[2m   29.88 kB[22m[1m[22m[2m │ gzip:   8.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mdietAiActions-C-pgOgZv.js                    [39m[1m[2m   32.60 kB[22m[1m[22m[2m │ gzip:  10.83 kB[22m
+[2mdist/[22m[2massets/[22m[36mAlimentos-BidZLJ4a.js                        [39m[1m[2m   33.81 kB[22m[1m[22m[2m │ gzip:  10.23 kB[22m
+[2mdist/[22m[2massets/[22m[36mHumanFirstReview-DsPwkM75.js                 [39m[1m[2m   35.53 kB[22m[1m[22m[2m │ gzip:  11.32 kB[22m
+[2mdist/[22m[2massets/[22m[36mConsultoria-Dev0H1lA.js                      [39m[1m[2m   35.76 kB[22m[1m[22m[2m │ gzip:  10.90 kB[22m
+[2mdist/[22m[2massets/[22m[36mworkoutPlanRepo-CahsHQ4K.js                  [39m[1m[2m   36.84 kB[22m[1m[22m[2m │ gzip:  10.89 kB[22m
+[2mdist/[22m[2massets/[22m[36mAppLayout-BEtTyArA.js                        [39m[1m[2m   38.22 kB[22m[1m[22m[2m │ gzip:  11.69 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-DGYbEo3s.js                            [39m[1m[2m   39.23 kB[22m[1m[22m[2m │ gzip:  11.85 kB[22m
+[2mdist/[22m[2massets/[22m[36mVozCorrecaoAoVivo-D-mtATqH.js                [39m[1m[2m   39.38 kB[22m[1m[22m[2m │ gzip:  12.20 kB[22m
+[2mdist/[22m[2massets/[22m[36mBancoRefeicoes-DZO5Zc-g.js                   [39m[1m[2m   39.78 kB[22m[1m[22m[2m │ gzip:  13.63 kB[22m
+[2mdist/[22m[2massets/[22m[36mTabataIA-DFrn_qoI.js                         [39m[1m[2m   40.25 kB[22m[1m[22m[2m │ gzip:  12.35 kB[22m
+[2mdist/[22m[2massets/[22m[36mCardioExecucao-BiDGzxGO.js                   [39m[1m[2m   41.47 kB[22m[1m[22m[2m │ gzip:  12.85 kB[22m
+[2mdist/[22m[2massets/[22m[36mLiveCorrectionScreen-DuR4PFV2.js             [39m[1m[2m   42.52 kB[22m[1m[22m[2m │ gzip:  11.60 kB[22m
+[2mdist/[22m[2massets/[22m[36mHumanFirstReviewPreflight--eNJDWcp.js        [39m[1m[2m   45.86 kB[22m[1m[22m[2m │ gzip:  12.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mRepCounterScreen-BpyLxua8.js                 [39m[1m[2m   47.00 kB[22m[1m[22m[2m │ gzip:  14.50 kB[22m
+[2mdist/[22m[2massets/[22m[36mFinanceiro-CZValW9O.js                       [39m[1m[2m   47.23 kB[22m[1m[22m[2m │ gzip:  14.69 kB[22m
+[2mdist/[22m[2massets/[22m[36mMinhaArea-DdnF2Wzy.js                        [39m[1m[2m   48.20 kB[22m[1m[22m[2m │ gzip:  14.21 kB[22m
+[2mdist/[22m[2massets/[22m[36mTabataExecucao-DazIznEL.js                   [39m[1m[2m   49.93 kB[22m[1m[22m[2m │ gzip:  15.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mRedeSocial-D919Pzls.js                       [39m[1m[2m   57.93 kB[22m[1m[22m[2m │ gzip:  17.53 kB[22m
+[2mdist/[22m[2massets/[22m[36mTreinoIA-C8-Zqjlj.js                         [39m[1m[2m   64.48 kB[22m[1m[22m[2m │ gzip:  19.72 kB[22m
+[2mdist/[22m[2massets/[22m[36mAgenda-BrcpaVcy.js                           [39m[1m[2m   70.32 kB[22m[1m[22m[2m │ gzip:  19.54 kB[22m
+[2mdist/[22m[2massets/[22m[36mMealWeighScreen-DRa9_RJA.js                  [39m[1m[2m   74.98 kB[22m[1m[22m[2m │ gzip:  21.07 kB[22m
+[2mdist/[22m[2massets/[22m[36mmotivation-Dfvx7KTc.js                       [39m[1m[2m   79.13 kB[22m[1m[22m[2m │ gzip:  20.59 kB[22m
+[2mdist/[22m[2massets/[22m[36mNovaAvaliacao-CKEisfNQ.js                    [39m[1m[2m   83.24 kB[22m[1m[22m[2m │ gzip:  23.04 kB[22m
+[2mdist/[22m[2massets/[22m[36mpublishDietPlan-CCVAW9RD.js                  [39m[1m[2m   85.59 kB[22m[1m[22m[2m │ gzip:  26.23 kB[22m
+[2mdist/[22m[2massets/[22m[36mMinhasDietas-Ci_JfX8Y.js                     [39m[1m[2m   88.22 kB[22m[1m[22m[2m │ gzip:  30.66 kB[22m
+[2mdist/[22m[2massets/[22m[36mDashboard-CNOmfrEp.js                        [39m[1m[2m   99.82 kB[22m[1m[22m[2m │ gzip:  29.97 kB[22m
+[2mdist/[22m[2massets/[22m[36mTreinoExecucao-I19bSjZO.js                   [39m[1m[2m  102.21 kB[22m[1m[22m[2m │ gzip:  32.34 kB[22m
+[2mdist/[22m[2massets/[22m[36mframer-motion-DMguC4EL.js                    [39m[1m[2m  111.57 kB[22m[1m[22m[2m │ gzip:  36.69 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-B1kMSO03.js                            [39m[1m[2m  117.57 kB[22m[1m[22m[2m │ gzip:  36.15 kB[22m
+[2mdist/[22m[2massets/[22m[36mExercicios-CINQ_PhD.js                       [39m[1m[2m  134.15 kB[22m[1m[22m[2m │ gzip:  40.42 kB[22m
+[2mdist/[22m[2massets/[22m[36mvision_bundle-DARD-vkO.js                    [39m[1m[2m  139.03 kB[22m[1m[22m[2m │ gzip:  41.65 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex.es-wBe1xy_i.js                         [39m[1m[2m  149.83 kB[22m[1m[22m[2m │ gzip:  51.28 kB[22m
+[2mdist/[22m[2massets/[22m[36mhtml2canvas.esm-CBrSDip1.js                  [39m[1m[2m  201.42 kB[22m[1m[22m[2m │ gzip:  48.03 kB[22m
+[2mdist/[22m[2massets/[22m[36mDietaIA-gkbqS-lV.js                          [39m[1m[2m  205.90 kB[22m[1m[22m[2m │ gzip:  62.40 kB[22m
+[2mdist/[22m[2massets/[22m[36mAlunoDetail-BCBg1feL.js                      [39m[1m[2m  291.11 kB[22m[1m[22m[2m │ gzip:  80.69 kB[22m
+[2mdist/[22m[2massets/[22m[36mrecharts-Ws6jWfLs.js                         [39m[1m[2m  406.30 kB[22m[1m[22m[2m │ gzip: 117.00 kB[22m
+[2mdist/[22m[2massets/[22m[36mjspdf--KVWAR0u.js                            [39m[1m[2m  445.90 kB[22m[1m[22m[2m │ gzip: 145.30 kB[22m
+[2mdist/[22m[2massets/[22m[36mzxing-BOuT5RPs.js                            [39m[1m[2m  484.76 kB[22m[1m[22m[2m │ gzip: 126.23 kB[22m
+[2mdist/[22m[2massets/[22m[36mxlsx-C2piJvdv.js                             [39m[1m[2m  499.94 kB[22m[1m[22m[2m │ gzip: 163.24 kB[22m
+[2mdist/[22m[2massets/[22m[36mhls-C-qD0OcB.js                              [39m[1m[33m  524.04 kB[39m[22m[2m │ gzip: 162.10 kB[22m
+[2mdist/[22m[2massets/[22m[36mvendor-CP5f7IqL.js                           [39m[1m[33m  553.23 kB[39m[22m[2m │ gzip: 165.78 kB[22m
+[2mdist/[22m[2massets/[22m[36mindex-C9DAqXij.js                            [39m[1m[33m  715.42 kB[39m[22m[2m │ gzip: 219.75 kB[22m
+[2mdist/[22m[2massets/[22m[36mthree-C0wJF9Rr.js                            [39m[1m[33m1,030.74 kB[39m[22m[2m │ gzip: 282.39 kB[22m
+[33m
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[32m✓ built in 23.91s[39m
+
+[36mPWA v1.2.0[39m
+mode      [35mgenerateSW[39m
+precache  [32m235 entries[39m [2m(9095.27 KiB)[22m
+files generated
+  [2mdist/sw.js[22m
+  [2mdist/workbox-d4d878c2.js[22m
+exit=0
