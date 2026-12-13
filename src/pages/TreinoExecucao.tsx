@@ -2388,7 +2388,7 @@ const TreinoExecucaoInner = () => {
             </DialogTitle>
           </DialogHeader>
           <p className="text-xs text-muted-foreground -mt-1">
-            Grave um clipe curto (até 30s) do exercício{' '}
+            Grave um clipe curto (até 60s) do exercício{' '}
             <span className="font-semibold text-foreground">{selectedExerciseName}</span>{' '}
             para o Fabiew revisar.
           </p>
