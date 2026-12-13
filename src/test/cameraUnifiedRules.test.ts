@@ -253,7 +253,8 @@ describe('Regras revisadas', () => {
     const run = (c: StiffRepCounter) => {
       let out = null as ReturnType<StiffRepCounter['push']>;
       const seq: [number, number, number][] = [[170, 170, 5], [120, 110, 40], [80, 100, 70], [120, 120, 40], [170, 170, 5]];
-      seq.forEach(([hipAngle, kneeAngle, trunkLean], i) => { out = c.push({ hipAngle, kneeAngle, trunkLean }, i * 1500) ?? out; });
+      // 2 reps: no stiff/good morning, a 1ª agachando é tratada como pegar a barra e não conta.
+      [...seq, ...seq].forEach(([hipAngle, kneeAngle, trunkLean], i) => { out = c.push({ hipAngle, kneeAngle, trunkLean }, i * 1500) ?? out; });
       return out!;
     };
     expect(run(matchExerciseRule('PESO MORTO')!.createCounter('intermediario', undefined, 'PESO MORTO') as StiffRepCounter).errors).not.toContain('knee');

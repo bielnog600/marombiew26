@@ -81,6 +81,8 @@ const VOICE_TEXT_OVERRIDES: Record<string, string> = {
   // Correções novas: texto falado em tom de personal no ginásio (a tela continua curta).
   'Controla a subida': 'Calma na subida, controla.',
   'Controla a volta': 'Calma na volta… controla.',
+  'Joga o quadril pra trás': 'Joga o quadril lá pra trás!',
+  'Queixo encaixado, coluna reta': 'Queixo encaixado… coluna reta.',
   'Costas no encosto': 'Encosta as costas aí.',
   'Desce o peito': 'Desce o peito, vai!',
   'Dobra mais o joelho': 'Dobra mais esse joelho!',

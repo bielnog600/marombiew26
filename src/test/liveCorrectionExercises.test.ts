@@ -30,6 +30,8 @@ function pose(left: LegPose, right: LegPose = left): Landmark[] {
     lms[ids.knee] = { ...knee, visibility: 0.9 };
     lms[ids.hip] = { ...hip, visibility: 0.9 };
     lms[ids.sh] = { ...sh, visibility: 0.9 };
+    // orelha na linha do tronco (cabeça neutra)
+    lms[side === 'left' ? 7 : 8] = { x: sh.x + (sh.x - hip.x) / 3, y: sh.y + (sh.y - hip.y) / 3, visibility: 0.9 };
   };
   put('left', left);
   put('right', right);
@@ -157,6 +159,37 @@ describe('Correção ao vivo — stiff', () => {
     expect(fast).toMatchObject({ complete: true, errors: ['descent'], fastDescent: true, descentSeconds: 1.5 });
     const ok = run(new StiffRepCounter(), s(100, 160, 60), 2000);
     expect(ok).toMatchObject({ errors: [], descentSeconds: 2 });
+  });
+
+  it('pegar a barra do suporte (1º movimento rápido) não conta; a 1ª descida de verdade é a rep 1', () => {
+    const c = new StiffRepCounter('intermediario');
+    // pega a barra: inclina rápido e sobe
+    c.push(s(175), 0);
+    c.push(s(140, 150, 50), 300);
+    c.push(s(110, 145, 60), 600);
+    expect(c.push(s(170), 900)).toBeNull();
+    expect(c.reps).toHaveLength(0);
+    const rep = run(c, s(100, 160, 60));
+    expect(rep).toMatchObject({ index: 1, complete: true });
+  });
+
+  it('pegar a barra agachando (joelho < 125°) também não conta', () => {
+    const c = new StiffRepCounter('intermediario');
+    expect(run(c, s(90, 110, 60))).toBeNull();
+    expect(run(c, s(100, 160, 60))).toMatchObject({ index: 1, complete: true });
+  });
+
+  it('quadril que não vai pra trás e cabeça fora da linha = avisos (rep conta)', () => {
+    const rep = run(new StiffRepCounter('intermediario'), { hipAngle: 100, kneeAngle: 160, trunkLean: 60, hipBack: 0.02, neckAngle: 120 });
+    expect(rep).toMatchObject({ complete: true, errors: ['hip_back', 'neck'] });
+    expect(STIFF_MESSAGES.hip_back).toBe('Joga o quadril pra trás');
+    expect(STIFF_MESSAGES.neck).toBe('Queixo encaixado, coluna reta');
+    const ok = run(new StiffRepCounter('intermediario'), { hipAngle: 100, kneeAngle: 160, trunkLean: 60, hipBack: 0.4, neckAngle: 160 });
+    expect(ok?.errors).toEqual([]);
+  });
+
+  it('"Menos joelho" fala 1x por série; quadril e coluna repetem', () => {
+    expect(matchExerciseRule('STIFF')?.speakOncePerSeries).toEqual(['knee']);
   });
 
   it('cada nível exige uma inclinação: 45 / 55 / 65 / 75', () => {
