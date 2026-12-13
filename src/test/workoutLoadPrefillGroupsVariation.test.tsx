@@ -212,14 +212,23 @@ describe('Botão antigo "Correção ao vivo" (ao lado de Dor)', () => {
 
 
 describe('finalização com contagem real', () => {
+  // Exercício aberto sem séries confirmadas abre "Faltou registrar séries": marca um motivo e segue.
+  const passMissing = async () => {
+    const dialog = await screen.findByText('Faltou registrar séries').catch(() => null);
+    if (!dialog) return;
+    for (const b of screen.queryAllByRole('button', { name: 'Sem tempo' })) fireEvent.click(b);
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar treino' }));
+  };
   it('Henrique: sessão vazia curta permite continuar e sair sem marcar o dia', async () => {
     mock.currentIndex = 5;
     render(<TreinoExecucao />);
     await screen.findByRole('heading', { name: 'PRANCHA' });
     fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    await passMissing();
     fireEvent.click(await screen.findByRole('button', { name: 'Continuar treinando' }));
     expect(mock.updates.some(row => row.completion_source === 'too_short')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    await passMissing();
     fireEvent.click(await screen.findByRole('button', { name: 'Sair sem contar' }));
     await waitFor(() => expect(mock.updates.some(row => row.status === 'abandoned' && row.completion_source === 'too_short')).toBe(true));
     expect(mock.completedWorkout).not.toHaveBeenCalled();
@@ -234,6 +243,7 @@ describe('finalização com contagem real', () => {
     render(<TreinoExecucao />);
     await screen.findByRole('heading', { name: 'PRANCHA' });
     fireEvent.click(screen.getByRole('button', { name: 'Finalizar' }));
+    await passMissing();
     fireEvent.click(await screen.findByRole('button', { name: 'Pular' }));
     await waitFor(() => expect(mock.completedWorkout).toHaveBeenCalledTimes(1));
     expect(mock.logWrites.flat()).toHaveLength(3);
