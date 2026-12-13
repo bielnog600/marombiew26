@@ -8,7 +8,7 @@ import {
   AUTO_FINISH_MESSAGE, POSITION_MESSAGES, TURN_SIDEWAYS_MESSAGE, repNumberWord, type Side,
 } from '../squatAnalysis';
 import {
-  EXERCISE_RULES, FACE_CAMERA_MESSAGE, LEG_LABELS,
+  EXERCISE_RULES, FACE_CAMERA_MESSAGE, LEG_LABELS, TEMPO_MESSAGE,
   PLANK_FINISH_MESSAGE, PLANK_KNEE_DOWN_MESSAGE, PLANK_NOT_HORIZONTAL_MESSAGE,
   type ExerciseRuleId,
 } from '../exercises';
@@ -81,6 +81,7 @@ const VOICE_TEXT_OVERRIDES: Record<string, string> = {
   // Correções novas: texto falado em tom de personal no ginásio (a tela continua curta).
   'Controla a subida': 'Calma na subida, controla.',
   'Controla a volta': 'Calma na volta… controla.',
+  'Mais devagar': 'Mais devagar… controla o movimento.',
   'Joga o quadril pra trás': 'Joga o quadril lá pra trás!',
   'Queixo encaixado, coluna reta': 'Queixo encaixado… coluna reta.',
   'Costas no encosto': 'Encosta as costas aí.',
@@ -130,6 +131,7 @@ export function buildVoiceCatalog(): VoicePhrase[] {
   add(POSITION_MESSAGES.moving, 'posicao');
   add(TURN_SIDEWAYS_MESSAGE, 'posicao');
   add(FACE_CAMERA_MESSAGE, 'posicao');
+  add(TEMPO_MESSAGE, 'posicao');
   add(legSwitchMessage('left'), 'posicao');
   add(legSwitchMessage('right'), 'posicao');
 

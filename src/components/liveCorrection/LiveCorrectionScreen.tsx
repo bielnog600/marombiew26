@@ -31,6 +31,7 @@ import type { VoiceItem } from '@/lib/liveCorrection/voice/queue';
 
 import { PoseStabilizer } from '@/lib/poseTracking/stabilizer';
 import { CadenceWave } from '@/lib/liveCorrection/cadenceWave';
+import { applyTempoGate, TEMPO_ERROR, TEMPO_MESSAGE } from '@/lib/liveCorrection/exercises/common';
 import { POSE_VIDEO_SIZE, POSE_VIDEO_SIZE_LOW, PoseModelFallback, initialPoseTier, rememberLiteTier } from '@/lib/poseTracking/modelPolicy';
 import { createPoseLandmarker } from '@/lib/poseTracking/landmarker';
 
@@ -460,6 +461,8 @@ const LiveCorrectionScreen: React.FC<Props> = ({
   // Onda da cadência (ritmo do movimento nos últimos segundos), atualizada ~8x por segundo.
   const cadenceRef = useRef(new CadenceWave());
   const cadenceDrawnAtRef = useRef(0);
+  /** Fim da última rep (performance.now), para medir a rep inteira e barrar as rápidas. */
+  const lastRepEndRef = useRef<number | null>(null);
   const [cadence, setCadence] = useState('');
   const facingGateRef = useRef(new FacingGate());
   const autoFinishRef = useRef(new AutoFinishDetector());
@@ -676,6 +679,7 @@ const LiveCorrectionScreen: React.FC<Props> = ({
           spokenOnceRef.current.clear();
           cadenceRef.current.reset();
           setCadence('');
+          lastRepEndRef.current = null;
           setReps([]);
           startedAtRef.current = new Date();
           motivationRef.current?.resetSeries();
@@ -759,9 +763,14 @@ const LiveCorrectionScreen: React.FC<Props> = ({
       setCadence(cadenceRef.current.points(now));
     }
     if (rep) {
+      // Rápido demais não conta: vira incompleta e fala "Mais devagar".
+      const repSeconds = lastRepEndRef.current != null ? (now - lastRepEndRef.current) / 1000 : null;
+      lastRepEndRef.current = now;
+      applyTempoGate(rep, currentRule, repSeconds);
+      const messages: Record<string, string> = { ...currentRule.messages, [TEMPO_ERROR]: TEMPO_MESSAGE };
       setReps([...counter.reps]);
       if (rep.errors.length) {
-        const text = rep.errors.map((e) => currentRule.messages[e] ?? e).join(' · ');
+        const text = rep.errors.map((e) => messages[e] ?? e).join(' · ');
         showFeedback({ text, tone: 'error' });
       } else {
         showFeedback({ text: 'Boa!', tone: 'ok' }, 1200);
@@ -771,7 +780,9 @@ const LiveCorrectionScreen: React.FC<Props> = ({
         const speechNow = Date.now();
         const completeCount = counter.reps.filter((r) => r.complete).length;
         const spokenErrors = speakableErrors(rep.errors, currentRule.speakOncePerSeries, spokenOnceRef.current);
-        const plan = planRepSpeech({ complete: rep.complete, errors: spokenErrors }, completeCount, lastSpokeRef.current, speechNow, currentRule.messages);
+        // "Mais devagar" fura o limite de 3 s entre correções: rep rápida sempre ouve o aviso.
+        const lastSpoke = rep.errors[0] === TEMPO_ERROR ? null : lastSpokeRef.current;
+        const plan = planRepSpeech({ complete: rep.complete, errors: spokenErrors }, completeCount, lastSpoke, speechNow, messages);
         if (plan.correctionSpoken) {
           lastSpokeRef.current = speechNow;
           markSpokenOnce(spokenErrors, currentRule.speakOncePerSeries, spokenOnceRef.current);
@@ -1334,7 +1345,7 @@ const LiveCorrectionScreen: React.FC<Props> = ({
                           </span>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {r.errors.length ? r.errors.map((e) => summaryRule.messages[e] ?? e).join(' · ') : 'Sem erros'}
+                          {r.errors.length ? r.errors.map((e) => summaryRule.messages[e] ?? (e === TEMPO_ERROR ? TEMPO_MESSAGE : e)).join(' · ') : 'Sem erros'}
                         </p>
                       </div>
                     </li>

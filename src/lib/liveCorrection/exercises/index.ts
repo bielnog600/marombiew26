@@ -14,7 +14,7 @@ import { lateralRaiseRule } from './lateralRaise';
 import { legPressRule } from './legPress';
 import { plankRule } from './plank';
 import { shoulderPressRule } from './shoulderPress';
-import { nameHasKeyword, normalizeExerciseName } from './common';
+import { TEMPO_ERROR, TEMPO_MESSAGE, nameHasKeyword, normalizeExerciseName } from './common';
 import { squatRule } from './squat';
 import { stiffRule } from './stiff';
 import { tricepsFrenchRule } from './tricepsFrench';
@@ -69,6 +69,7 @@ export function matchExerciseRule(name: string | null | undefined): ExerciseRule
 export const ALL_ERROR_MESSAGES: Record<string, string> = Object.assign(
   {},
   ...EXERCISE_RULES.map((r) => r.messages),
+  { [TEMPO_ERROR]: TEMPO_MESSAGE },
 );
 
 /** Reps que valem para o fim automático (búlgaro só depois das duas pernas). */

@@ -162,7 +162,7 @@ export function summarizeLiveReps(reps: LiveRep[], messages: Record<string, stri
     complete,
     incomplete: reps.length - complete,
     errors: [...counts.entries()]
-      .map(([key, count]) => ({ key, label: messages[key] ?? key, count }))
+      .map(([key, count]) => ({ key, label: messages[key] ?? (key === TEMPO_ERROR ? TEMPO_MESSAGE : key), count }))
       .sort((a, b) => b.count - a.count),
     avgDescentSeconds: avg(reps.map((r) => r.descentSeconds).filter((d): d is number => d != null)),
     fastDescentReps: reps.filter((r) => r.fastDescent).length,
@@ -192,3 +192,32 @@ export function summarizeByLeg(reps: LiveRep[]): LegSummary[] {
 }
 
 export const LEG_LABELS: Record<Side, string> = { left: 'Esquerda', right: 'Direita' };
+
+/** Rep rápida demais: não conta e a voz pede pra ir mais devagar. */
+export const TEMPO_MESSAGE = 'Mais devagar';
+export const TEMPO_ERROR = 'tempo';
+/** Rep inteira (fim de uma rep até o fim da próxima) mais curta que isto (s) = rápida demais. */
+export const MIN_REP_SECONDS_FLOOR = 1.5;
+
+/** Tempo mínimo de uma rep inteira para a regra: descida mínima + 0,5 s, nunca abaixo de 1,5 s. */
+export function minRepSeconds(minDescentSeconds: number): number {
+  return Math.max(MIN_REP_SECONDS_FLOOR, minDescentSeconds + 0.5);
+}
+
+/**
+ * Pedido do Fabiew: movimento rápido não conta. Se a descida foi rápida ou a rep inteira durou
+ * menos que o mínimo, a rep vira incompleta e o aviso "Mais devagar" entra no lugar do "Controla…".
+ * Muda a rep no lugar (é o mesmo objeto da lista do contador) e devolve se foi rápida.
+ */
+export function applyTempoGate(
+  rep: LiveRep,
+  rule: { minDescentSeconds: number; timed?: boolean; messages: Record<string, string> },
+  repSeconds: number | null,
+): boolean {
+  if (rule.timed || !(rule.minDescentSeconds > 0)) return false;
+  const fast = rep.fastDescent || (repSeconds != null && repSeconds < minRepSeconds(rule.minDescentSeconds));
+  if (!fast) return false;
+  rep.complete = false;
+  rep.errors = [TEMPO_ERROR, ...rep.errors.filter((e) => e !== TEMPO_ERROR && !/^Controla/.test(rule.messages[e] ?? ''))];
+  return true;
+}

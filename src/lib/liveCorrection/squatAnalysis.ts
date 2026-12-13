@@ -115,9 +115,9 @@ export const FRONTAL_HOLD_MS = 400;
 /** Contagem regressiva antes de liberar as reps ("3, 2, 1"). */
 export const COUNTDOWN_SECONDS = 3;
 /** Depois da primeira rep: tempo em pé sem rep nova que encerra a série sozinha. */
-export const AUTO_FINISH_IDLE_MS = 5000;
+export const AUTO_FINISH_IDLE_MS = 8000;
 /** Depois da primeira rep: tempo com o corpo fora do quadro (saiu/aproximou) que encerra a série. */
-export const AUTO_FINISH_LOST_MS = 1000;
+export const AUTO_FINISH_LOST_MS = 2500;
 
 /** Índices do MediaPipe Pose. */
 export const LM = {

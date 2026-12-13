@@ -94,8 +94,9 @@ describe('Correção ao vivo — pessoa parada', () => {
 describe('Correção ao vivo — fim automático', () => {
   const stand = { fullBody: true, inRep: false, kneeAngle: 175 };
 
-  it('limite de 5 s fica numa constante', () => {
-    expect(AUTO_FINISH_IDLE_MS).toBe(5000);
+  it('limite de 8 s fica numa constante (pausa curta não fecha a série)', () => {
+    expect(AUTO_FINISH_IDLE_MS).toBe(8000);
+    expect(AUTO_FINISH_LOST_MS).toBe(2500);
   });
 
   it('antes da primeira rep nunca encerra, mesmo parado em pé', () => {
@@ -104,7 +105,7 @@ describe('Correção ao vivo — fim automático', () => {
     expect(a.update({ t: 30000, repCount: 0, fullBody: false, inRep: false, kneeAngle: null })).toBeNull();
   });
 
-  it('depois da primeira rep, 5 s em pé sem rep nova encerra', () => {
+  it('depois da primeira rep, 8 s em pé sem rep nova encerra', () => {
     const a = new AutoFinishDetector();
     expect(a.update({ t: 1000, repCount: 1, ...stand })).toBeNull();
     expect(a.update({ t: 1000 + AUTO_FINISH_IDLE_MS - 1, repCount: 1, ...stand })).toBeNull();
@@ -116,7 +117,8 @@ describe('Correção ao vivo — fim automático', () => {
     a.update({ t: 0, repCount: 1, ...stand });
     a.update({ t: 4000, repCount: 1, fullBody: true, inRep: true, kneeAngle: 120 });
     expect(a.update({ t: 6000, repCount: 2, ...stand })).toBeNull();
-    expect(a.update({ t: 11000, repCount: 2, ...stand })).toBe('idle');
+    expect(a.update({ t: 6000 + AUTO_FINISH_IDLE_MS - 1, repCount: 2, ...stand })).toBeNull();
+    expect(a.update({ t: 6000 + AUTO_FINISH_IDLE_MS, repCount: 2, ...stand })).toBe('idle');
   });
 
   it('pausado de frente não conta como espera (joelho desconhecido)', () => {
