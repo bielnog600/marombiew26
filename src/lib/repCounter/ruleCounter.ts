@@ -10,6 +10,7 @@ import {
   type DepthLevel, type Landmark, type Side,
 } from '@/lib/liveCorrection/squatAnalysis';
 import {
+  TEMPO_ERROR, TEMPO_MESSAGE, applyTempoGate,
   autoFinishRepCount, markSpokenOnce, matchExerciseRule, speakableErrors, summarizeLiveReps,
   type ExerciseRule, type LiveRep, type LiveRepCounter, type LiveSessionSummary,
 } from '@/lib/liveCorrection/exercises';
@@ -97,10 +98,13 @@ export class RuleSeriesCounter implements SeriesCounter {
   get completeCount(): number { return this.reps.filter((r) => r.live.complete).length; }
   get level(): DepthLevel { return this.live.level; }
 
-  /** Com correções só as completas vão para a série (sem nenhuma completa, as contadas). */
+  /**
+   * Com correções só as completas vão para a série. Sem nenhuma completa, as contadas, menos as
+   * rápidas demais ("Mais devagar" nunca conta).
+   */
   savedCount(): number {
     if (!this.corrections) return this.reps.length;
-    return this.completeCount || this.reps.length;
+    return this.completeCount || this.reps.filter((r) => !r.live.errors.includes(TEMPO_ERROR)).length;
   }
 
   private record(live: LiveRep, t: number): RuleRepEvent {
@@ -129,7 +133,13 @@ export class RuleSeriesCounter implements SeriesCounter {
     const wasInRep = this.live.inRep;
     const rep = this.live.update(s.lms, s.width, s.height, s.side, t);
     if (!wasInRep && this.live.inRep && this.repStartedAt == null) this.repStartedAt = t;
-    return rep ? [this.record(rep, t)] : [];
+    if (!rep) return [];
+    // Com correções, rep rápida demais não conta (vira incompleta e pede "Mais devagar").
+    if (this.corrections) {
+      const prev = this.reps[this.reps.length - 1];
+      applyTempoGate(rep, this.rule, prev ? (t - prev.countedAt) / 1000 : null);
+    }
+    return [this.record(rep, t)];
   }
 
   meanIntervalS(): number | null {
@@ -260,13 +270,16 @@ export function ruleRepSpeech(input: {
   lastCorrectionAt: number | null; now: number; spokenOnce: Set<string>;
 }): RuleRepSpeech {
   const { rule, rep, completeCount, target } = input;
+  const messages: Record<string, string> = { ...rule.messages, [TEMPO_ERROR]: TEMPO_MESSAGE };
   const spoken = speakableErrors(rep.errors, rule.speakOncePerSeries, input.spokenOnce);
-  const plan = planRepSpeech({ complete: rep.complete, errors: spoken }, completeCount, input.lastCorrectionAt, input.now, rule.messages);
+  // "Mais devagar" fura o intervalo de 3 s: toda rep rápida ouve o aviso.
+  const lastAt = rep.errors[0] === TEMPO_ERROR ? null : input.lastCorrectionAt;
+  const plan = planRepSpeech({ complete: rep.complete, errors: spoken }, completeCount, lastAt, input.now, messages);
   const clips: string[] = [];
   if (rep.complete) clips.push(numberPhraseKey(completeCount));
   if (plan.correctionSpoken) {
     markSpokenOnce(spoken, rule.speakOncePerSeries, input.spokenOnce);
-    for (const e of spoken) for (const part of splitSpeech(rule.messages[e] ?? '')) clips.push(voicePhraseKey(part));
+    for (const e of spoken) for (const part of splitSpeech(messages[e] ?? '')) clips.push(voicePhraseKey(part));
   } else if (rep.complete && target && completeCount < target) {
     const left = target - completeCount;
     if (left === 1) clips.push(REP_VOICE.ultima.key);
@@ -274,7 +287,7 @@ export function ruleRepSpeech(input: {
   }
   return {
     clips,
-    text: rep.errors.length ? rep.errors.map((e) => rule.messages[e] ?? e).join(' · ') : 'Boa!',
+    text: rep.errors.length ? rep.errors.map((e) => messages[e] ?? e).join(' · ') : 'Boa!',
     correctionSpoken: plan.correctionSpoken,
     tone: rep.errors.length ? 'error' : 'ok',
   };
@@ -283,7 +296,7 @@ export function ruleRepSpeech(input: {
 /** Chaves de áudio das correções de uma regra (para baixar primeiro ao abrir a câmera). */
 export function ruleVoiceKeys(rule: ExerciseRule): string[] {
   const out = new Set<string>();
-  for (const m of Object.values(rule.messages)) for (const part of splitSpeech(m)) out.add(voicePhraseKey(part));
+  for (const m of [...Object.values(rule.messages), TEMPO_MESSAGE]) for (const part of splitSpeech(m)) out.add(voicePhraseKey(part));
   return [...out];
 }
 

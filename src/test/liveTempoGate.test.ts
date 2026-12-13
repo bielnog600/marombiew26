@@ -35,3 +35,15 @@ describe('Rep rápida não conta ("Mais devagar")', () => {
     expect(VOICE_CATALOG.some((p) => p.text === 'Mais devagar')).toBe(true);
   });
 });
+
+describe('Câmera do treino (RuleSeriesCounter): rep rápida', () => {
+  it('fala "Mais devagar" mesmo logo depois de outra correção e não fala número', async () => {
+    const { ruleRepSpeech } = await import('@/lib/repCounter/ruleCounter');
+    const rule = getExerciseRule('curl');
+    const r = rep({ complete: false, errors: [TEMPO_ERROR] });
+    const speech = ruleRepSpeech({ rule, rep: r, completeCount: 3, target: 10, lastCorrectionAt: 1000, now: 1500, spokenOnce: new Set() });
+    expect(speech.correctionSpoken).toBe(true);
+    expect(speech.text).toBe('Mais devagar');
+    expect(speech.clips).toEqual(['mais_devagar']);
+  });
+});
