@@ -9,6 +9,8 @@
  * volta para 'ambient' (senão o iPhone cortaria a faixa em segundo plano).
  */
 let playbackHeld = false;
+/** Voz da câmera "mesmo no silencioso": usa 'playback' (toca com a chave no silencioso, pausa a música). */
+let silentModeVoice = false;
 
 const audioSession = (): { type?: string } | null => {
   try { return (typeof navigator !== 'undefined' ? (navigator as any).audioSession : null) ?? null; } catch { return null; }
@@ -17,7 +19,7 @@ const audioSession = (): { type?: string } | null => {
 export function setAmbientAudioSession(): void {
   try {
     const session = audioSession();
-    const want = playbackHeld ? 'playback' : 'ambient';
+    const want = playbackHeld || silentModeVoice ? 'playback' : 'ambient';
     if (session && session.type !== want) session.type = want;
   } catch { /* navegador sem audioSession: Web Audio mesmo assim */ }
 }
@@ -29,6 +31,18 @@ export function holdPlaybackAudioSession(on: boolean): void {
 }
 
 export const playbackAudioSessionHeld = () => playbackHeld;
+
+/** Liga/desliga a voz da câmera tocando mesmo com o iPhone no silencioso. */
+export function setVoiceInSilentMode(on: boolean): void {
+  silentModeVoice = on;
+  setAmbientAudioSession();
+}
+
+export const VOICE_SILENT_KEY = 'mw_voice_silent_mode';
+/** Padrão ligado: voz sempre audível (pedido do Fabiew); o aluno pode desligar para não pausar a música. */
+export function voiceSilentModePref(): boolean {
+  try { return localStorage.getItem(VOICE_SILENT_KEY) !== '0'; } catch { return true; }
+}
 
 /** Vibração do aviso (quando o aparelho permite). */
 export function vibrateCue(pattern: number | number[]): void {

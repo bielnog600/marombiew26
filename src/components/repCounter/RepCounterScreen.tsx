@@ -29,6 +29,7 @@ import { PREPARE_AT_S, RepSessionFlow, type FlowAction, type FlowPhase } from '@
 import { REP_VOICE_KEY, getRepVoice, repVoiceEnabled } from '@/lib/repCounter/voice';
 import { REP_VOICE_PRIORITY, repLine, resolveRepLine, slowLine, type RepLine } from '@/lib/repCounter/voiceLines';
 import { loadStepFor } from '@/lib/setTypes';
+import { VOICE_SILENT_KEY, setVoiceInSilentMode, voiceSilentModePref } from '@/lib/ambientAudio';
 import { buildRepMarks, type RepMarks } from '@/lib/setVideo/core';
 import { SetRecorder, setRecorderSupported, type RecordedVideo } from '@/lib/setVideo/recorder';
 
@@ -323,6 +324,37 @@ const RepCounterScreen: React.FC<Props> = ({
       else if (beep) voice.beep();
     } catch { /* voz é opcional */ }
   };
+
+  // Voz mesmo no silencioso (iPhone): liga a sessão 'playback' enquanto a câmera está aberta.
+  const [silentVoice, setSilentVoice] = useState(voiceSilentModePref);
+  useEffect(() => {
+    setVoiceInSilentMode(silentVoice);
+    return () => setVoiceInSilentMode(false);
+  }, [silentVoice]);
+  const toggleSilentVoice = () => {
+    const next = !silentVoice;
+    setSilentVoice(next);
+    try { localStorage.setItem(VOICE_SILENT_KEY, next ? '1' : '0'); } catch { /* ignore */ }
+  };
+  // Estado da voz (áudios baixados, contexto de som) para o aluno ver se está pronta.
+  const [voiceStatus, setVoiceStatus] = useState(() => coachRef.current.getStatus());
+  useEffect(() => coachRef.current.subscribe((st) => setVoiceStatus({ ...st })), []);
+  const testVoice = () => {
+    const voice = coachRef.current;
+    try {
+      voice.unlock();
+      const key = voicePhraseKey('Pode começar');
+      if (voice.outputs.hasClip(key)) voice.say([{ clip: key, text: '' }]);
+      else voice.beep();
+    } catch { /* voz é opcional */ }
+  };
+  const voiceStatusText = !voiceStatus.listed
+    ? (voiceStatus.loadErrors ? 'Voz: não baixou os áudios (confira a internet)' : 'Voz: carregando os áudios…')
+    : voiceStatus.ready < Math.min(voiceStatus.approved, 10)
+      ? `Voz: baixando ${voiceStatus.ready}/${voiceStatus.approved}…`
+      : voiceStatus.lastPlayFailed
+        ? 'Voz: não tocou — toque na tela e tente de novo'
+        : `Voz pronta · ${voiceStatus.ready} áudios`;
 
   const toggleVoice = () => {
     const next = !voiceRef.current;
@@ -1008,6 +1040,20 @@ const RepCounterScreen: React.FC<Props> = ({
                 <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all', voiceOn ? 'left-[22px]' : 'left-0.5 bg-white')} />
               </span>
             </button>
+            {voiceOn && (
+              <div className="space-y-1.5" data-testid="rep-voice-extra">
+                <div className="flex gap-1.5">
+                  <button type="button" role="switch" aria-checked={silentVoice} onClick={toggleSilentVoice} className="flex min-h-11 flex-1 items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-left" data-testid="rep-voice-silent">
+                    <span className="text-[13px] leading-tight">Som mesmo no silencioso<span className="block text-[11px] text-white/55">pausa a música enquanto fala</span></span>
+                    <span className="relative h-6 w-11 shrink-0 rounded-full transition-colors" style={{ background: silentVoice ? YELLOW : 'rgba(255,255,255,.18)' }}>
+                      <span className={cn('absolute top-0.5 h-5 w-5 rounded-full transition-all', silentVoice ? 'left-[22px] bg-black' : 'left-0.5 bg-white')} />
+                    </span>
+                  </button>
+                  <button type="button" onClick={testVoice} className="min-h-11 shrink-0 rounded-xl border border-white/10 bg-white/5 px-3 text-sm font-semibold" data-testid="rep-voice-test">Testar voz</button>
+                </div>
+                <p className="text-center text-[11px] text-white/60" data-testid="rep-voice-status">{voiceStatusText}</p>
+              </div>
+            )}
             {recordSwitch}
             <p className="text-center text-sm font-semibold" style={{ color: YELLOW }} data-testid="rep-auto-hint">
               {checks.body ? 'Corpo visível · a série começa sozinha em 2 s' : positionHint ?? 'Sem tocar: a série começa sozinha quando o corpo inteiro aparecer'}
