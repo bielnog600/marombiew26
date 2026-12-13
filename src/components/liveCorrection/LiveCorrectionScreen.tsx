@@ -30,6 +30,7 @@ import { MotivationPicker, type MotivationClip, type VoiceMoment } from '@/lib/l
 import type { VoiceItem } from '@/lib/liveCorrection/voice/queue';
 
 import { PoseStabilizer } from '@/lib/poseTracking/stabilizer';
+import { CadenceWave } from '@/lib/liveCorrection/cadenceWave';
 import { POSE_VIDEO_SIZE, POSE_VIDEO_SIZE_LOW, PoseModelFallback, initialPoseTier, rememberLiteTier } from '@/lib/poseTracking/modelPolicy';
 import { createPoseLandmarker } from '@/lib/poseTracking/landmarker';
 
@@ -456,6 +457,10 @@ const LiveCorrectionScreen: React.FC<Props> = ({
   }
   /** Avisos de "1x por série" já falados nesta série. */
   const spokenOnceRef = useRef(new Set<string>());
+  // Onda da cadência (ritmo do movimento nos últimos segundos), atualizada ~8x por segundo.
+  const cadenceRef = useRef(new CadenceWave());
+  const cadenceDrawnAtRef = useRef(0);
+  const [cadence, setCadence] = useState('');
   const facingGateRef = useRef(new FacingGate());
   const autoFinishRef = useRef(new AutoFinishDetector());
   const issueRef = useRef<PositionIssue>('no_body');
@@ -669,6 +674,8 @@ const LiveCorrectionScreen: React.FC<Props> = ({
         } else {
           counter.reset();
           spokenOnceRef.current.clear();
+          cadenceRef.current.reset();
+          setCadence('');
           setReps([]);
           startedAtRef.current = new Date();
           motivationRef.current?.resetSeries();
@@ -746,6 +753,11 @@ const LiveCorrectionScreen: React.FC<Props> = ({
     }
 
     const rep = counter.update(lms, w, h, side, now);
+    cadenceRef.current.push(lms, side, w, h, now);
+    if (now - cadenceDrawnAtRef.current >= 120) {
+      cadenceDrawnAtRef.current = now;
+      setCadence(cadenceRef.current.points(now));
+    }
     if (rep) {
       setReps([...counter.reps]);
       if (rep.errors.length) {
@@ -1025,6 +1037,17 @@ const LiveCorrectionScreen: React.FC<Props> = ({
                 ))}
               </div>
             )}
+            <div className="mt-2 w-[200px] rounded-2xl border border-border bg-card/70 px-3 py-2 backdrop-blur" data-testid="live-cadence">
+              <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Cadência</p>
+              <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-10 w-full" aria-hidden>
+                {cadence && <polyline points={cadence} fill="none" stroke="hsl(var(--primary))" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+              </svg>
+              <p className="mt-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+                {reps.length && reps[reps.length - 1].descentSeconds != null
+                  ? `Descida ${formatSeconds(reps[reps.length - 1].descentSeconds)}`
+                  : cadence ? 'Acompanhando o ritmo' : 'Esperando o movimento'}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="text-center pt-2 min-w-0">

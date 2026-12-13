@@ -368,7 +368,8 @@ describe('Regras da etapa 1 continuam sem os novos campos', () => {
     for (const id of ['squat', 'stiff', 'bulgaro'] as const) {
       const r = getExerciseRule(id);
       expect(r.isBodyVisible).toBeUndefined();
-      expect(r.speakOncePerSeries).toBeUndefined();
+      // stiff fala "Menos joelho" 1x por série (pedido do Fabiew); os outros continuam sem.
+      expect(r.speakOncePerSeries).toEqual(id === 'stiff' ? ['knee'] : undefined);
       expect(r.createCounter().resting).toBeUndefined();
     }
   });
