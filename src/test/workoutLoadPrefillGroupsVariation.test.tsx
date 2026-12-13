@@ -61,13 +61,16 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {
       }))), error: null };
       if (table === 'students_profile') return { data: { premium_camera: mock.premiumCamera }, error: null };
       if (table === 'workout_progression_logs') {
+        const rowsFor = (n: string, kg: number) => [
+          { session_id: `prev-${n}`, exercise_name: n, set_number: 2, reps: 9, weight_kg: kg, set_type: null, performed_at: '2026-11-01T10:05:00Z' },
+          { session_id: `prev-${n}`, exercise_name: n, set_number: 1, reps: 10, weight_kg: kg, set_type: null, performed_at: '2026-11-01T10:00:00Z' },
+        ];
+        // Busca do dia inteiro (sem filtro de nome): todas as séries recentes.
+        if (!name) return { data: Object.entries(mock.history as Record<string, number>).flatMap(([n, kg]) => rowsFor(n, kg)), error: null };
         const kg = mock.history[name];
         if (kg == null) return { data: [], error: null };
-        if (selected.startsWith('session_id')) return { data: [{ session_id: `prev-${name}`, performed_at: '2026-11-01T10:00:00Z' }], error: null };
-        return { data: [
-          { set_number: 1, reps: 10, weight_kg: kg, set_type: null, performed_at: '2026-11-01T10:00:00Z' },
-          { set_number: 2, reps: 9, weight_kg: kg, set_type: null, performed_at: '2026-11-01T10:05:00Z' },
-        ], error: null };
+        if (selected.startsWith('session_id') && !selected.includes('set_number')) return { data: [{ session_id: `prev-${name}`, performed_at: '2026-11-01T10:00:00Z' }], error: null };
+        return { data: rowsFor(name, kg), error: null };
       }
       return { data: [], error: null };
     };

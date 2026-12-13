@@ -16,7 +16,6 @@ import { useWorkoutGroupFlow, type GroupPause } from '@/hooks/useWorkoutGroupFlo
 import { hasSeenGroupIntro, markGroupIntroSeen, type GroupIntroMethod } from '@/lib/groupIntroSeen';
 import { exerciseBlocks, seriesMethod, methodOnSet, methodLogFields, subRecordVolume, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { normalizeExerciseKey } from '@/lib/loadIncrement';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
 import { ExerciseLoopMedia } from '@/components/training/ExerciseLoopMedia';
