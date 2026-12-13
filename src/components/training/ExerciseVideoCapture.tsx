@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { useOnlineStatus } from '@/hooks/useOnlineStatus';
+import { EXEC_VIDEO_MAX_S } from '@/lib/executionVideoTrim';
+import ExecutionVideoTrimDialog from './ExecutionVideoTrimDialog';
 
-const MAX_DURATION = 30; // seconds
+const MAX_DURATION = EXEC_VIDEO_MAX_S; // seconds (mais longo: o aluno corta antes de enviar)
 const MAX_SIZE_BYTES = 80 * 1024 * 1024; // 80MB safety cap
 
 interface Props {
@@ -59,6 +61,8 @@ const ExerciseVideoCapture: React.FC<Props> = ({
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Vídeo longo/pesado esperando o aluno escolher o trecho. */
+  const [trimFile, setTrimFile] = useState<File | null>(null);
   const { online } = useOnlineStatus();
 
   useEffect(() => {
@@ -98,17 +102,20 @@ const ExerciseVideoCapture: React.FC<Props> = ({
       toast.error('Sem conexão. Envie o vídeo quando voltar online.');
       return;
     }
-    if (file.size > MAX_SIZE_BYTES) {
-      setError('Vídeo muito grande (máx. 80MB). Grave um clipe mais curto.');
-      return;
-    }
-
     const duration = await readDuration(file);
-    if (duration && duration > MAX_DURATION + 1) {
-      setError(`Vídeo de ${Math.round(duration)}s. Máx. ${MAX_DURATION}s — grave novamente mais curto.`);
+    // Passou de 60 s (ou pesado demais): abre o corte para o aluno escolher o trecho.
+    if ((duration && duration > MAX_DURATION + 1) || file.size > MAX_SIZE_BYTES) {
+      setTrimFile(file);
       return;
     }
+    await upload(file, duration);
+  };
 
+  const upload = async (file: File, duration: number) => {
+    if (file.size > MAX_SIZE_BYTES) {
+      setError('Vídeo muito grande (máx. 80MB). Corte um trecho menor.');
+      return;
+    }
     setUploading(true);
     setProgress(0);
 
@@ -197,6 +204,11 @@ const ExerciseVideoCapture: React.FC<Props> = ({
 
   return (
     <div className="space-y-2">
+      <ExecutionVideoTrimDialog
+        file={trimFile}
+        onCancel={() => setTrimFile(null)}
+        onDone={(cut, seconds) => { setTrimFile(null); void upload(cut, seconds); }}
+      />
       <input
         ref={cameraInputRef}
         type="file"

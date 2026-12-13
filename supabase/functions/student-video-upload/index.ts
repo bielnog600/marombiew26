@@ -54,10 +54,10 @@ Deno.serve(async (req) => {
     } catch {
       // optional
     }
-    // Hard-cap student videos to 30s
+    // Vídeo de execução do aluno: até 60 s (mais longo, o app corta antes de enviar).
     const maxDurationSeconds = Math.min(
-      Math.max(body.maxDurationSeconds ?? 30, 5),
-      30,
+      Math.max(body.maxDurationSeconds ?? 60, 5),
+      60,
     );
     const name = (body.name ?? `student-${userId}`).slice(0, 120);
 
