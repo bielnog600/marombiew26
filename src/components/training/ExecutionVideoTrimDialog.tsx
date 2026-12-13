@@ -17,6 +17,20 @@ interface Props {
   onDone: (file: File, duration: number) => void;
 }
 
+/**
+ * iPhone ignora o salto (currentTime) de um vídeo que nunca tocou e recomeça do 0 no play.
+ * Um play/pause mudo logo que carrega (e no toque de cortar) resolve.
+ */
+function primeVideo(v: HTMLVideoElement) {
+  try {
+    v.muted = true;
+    const t = v.currentTime;
+    const p = v.play();
+    if (p && typeof p.then === 'function') p.then(() => { v.pause(); v.currentTime = t; }, () => {});
+    else v.pause();
+  } catch { /* sem play: segue */ }
+}
+
 /** Corte do vídeo de execução (até 60 s): o aluno escolhe o trecho e o app grava só ele, sem som. */
 const ExecutionVideoTrimDialog: React.FC<Props> = ({ file, onCancel, onDone }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -36,6 +50,7 @@ const ExecutionVideoTrimDialog: React.FC<Props> = ({ file, onCancel, onDone }) =
     if (!v || !Number.isFinite(v.duration)) return;
     setDuration(v.duration);
     setTrim(initialTrim(v.duration));
+    primeVideo(v);
   };
 
   const seek = (t: number) => { const v = videoRef.current; if (v) { v.pause(); v.currentTime = t; } };
@@ -47,19 +62,21 @@ const ExecutionVideoTrimDialog: React.FC<Props> = ({ file, onCancel, onDone }) =
     setTrim(next);
   };
 
-  // "Ver trecho" toca só a parte escolhida.
+  // "Ver trecho" toca só a parte escolhida. No iPhone o vídeo volta pro início no primeiro play,
+  // então o salto pro início do trecho vem depois do play.
   const preview = () => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = trim.start;
-    const stop = () => { if (v.currentTime >= trim.end) { v.pause(); v.removeEventListener('timeupdate', stop); } };
+    const { start, end } = trim;
+    const stop = () => { if (v.currentTime >= end - 0.05) { v.pause(); v.removeEventListener('timeupdate', stop); } };
     v.addEventListener('timeupdate', stop);
-    void v.play().catch(() => {});
+    void v.play().then(() => { if (Math.abs(v.currentTime - start) > 0.3) v.currentTime = start; }).catch(() => {});
   };
 
   const cut = async () => {
     const v = videoRef.current;
     if (!v || !file) return;
+    primeVideo(v); // ainda dentro do toque: libera o vídeo no iPhone antes de cortar
     setError(null);
     setCutting(true);
     setProgress(0);

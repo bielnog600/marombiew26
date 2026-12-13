@@ -76,9 +76,27 @@ export async function recordMerged(
       const length = segment.end - segment.start;
       const deadline = performance.now() + length * 3000 + 8000;
       await video.play();
+      // iPhone: o primeiro play pode recomeçar do 0, ignorando o salto. Volta pro início do trecho
+      // com a gravação pausada, para não entrar nada de antes do corte.
+      if (video.currentTime < segment.start - 0.3) {
+        if (canPause && recorder.state === 'recording') recorder.pause();
+        await seekTo(video, segment.start);
+        if (video.paused) await video.play();
+        if (canPause && recorder.state === 'paused') recorder.resume();
+      }
+      let behindSince: number | null = null;
       await new Promise<void>((resolve, reject) => {
         const tick = () => {
           if (signal?.cancelled) return reject(new Error('Cancelado.'));
+          if (video.currentTime < segment.start - 0.3) {
+            // ainda antes do trecho: não desenha; pede o salto de novo (1x por segundo, até 5 s)
+            const nowMs = performance.now();
+            if (behindSince == null || nowMs - behindSince > 1000) { if (behindSince == null) behindSince = nowMs; if (!video.seeking) video.currentTime = segment.start; }
+            if (nowMs - behindSince > 5000) return reject(new Error('Não consegui ir para o início do trecho. Tente de novo.'));
+            requestAnimationFrame(tick);
+            return;
+          }
+          behindSince = null;
           drawMergeFrame(ctx, video, crop, segment.label, width, height);
           onProgress?.(mergeProgress(segments, i, video.currentTime));
           if (video.currentTime >= segment.end || video.ended) return resolve();
