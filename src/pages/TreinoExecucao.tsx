@@ -16,6 +16,7 @@ import { useWorkoutGroupFlow, type GroupPause } from '@/hooks/useWorkoutGroupFlo
 import { hasSeenGroupIntro, markGroupIntroSeen, type GroupIntroMethod } from '@/lib/groupIntroSeen';
 import { exerciseBlocks, seriesMethod, methodOnSet, methodLogFields, subRecordVolume, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { normalizeExerciseKey } from '@/lib/loadIncrement';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
 import { ExerciseLoopMedia } from '@/components/training/ExerciseLoopMedia';
@@ -1099,8 +1100,47 @@ const TreinoExecucaoInner = () => {
     toast.success(next ? 'Variação salva para este exercício.' : 'Exercício original restaurado.');
   };
 
+  // Última vez de TODOS os exercícios do dia numa busca só (antes: 2 buscas em série a cada exercício aberto).
+  const batchLogsFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!exercise || !user || !sessionId) return;
+    if (!user || !sessionId || exercises.length === 0) return;
+    const names = Array.from(new Set(exercises.flatMap((ex) => [effectiveNameFor(ex), ex?.exercise]).filter(Boolean) as string[]));
+    const sig = `${sessionId}|${names.join('|')}`;
+    if (batchLogsFor.current === sig || !navigator.onLine) return;
+    batchLogsFor.current = sig;
+    const LIMIT = 600;
+    void (async () => {
+      const { data, error } = await supabase
+        .from('workout_progression_logs')
+        .select('session_id, exercise_name, set_number, reps, weight_kg, set_type, performed_at')
+        .eq('student_id', user.id)
+        .neq('session_id', sessionId)
+        .order('performed_at', { ascending: false })
+        .limit(LIMIT);
+      if (error || !data) return;
+      const complete = data.length < LIMIT;
+      const found: Record<string, PreviousExerciseSet[]> = {};
+      for (const name of names) {
+        const key = normalizeExerciseKey(name);
+        const mine = data.filter((r) => normalizeExerciseKey(r.exercise_name ?? '') === key);
+        if (mine.length === 0) { if (complete) found[name.toUpperCase().trim()] = []; continue; }
+        const last = mine[0].session_id;
+        found[name.toUpperCase().trim()] = mine
+          .filter((r) => r.session_id === last)
+          .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
+          .map(({ set_number, reps, weight_kg, set_type, performed_at }) => ({ set_number, reps, weight_kg, set_type, performed_at }) as PreviousExerciseSet);
+      }
+      // Só preenche o que ainda não chegou por outro caminho (cache, busca do exercício aberto).
+      setLastLogsByExercise((prev) => {
+        const next = { ...prev };
+        for (const [k, v] of Object.entries(found)) if (!(k in next)) next[k] = v;
+        return next;
+      });
+    })();
+  }, [user, sessionId, exercises, effectiveNameFor]);
+
+  useEffect(() => {
+    if (!exercise || !user) return;
 
     const exName = selectedExerciseName;
     const cached = lastLogsByExercise[exName.toUpperCase().trim()];
@@ -1129,7 +1169,15 @@ const TreinoExecucaoInner = () => {
 
     const ensureSets = (prefill?: PreviousExerciseSet[]) => {
       setSets((prev) => {
-        if (prev[currentIndex]) return prev;
+        const cur = prev[currentIndex];
+        if (cur) {
+          // Linhas mostradas vazias antes do histórico chegar: completa só se o aluno ainda não mexeu.
+          const pristine = cur.every((r) => !r.completed && !String(r.reps ?? '').trim() && !String(r.weight ?? '').trim());
+          if (!prefill?.length || !pristine) return prev;
+          const filled = applyPrefill(prefill);
+          if (filled.every((r) => !r.reps)) return prev;
+          return { ...prev, [currentIndex]: filled };
+        }
         return { ...prev, [currentIndex]: applyPrefill(prefill) };
       });
       setLoadedLogsForIndex((prev) => {
@@ -1144,6 +1192,10 @@ const TreinoExecucaoInner = () => {
       return;
     }
 
+    // Campos aparecem na hora; o histórico (placeholder/"última vez") completa quando chegar.
+    ensureSets();
+    if (!sessionId) return;
+
     // Fetch last session logs for this exercise
     (async () => {
       if (!navigator.onLine) {
@@ -1154,31 +1206,23 @@ const TreinoExecucaoInner = () => {
           return;
         }
       }
-      const { data: lastSession } = await supabase
+      // Uma busca só: as séries mais recentes do exercício; fica com as da última sessão.
+      const { data: recent } = await supabase
         .from('workout_progression_logs')
-        .select('session_id, performed_at')
+        .select('session_id, set_number, reps, weight_kg, set_type, performed_at')
         .eq('student_id', user.id)
         .neq('session_id', sessionId)
         .ilike('exercise_name', normalizeExName(exName))
         .order('performed_at', { ascending: false })
-        .limit(1);
+        .limit(40);
 
-      if (!lastSession || lastSession.length === 0) {
-        setLastLogsByExercise((prev) => ({ ...prev, [exName.toUpperCase().trim()]: [] }));
-        ensureSets();
-        return;
-      }
-
-      const previousSessionId = lastSession[0].session_id;
-      const { data: rows } = await supabase
-        .from('workout_progression_logs')
-        .select('set_number, reps, weight_kg, set_type, performed_at')
-        .eq('student_id', user.id)
-        .ilike('exercise_name', normalizeExName(exName))
-        .eq('session_id', previousSessionId)
-        .order('set_number', { ascending: true });
-
-      const prefill: PreviousExerciseSet[] = rows || [];
+      const lastId = recent?.[0]?.session_id ?? null;
+      const prefill: PreviousExerciseSet[] = lastId
+        ? (recent ?? [])
+          .filter((r) => r.session_id === lastId)
+          .sort((a, b) => (a.set_number ?? 0) - (b.set_number ?? 0))
+          .map(({ set_number, reps, weight_kg, set_type, performed_at }) => ({ set_number, reps, weight_kg, set_type, performed_at }) as PreviousExerciseSet)
+        : [];
 
       setLastLogsByExercise((prev) => ({ ...prev, [exName.toUpperCase().trim()]: prefill }));
       ensureSets(prefill);
