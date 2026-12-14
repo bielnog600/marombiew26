@@ -177,7 +177,7 @@ describe('student rest by set type', () => {
     fireEvent.change(screen.getByLabelText('Série 3 repetições'), { target: { value: '8' } });
     fireEvent.click(screen.getByLabelText('Confirmar série 3'));
     await screen.findByText(/Descanso · Trabalho 2 min/);
-    expect(document.querySelector('[data-testid="inline-rest"] [role="timer"]')?.textContent).toBe('3:00');
+    expect(document.querySelector('[data-testid="inline-rest"] [role="timer"]')?.textContent).toBe('2:00');
   });
 
   it('exercise without set types keeps the plan pause, with no type label', async () => {
