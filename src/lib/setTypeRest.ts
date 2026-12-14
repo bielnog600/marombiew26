@@ -3,7 +3,7 @@
  * confirmada. Função pura: não grava nada e não mexe em grupos (bi-set /
  * superset continuam com a pausa A→B e o descanso do par).
  *
- * - Aquecimento 60s · Preparatória 120s · Trabalho 180s · Reconhecimento 90s;
+ * - Aquecimento 60s · Preparatória 120s · Trabalho 120s · Reconhecimento 90s;
  * - exercício sem tipos (todas as séries de trabalho, padrão antigo) continua
  *   usando a pausa do plano, sem rótulo de tipo.
  */
@@ -12,7 +12,7 @@ import { normalizePlanSetType, SET_TYPE_LABEL, type PlanSetType } from './setTyp
 export const SET_TYPE_REST_SECONDS: Record<PlanSetType, number> = {
   warmup: 60,
   preparatory: 120,
-  work: 180,
+  work: 120,
   recognition: 90,
 };
 

@@ -31,8 +31,8 @@ describe('descanso por tipo de série — regra', () => {
   it('depois da Preparatória descansa 120s', () => {
     expect(restAfterSet({ setTypes: types, setIndex: 1, planPauseSeconds: 90 })).toEqual({ seconds: 120, label: 'Preparatória 2 min' });
   });
-  it('depois do Trabalho descansa 180s', () => {
-    expect(restAfterSet({ setTypes: types, setIndex: 2, planPauseSeconds: 90 })).toEqual({ seconds: 180, label: 'Trabalho 3 min' });
+  it('depois do Trabalho descansa 120s', () => {
+    expect(restAfterSet({ setTypes: types, setIndex: 2, planPauseSeconds: 90 })).toEqual({ seconds: 120, label: 'Trabalho 2 min' });
   });
   it('depois do Reconhecimento descansa 90s', () => {
     expect(restAfterSet({ setTypes: ['recognition', 'work'], setIndex: 0, planPauseSeconds: 45 })).toEqual({ seconds: 90, label: 'Reconhecimento 1 min 30s' });
@@ -89,8 +89,8 @@ describe('Modo Treino admin — exercício normal no formato do grupo', () => {
     fireEvent.click(screen.getByLabelText('Confirmar série 2 Preparatória'));
     expect(latest?.rest).toMatchObject({ total: 120, setIndex: 1 });
     fireEvent.click(screen.getByLabelText('Confirmar série 3 Principal'));
-    expect(latest?.rest).toMatchObject({ total: 180, setIndex: 2 });
-    expect(screen.getByText(/Descanso · Trabalho 3 min/)).toBeTruthy();
+    expect(latest?.rest).toMatchObject({ total: 120, setIndex: 2 });
+    expect(screen.getByText(/Descanso · Trabalho 2 min/)).toBeTruthy();
   });
 
   it('exercício sem tipos usa a pausa do plano (90s), sem rótulo de tipo', () => {

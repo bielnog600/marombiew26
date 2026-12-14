@@ -162,7 +162,7 @@ describe('student executed reps', () => {
 });
 
 describe('student rest by set type', () => {
-  it('Aquecimento 60s, Preparatória 120s and Trabalho 180s, showing which rest is running', async () => {
+  it('Aquecimento 60s, Preparatória 120s and Trabalho 120s, showing which rest is running', async () => {
     mock.currentIndex = 4;
     render(<TreinoExecucao />);
     await screen.findByText('AGACHAMENTO SMITH', { selector: 'h1' });
@@ -176,7 +176,7 @@ describe('student rest by set type', () => {
     expect(document.querySelector('[data-testid="inline-rest"] [role="timer"]')?.textContent).toBe('2:00');
     fireEvent.change(screen.getByLabelText('Série 3 repetições'), { target: { value: '8' } });
     fireEvent.click(screen.getByLabelText('Confirmar série 3'));
-    await screen.findByText(/Descanso · Trabalho 3 min/);
+    await screen.findByText(/Descanso · Trabalho 2 min/);
     expect(document.querySelector('[data-testid="inline-rest"] [role="timer"]')?.textContent).toBe('3:00');
   });
 
