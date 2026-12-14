@@ -22,7 +22,7 @@ export const MissingSetsDialog: React.FC<Props> = ({ open, items, reasons, onRea
       <DialogContent className="max-h-[85dvh] overflow-y-auto" data-testid="missing-sets-dialog">
         <DialogHeader>
           <DialogTitle>Faltou registrar séries</DialogTitle>
-          <DialogDescription>Preenche agora ou marca por que não conseguiu fazer.</DialogDescription>
+          <DialogDescription>Preenche agora ou marca por que não conseguiu fazer. O motivo é opcional: dá pra finalizar assim mesmo.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           {items.map((it) => (
@@ -57,8 +57,9 @@ export const MissingSetsDialog: React.FC<Props> = ({ open, items, reasons, onRea
         </div>
         <div className="flex gap-2 pt-1">
           <Button variant="outline" className="flex-1" onClick={onBack} disabled={busy}>Voltar ao treino</Button>
-          <Button className="flex-1" onClick={onFinish} disabled={busy || pending > 0}>
-            {pending > 0 ? `Falta ${pending} motivo${pending > 1 ? 's' : ''}` : 'Finalizar treino'}
+          {/* Nunca trava: sem motivo, o treino fecha com o que foi registrado (motivo fica em branco). */}
+          <Button className="flex-1" onClick={onFinish} disabled={busy}>
+            {pending > 0 ? 'Finalizar assim mesmo' : 'Finalizar treino'}
           </Button>
         </div>
       </DialogContent>
