@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { isSessionForgotten } from '@/lib/activeWorkoutSession';
 import { getCached } from '@/lib/offlineCache';
 import { pendingCount } from '@/lib/offlineQueue';
+import { mergeResumedState } from '@/lib/workoutResumeMerge';
 
 export interface ActiveWorkoutSession {
   id: string;
@@ -97,7 +98,8 @@ export function useActiveWorkoutSession() {
         phase: data.phase,
         started_at: data.started_at,
         last_active_at: data.last_active_at,
-        session_state: cachedState ?? data.session_state,
+        // Junta rascunho e servidor: nenhuma série preenchida some.
+        session_state: cachedState ? mergeResumedState(cachedState, data.session_state) : data.session_state,
       };
       if (isSessionForgotten(data as any)) {
         setForgotten(active);

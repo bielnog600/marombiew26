@@ -93,6 +93,27 @@ export async function enqueue(rawOp: Omit<QueuedOp, 'id' | 'createdAt' | 'attemp
   notifyChange();
 }
 
+/**
+ * Remove da fila as atualizações pendentes de uma linha já superadas por uma gravação mais nova.
+ * Só as que mexem apenas em colunas que a gravação nova também gravou (um "status: completed"
+ * na fila nunca some por causa de um autosave das séries).
+ */
+export async function dropQueuedUpdates(table: string, matchId: string, coveredColumns: string[]) {
+  const covered = new Set(coveredColumns);
+  const db = await getDB();
+  const key = updateDedupKey({ table, op: 'update', matchId });
+  const items = (await db.getAll(STORE)) as QueuedOp[];
+  let dropped = 0;
+  for (const item of items) {
+    if (item.id == null || item.op !== 'update' || updateDedupKey(item) !== key || Array.isArray(item.payload)) continue;
+    if (!Object.keys(item.payload).every((c) => covered.has(c))) continue;
+    await db.delete(STORE, item.id);
+    dropped++;
+  }
+  if (dropped) notifyChange();
+  return dropped;
+}
+
 export async function dedupeQueue() {
   const db = await getDB();
   const items = ((await db.getAll(STORE)) as QueuedOp[]).sort((a, b) => b.createdAt - a.createdAt || (b.id ?? 0) - (a.id ?? 0));
@@ -256,6 +277,11 @@ export async function writeWithFallback(rawOp: Omit<QueuedOp, 'id' | 'createdAt'
   }
   try {
     await runOp({ ...op, createdAt: Date.now() } as QueuedOp);
+    // Esta gravação já chegou: atualizações antigas da mesma linha que ficaram na fila (internet ruim)
+    // não podem ser reenviadas depois e voltar o estado para trás (ex.: cargas do treino sumindo).
+    if (op.op === 'update' && op.matchId && !Array.isArray(op.payload)) {
+      await dropQueuedUpdates(op.table, op.matchId, Object.keys(op.payload)).catch(() => {});
+    }
     return { queued: false as const };
   } catch (e) {
     if (isTransientError(e)) {

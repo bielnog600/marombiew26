@@ -33,6 +33,7 @@ import { Input } from '@/components/ui/input';
 import { supabase } from '@/integrations/supabase/client';
 import { useDailyTracking } from '@/hooks/useDailyTracking';
 import { useAuth } from '@/contexts/AuthContext';
+import { mergeResumedState } from '@/lib/workoutResumeMerge';
 import { useActiveWorkoutSession } from '@/hooks/useActiveWorkoutSession';
 import { type ParsedExercise, parseTrainingSections } from '@/lib/trainingResultParser';
 import { buildSetPlan, type PlannedSet } from '@/lib/setPlanBuilder';
@@ -460,8 +461,11 @@ const TreinoExecucaoInner = () => {
           sessionInitRef.current = true;
           return;
         }
-        // Rascunho local da mesma sessão tem prioridade (pode ter edições não enviadas).
-        const state = (activeSession?.id === existing.id ? activeSession.session_state : null) ?? existing.session_state;
+        // Rascunho local da mesma sessão + servidor: fica a versão mais preenchida de cada série
+        // (o app pode ter fechado com uma das cópias atrasada).
+        const state = activeSession?.id === existing.id
+          ? mergeResumedState(activeSession.session_state, existing.session_state)
+          : existing.session_state;
         resume(existing, state);
         return;
       }
