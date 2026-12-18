@@ -1,0 +1,2 @@
+gerado /home/runner/work/marombiew26/marombiew26/supabase/functions/_shared/generated/officeCore.js 448577 bytes
+exit=0
