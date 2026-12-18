@@ -1,10 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useAdminTrainerSessionOptional } from '@/contexts/AdminTrainerSessionContext';
 import { supabase } from '@/integrations/supabase/client';
-import { parseTrainingSections } from '@/lib/trainingResultParser';
-import { sortTrainingDays } from '@/lib/trainingDayOrder';
-import { normalizeWorkoutPlan, workoutPlanToParsedDays } from '@/lib/workoutSchema';
 import TrainerLogSheet from './TrainerLogSheet';
+import { trainerPlanDays } from '@/lib/trainerPlanDays';
 import DuoTrainerLogSheet from './DuoTrainerLogSheet';
 import AdminTrainerSessionBanner from './AdminTrainerSessionBanner';
 import StudentErrorBoundary from '@/components/StudentErrorBoundary';
@@ -41,11 +39,7 @@ const AdminTrainerSessionMount: React.FC = () => {
   const planDays = React.useMemo(() => {
     if (!plan) return [];
     try {
-      const json = normalizeWorkoutPlan(plan.conteudo_json);
-      if (json && json.days.length > 0) return workoutPlanToParsedDays(json);
-      return sortTrainingDays(
-        parseTrainingSections(typeof plan.conteudo === 'string' ? plan.conteudo : '').flatMap((s) => s.days || []),
-      );
+      return trainerPlanDays(plan);
     } catch (err) {
       console.error('[AdminTrainerSessionMount] falha ao ler o plano da sessão ativa', err);
       return [];

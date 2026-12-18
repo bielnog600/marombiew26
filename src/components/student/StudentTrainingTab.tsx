@@ -56,6 +56,7 @@ import {
 import { resolveCurrentTrainingPhase } from '@/lib/currentPhase';
 import { useAdminTrainerSession } from '@/contexts/AdminTrainerSessionContext';
 import { ProgressionAnalyticsCard } from '@/components/training/ProgressionAnalyticsCard';
+import { useStudentPlanRealtime } from '@/hooks/useStudentPlanRealtime';
 
 interface StudentTrainingTabProps {
   studentId: string;
@@ -252,6 +253,26 @@ const StudentTrainingTab: React.FC<StudentTrainingTabProps> = ({ studentId }) =>
     setEditedPlans({});
     setPlans(data ?? []);
   };
+
+  // Plano salvo em outro aparelho (iPad no Modo Treino, outro computador): recarrega sozinho.
+  // Com edição em andamento aqui, não mexe: avisa e deixa recarregar com um toque.
+  const tabRef = useRef<HTMLDivElement>(null);
+  const liveDirtyRef = useRef(false);
+  liveDirtyRef.current =
+    Object.keys(editedPlans).length + Object.keys(editedMarkdowns).length +
+    Object.keys(editedPhases).length + Object.keys(editedStartDates).length > 0 || saving !== null;
+  useStudentPlanRealtime(studentId, 'treino', () => {
+    const editingDay = !!tabRef.current && [...tabRef.current.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Confirmar');
+    if (liveDirtyRef.current || editingDay) {
+      toast('Este treino foi alterado em outro aparelho', {
+        id: 'plan-changed-elsewhere',
+        duration: 10000,
+        action: { label: 'Recarregar', onClick: () => { setEditedMarkdowns({}); editedMarkdownsRef.current = {}; setEditedPhases({}); setEditedStartDates({}); void loadPlans(); } },
+      });
+      return;
+    }
+    void loadPlans();
+  });
 
   const handleMarkdownChange = (planId: string, newMarkdown: string) => {
     editedMarkdownsRef.current = { ...editedMarkdownsRef.current, [planId]: newMarkdown };
@@ -764,7 +785,7 @@ const StudentTrainingTab: React.FC<StudentTrainingTabProps> = ({ studentId }) =>
   return (
     <>
       {emptyDaysDialog}
-      <div className="space-y-3">
+      <div className="space-y-3" ref={tabRef}>
         <ProgressionAnalyticsCard studentId={studentId} />
         {currentPlan && renderFullCard(currentPlan, true)}
 

@@ -53,6 +53,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { workoutPlanToMarkdown } from '@/lib/workoutMarkdownSerializer';
 import { useEmptyDaysConfirm } from './EmptyDaysConfirm';
 import { persistSessionDayEditsToPlan } from '@/lib/sessionPlanPersistence';
+import { useStudentPlanRealtime } from '@/hooks/useStudentPlanRealtime';
+import { mergeLivePlanUpdate, workoutDaySignature } from '@/lib/livePlanUpdate';
+import { trainerPlanDays } from '@/lib/trainerPlanDays';
+import { isSameWorkoutDay } from '@/lib/activeWorkoutSession';
 import { isPrefillOnlySet, referenceWorkSetLoad } from '@/lib/setLoadPrefill';
 import { adminPrefillSets } from '@/lib/adminSetLoadPrefill';
 import { toggleSessionVariation } from '@/lib/sessionVariation';
@@ -509,6 +513,65 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
     if (!day) return;
     saveDraft(studentId, day.day, daySignature, nextState, nextExercises ?? currentExercises);
   };
+
+  // Treino alterado em outro aparelho (computador ou o aluno salvando): entra aqui ao vivo,
+  // sem perder nenhuma série já registrada (mesma regra da tela do aluno).
+  const liveRef = React.useRef({ state, currentExercises, day, persist });
+  liveRef.current = { state, currentExercises, day, persist };
+  // Última versão do dia no plano que esta tela já conhece. Só uma mudança DO PLANO entra ao vivo:
+  // trocas feitas só nesta sessão (variação, método) não são desfeitas ao voltar para o app.
+  const seenPlanDayRef = React.useRef<string | null>(null);
+  useEffect(() => { seenPlanDayRef.current = day ? workoutDaySignature(day.exercises) : null; }, [day?.day, daySignature]);
+  const applyLivePlanUpdate = React.useCallback(async () => {
+    if (!effectivePlanId) return;
+    const { data: planRow } = await supabase
+      .from('ai_plans')
+      .select('id, conteudo, conteudo_json')
+      .eq('id', effectivePlanId)
+      .maybeSingle();
+    const cur = liveRef.current;
+    if (!planRow || !cur.day || cur.currentExercises.length === 0) return;
+    let fresh: ParsedTrainingDay[] = [];
+    try { fresh = trainerPlanDays(planRow as any); } catch { return; }
+    const nd = fresh.find((d: any) => isSameWorkoutDay(d.day, cur.day!.day));
+    if (!nd) return;
+    const sig = workoutDaySignature(nd.exercises);
+    if (sig === seenPlanDayRef.current) return;
+    seenPlanDayRef.current = sig;
+    const curSets: Record<number, any[]> = {};
+    Object.entries(cur.state).forEach(([k, v]) => { curSets[Number(k)] = v.sets; });
+    const merged = mergeLivePlanUpdate({
+      current: cur.currentExercises,
+      next: nd.exercises,
+      sets: curSets,
+      currentIndex: 0,
+      setCount: (ex) => buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme).length || 3,
+    });
+    if (!merged.changed) return;
+    const oldOf: Record<number, number> = {};
+    Object.entries(merged.indexMap).forEach(([o, n]) => { oldOf[n] = Number(o); });
+    const nextExercises = merged.exercises.filter(Boolean) as ParsedExercise[];
+    const nextState: Record<number, ExerciseState> = {};
+    merged.exercises.forEach((ex, k) => {
+      if (!ex) return;
+      const old = oldOf[k] != null ? cur.state[oldOf[k]] : undefined;
+      const oldEx = oldOf[k] != null ? cur.currentExercises[oldOf[k]] : undefined;
+      const plan = buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme);
+      const sets = (merged.sets[k] as SetEntry[] | undefined) ?? plan.map(() => ({ weight: '', reps: '' }));
+      while (plan.length < sets.length) plan.push({ ...(plan[plan.length - 1] ?? { kind: 'work', targetReps: '' }) });
+      const sets2 = sets.length < plan.length ? [...sets, ...plan.slice(sets.length).map(() => ({ weight: '', reps: '' }))] : sets;
+      // Variação escolhida nesta sessão continua; senão vale o nome novo do plano.
+      const usingVariation = !!old && !!oldEx && old.exerciseName && old.exerciseName !== oldEx.exercise;
+      nextState[k] = old
+        ? { ...old, plan, sets: sets2, exerciseName: usingVariation ? old.exerciseName : (ex.exercise || '') }
+        : { sets: sets2, plan, notes: '', saving: false, lastWeight: null, lastReps: null, lastDate: null, savedSets: 0, exerciseName: ex.exercise || '' };
+    });
+    setCurrentExercises(nextExercises);
+    setState(nextState);
+    cur.persist(nextState, nextExercises);
+    toast('Treino atualizado em outro aparelho', { id: 'trainer-live-plan', duration: 4000 });
+  }, [effectivePlanId]);
+  useStudentPlanRealtime(studentId, 'treino', () => { void applyLivePlanUpdate(); }, open && !!effectivePlanId);
 
   useEffect(() => {
     if (!open || exercisesList.length > 0) return;
