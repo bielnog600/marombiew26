@@ -17,7 +17,7 @@ export function useStudentPlanRealtime(
   callback.current = onChange;
 
   useEffect(() => {
-    if (!studentId || !enabled) return;
+    if (!studentId || !enabled || typeof (supabase as any).channel !== 'function') return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let subscribedOnce = false;
     const fire = () => {
