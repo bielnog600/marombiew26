@@ -22,6 +22,8 @@ export const MacroLine: React.FC<{ m: { kcal: number; p: number; c: number; g: n
 );
 
 interface Props {
+  /** Aberto por cima da câmera: fundo sólido (a câmera não aparece atrás). */
+  opaque?: boolean;
   item: WeighedItem;
   index: number;
   items: WeighedItem[];
@@ -35,7 +37,7 @@ interface Props {
 }
 
 /** Painel do item pesado: trocar alimento, editar gramas, ver a foto, salvar ou apagar. */
-const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planned, foods, onSave, onDelete, onClose }) => {
+const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planned, foods, onSave, onDelete, onClose, opaque }) => {
   const [food, setFood] = useState<WeighFood>(() => weighFoodForItem(item, planned, foods));
   const [planIndex, setPlanIndex] = useState<number | null>(item.indice_plano ?? null);
   const [grams, setGrams] = useState(String(item.gramas ?? ''));
@@ -65,7 +67,7 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
   };
 
   return (
-    <div className="absolute inset-0 z-[75] flex flex-col justify-end bg-background/70" data-testid="meal-weigh-edit-sheet">
+    <div className={`absolute inset-0 z-[75] flex flex-col justify-end ${opaque ? 'bg-background' : 'bg-background/70'}`} data-testid="meal-weigh-edit-sheet">
       <button type="button" aria-label="Fechar edição" className="flex-1" onClick={onClose} />
       <div role="dialog" aria-modal="true" aria-label={`Editar ${item.alimento}`}
         className="max-h-[88dvh] flex flex-col rounded-t-3xl border-t border-border bg-card animate-in slide-in-from-bottom duration-200">

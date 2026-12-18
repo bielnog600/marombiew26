@@ -546,7 +546,8 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
       setLive({ code, name: prod.product_name || 'Produto', score: sc.score, label: sc.label });
     }, () => { if (liveRef.current?.code === code) setLive(null); });
   }, []);
-  useLiveBarcode({ enabled: phase === 'camera' && (mode === 'auto' || mode === 'label') && !camError, videoRef, onCode: onLiveCode });
+  // Editando um item já escaneado: a câmera não lê código nenhum (antes abria outro produto por cima).
+  useLiveBarcode({ enabled: phase === 'camera' && (mode === 'auto' || mode === 'label') && !camError && editingIndex == null, videoRef, onCode: onLiveCode });
   const dismissLive = () => { setLive(null); liveRef.current = liveRef.current ? { ...liveRef.current, at: Date.now() } : null; };
   const useLive = () => {
     if (!live) return;
@@ -931,7 +932,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
     <div className="px-4 pb-2" data-testid="meal-weigh-weighed-chips" aria-label={`Já pesados: ${weighedChipsLabel(items)}`}>
       <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
         {items.map((it, i) => (
-          <button key={i} type="button" onClick={() => setEditingIndex(i)} aria-label={`Editar ${it.alimento} ${Math.round(it.gramas)} g`}
+          <button key={i} type="button" onClick={() => { setLive(null); setEditingIndex(i); }} aria-label={`Editar ${it.alimento} ${Math.round(it.gramas)} g`}
             className="shrink-0 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary tabular-nums active:bg-primary/20">
             {it.alimento} {Math.round(it.gramas)} g
           </button>
@@ -1536,6 +1537,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
           onSave={(change) => applyItemEdit(editingIndex, change)}
           onDelete={() => deleteItem(editingIndex)}
           onClose={() => setEditingIndex(null)}
+          opaque={phase === 'camera' || phase === 'analyzing'}
         />
       )}
 
