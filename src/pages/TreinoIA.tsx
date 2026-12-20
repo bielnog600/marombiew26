@@ -22,7 +22,10 @@ import {
   createWorkoutPlanJSON,
   saveWorkoutPlanFromMarkdown,
 } from '@/lib/workoutPlanRepo';
-import { normalizeWorkoutPlan, type WorkoutPlan } from '@/lib/workoutSchema';
+import { normalizeWorkoutPlan, parsedDaysToWorkoutPlan, validateWorkoutPlan, type WorkoutPlan } from '@/lib/workoutSchema';
+import { parseTrainingSections } from '@/lib/trainingResultParser';
+import { removeEmptyDays } from '@/lib/workoutEmptyDays';
+import PasteReadyPlanCard from '@/components/PasteReadyPlanCard';
 import {
   recordWorkoutPrescriptionEdit,
   type PrescriptionContextInput,
@@ -486,6 +489,33 @@ const TreinoIA = () => {
     setMarkdownEdited(false);
   };
 
+
+  /** Treino colado pronto (JSON do plano ou markdown do app): vai direto para revisão, sem IA. */
+  const applyPastedPlan = (text: string): string | null => {
+    if (!text) return 'Cole o treino primeiro.';
+    let plan: WorkoutPlan | null = null;
+    if (/^[\[{]/.test(text)) {
+      try { plan = normalizeWorkoutPlan(JSON.parse(text)); } catch { plan = null; }
+    }
+    if (!plan) {
+      const days = parseTrainingSections(text).flatMap((sec) => sec.days || []);
+      if (days.length > 0) {
+        const v = validateWorkoutPlan(removeEmptyDays(parsedDaysToWorkoutPlan(days)));
+        if (v.success) plan = v.data;
+      }
+    }
+    if (!plan || plan.days.length === 0) return 'Não reconheci nenhum dia com exercícios. Use o formato do app (### DIA com tabela) ou o JSON do plano.';
+    setGeneratedJson(plan);
+    setResult(workoutPlanToMarkdown(plan));
+    setMarkdownEdited(false);
+    setQualityGate(null);
+    setProfileAudit(null);
+    setSimilarity(null);
+    setGenOutcome(null);
+    aiAssistedRef.current = false;
+    toast.success(`Treino colado: ${plan.days.length} dia(s). Revise e salve.`);
+    return null;
+  };
 
   const savePlan = async () => {
     if (!result) return;
@@ -1293,6 +1323,8 @@ const TreinoIA = () => {
             </div>
           );
         })()}
+
+        {!generating && <PasteReadyPlanCard kind="treino" onApply={applyPastedPlan} />}
 
         {/* Result - streaming raw markdown */}
         {result && generating && (

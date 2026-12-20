@@ -32,6 +32,7 @@ import UnresolvedFoodsPanel, { collectUnresolvedItems } from '@/components/diet/
 import { linkPlanItemsToFood } from '@/lib/dietFoodRelink';
 import CanonicalDietEditor from '@/components/diet/CanonicalDietEditor';
 import { dietPlanToMarkdown } from '@/lib/dietMarkdownSerializer';
+import PasteReadyPlanCard from '@/components/PasteReadyPlanCard';
 import { extractTrainingContext } from '@/lib/trainingContextExtractor';
 import { parseTrainingSections } from '@/lib/trainingResultParser';
 import {
@@ -1439,6 +1440,42 @@ ${generated}`;
     }
   };
 
+  /**
+   * Dieta colada pronta (markdown no formato do app): vai direto para revisão, sem chamar a IA.
+   * Usa as mesmas metas do wizard só para validar macros (cálculo local).
+   */
+  const applyPastedDiet = async (text: string): Promise<string | null> => {
+    if (!text) return 'Cole a dieta primeiro.';
+    if (!/\|.+\|/.test(text)) return 'Não reconheci refeições com tabela de alimentos. Use o formato do app (### Refeição com tabela Alimento | Quantidade).';
+    if (!weeklySchedule || baseKcal.base_daily_kcal == null || baseKcalIssues.length > 0) {
+      return 'Defina a meta calórica base no wizard antes de colar (é usada para conferir os macros).';
+    }
+    const { currentTargets } = buildDietGenerationPrompts({
+      state: wizardState, studentCtx, baseKcal, macroConfig, macroResolution, macroBody,
+      canonicalTargets, carbCycling, weeklyCarbTargets, weeklySchedule,
+    });
+    setStructuredPlan(null);
+    setDayMacroReport(null);
+    setDietSimilarity(null);
+    setViability(null);
+    setDailyAdjustments(null);
+    setPendingNewFoods([]);
+    setGenOutcome(null);
+    setGenErrorDetail(null);
+    if (currentTargets) {
+      const foodRecords = await loadFoodMacroRecords();
+      const report = validateDietMacros(text, currentTargets, foodRecords);
+      setMacroReport(report);
+      if (report.valid) toast.success('Dieta colada e dentro da meta. Revise e salve.');
+      else toast('Dieta colada, mas fora da meta. Revise antes de enviar.', { icon: '⚠️' });
+    } else {
+      setMacroReport(null);
+      toast.success('Dieta colada. Revise e salve.');
+    }
+    setResult(text);
+    return null;
+  };
+
   const savePlan = async (modeOverride?: 'draft' | 'publish') => {
     if (!result) return;
     if (!weeklySchedule || baseKcal.base_daily_kcal == null || baseKcalIssues.length > 0) {
@@ -2494,6 +2531,8 @@ ${generated}`;
             </CardContent>
           </Card>
         )}
+
+        {!generating && <PasteReadyPlanCard kind="dieta" onApply={applyPastedDiet} />}
 
         {result && !generating && (
           <div ref={resultRef} className="space-y-4">
