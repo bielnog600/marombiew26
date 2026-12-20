@@ -236,7 +236,7 @@ describe('food-scanner plate_estimate (transporte simulado)', () => {
       peso_total_lido: 520, prato_tarado: true, observacao: '', balanca_sem_visor: false,
     });
     const body = JSON.parse(String((ctx.fetch.mock.calls[0] as any)[1].body));
-    expect(body.model).toBe('claude-haiku-5-5');
+    expect(body.model).toBe('claude-sonnet-5');
     expect(body.thinking).toEqual({ type: 'disabled' });
     const text = body.messages[0].content[1].text as string;
     expect(text).toContain('Alimentos previstos no plano desta refeição (quando o alimento do prato for compatível, use EXATAMENTE um destes nomes): Arroz branco cozido');
