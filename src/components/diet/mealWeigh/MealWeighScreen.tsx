@@ -30,7 +30,7 @@ import { addManualWeighedItem, editWeighedItem, finishPhase, removeWeighedItem, 
 import { SCALE_DISPLAY_HINT, readAutoCapturePref, writeAutoCapturePref } from '@/lib/mealWeigh/autoCapture';
 import WeighItemEditSheet, { MacroLine } from './WeighItemEditSheet';
 import CanonicalFoodSubstitutionDialog from '@/components/diet/CanonicalFoodSubstitutionDialog';
-import { foodRecordFromRow } from '@/lib/nutritionEngine';
+import { foodRecordFromRow, normalizeFoodName } from '@/lib/nutritionEngine';
 import ScanApplyChoice from './ScanApplyChoice';
 import {
   needsScanApplyChoice, readScanApplyPref, replaceMealWithScan, sessionScanItems, writeScanApplyPref, type ScanApplyMode,
