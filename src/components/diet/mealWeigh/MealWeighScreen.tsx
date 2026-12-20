@@ -26,7 +26,7 @@ import {
   type WeighLogRecord,
 } from '@/lib/mealWeigh';
 import { allPlanFoodsDecided, applyPlanDecisions, suggestPlanDecisions, type PlanFoodDecision } from '@/lib/mealWeigh/planFoodDecisions';
-import { editWeighedItem, finishPhase, removeWeighedItem, replaceWeighedItemWithCombination, startFromWeighLog, type WeighItemChange } from '@/lib/mealWeigh/editItems';
+import { addManualWeighedItem, editWeighedItem, finishPhase, removeWeighedItem, replaceWeighedItemWithCombination, splitWeighedItem, startFromWeighLog, type WeighItemChange } from '@/lib/mealWeigh/editItems';
 import { SCALE_DISPLAY_HINT, readAutoCapturePref, writeAutoCapturePref } from '@/lib/mealWeigh/autoCapture';
 import WeighItemEditSheet, { MacroLine } from './WeighItemEditSheet';
 import CanonicalFoodSubstitutionDialog from '@/components/diet/CanonicalFoodSubstitutionDialog';
@@ -818,6 +818,55 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
     setSmartSwap(null);
   };
 
+  /** Alimento adicionado à mão (resumo / editar pesagem). */
+  const [addingNew, setAddingNew] = useState(false);
+  const applyNewItem = (change: WeighItemChange) => {
+    const out = addManualWeighedItem(itemsRef.current, photosRef.current, change);
+    const nextItems = dropStaleSubstitutions(out.items, buildUnweighedEntries(pendingPlanFoods(planned, out.items), unweighedChoices));
+    itemsRef.current = nextItems;
+    photosRef.current = out.photos;
+    setItems(nextItems);
+    setPhotos(out.photos);
+    setDirty(true);
+    setAddingNew(false);
+    refreshDraft(nextItems);
+  };
+
+  /** Prato composto → um item por ingrediente (a IA só separa; cada um fica editável/apagável). */
+  const splitItem = async (index: number): Promise<string | null> => {
+    const dish = itemsRef.current[index];
+    if (!dish) return 'Item não encontrado.';
+    try {
+      const { ingredientes } = await invokeScanner<{ ingredientes: { alimento: string; gramas: number; ref: { kcal: number; p: number; c: number; g: number; fibras: number | null } }[]; tabela: string }>(
+        { action: 'split_dish', name: dish.alimento, grams: Math.round(dish.gramas), country: deviceCountry() },
+      );
+      const parts = (ingredientes ?? []).map((ing) => {
+        const base = foods.find((f) => !f.brand && normalizeFoodName(f.name) === normalizeFoodName(ing.alimento));
+        const food = base ?? referenceWeighFood(ing.alimento, { kcal: ing.ref.kcal, proteina: ing.ref.p, carbo: ing.ref.c, gordura: ing.ref.g, fibra: ing.ref.fibras, tabela: null });
+        rememberDraft(food);
+        return { food, grams: ing.gramas };
+      });
+      if (parts.length < 2) return 'Não consegui separar esse prato.';
+      const out = splitWeighedItem(itemsRef.current, photosRef.current, index, parts);
+      const marked = out.items.map((it, i) => {
+        if (i < index || i >= index + parts.length) return it;
+        return markReferenceItem(it, parts[i - index].food);
+      });
+      const nextItems = dropStaleSubstitutions(marked, buildUnweighedEntries(pendingPlanFoods(planned, marked), unweighedChoices));
+      itemsRef.current = nextItems;
+      photosRef.current = out.photos;
+      setItems(nextItems);
+      setPhotos(out.photos);
+      setDirty(true);
+      setEditingIndex(null);
+      refreshDraft(nextItems);
+      toast.success(`Separado em ${parts.length} ingredientes. Toque em cada um para mudar ou apagar.`);
+      return null;
+    } catch (e) {
+      return (e as Error)?.message || 'Não consegui separar esse prato.';
+    }
+  };
+
   const deleteItem = (index: number) => {
     const out = removeWeighedItem(planned, itemsRef.current, photosRef.current, index, unweighedChoices);
     const nextItems = dropStaleSubstitutions(out.items, buildUnweighedEntries(pendingPlanFoods(planned, out.items), out.choices));
@@ -1514,6 +1563,9 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
               </p>
             )}
             <ScanItemList items={items} planned={planned} onEdit={setEditingIndex} />
+            <Button variant="outline" className="w-full gap-1.5" onClick={() => setAddingNew(true)} data-testid="meal-weigh-add-food">
+              <Plus className="h-4 w-4" /> Adicionar alimento
+            </Button>
             <div className="rounded-2xl border border-border bg-secondary/30 p-3">
               <p className="text-xs font-semibold mb-2">Previsto × consumido</p>
               <table className="w-full text-xs tabular-nums">
@@ -1569,6 +1621,24 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
           onDelete={() => deleteItem(editingIndex)}
           onClose={() => setEditingIndex(null)}
           opaque={phase === 'camera' || phase === 'analyzing'}
+          onSplit={() => splitItem(editingIndex)}
+        />
+      )}
+
+      {addingNew && (
+        <WeighItemEditSheet
+          key="novo"
+          isNew
+          item={{ alimento: '', food_id: null, gramas: 100, kcal: 0, p: 0, c: 0, g: 0, foto_url: null } as WeighedItem}
+          index={items.length}
+          items={items}
+          photo={null}
+          planned={planned}
+          foods={foods}
+          onSave={applyNewItem}
+          onDelete={() => setAddingNew(false)}
+          onClose={() => setAddingNew(false)}
+          opaque
         />
       )}
 

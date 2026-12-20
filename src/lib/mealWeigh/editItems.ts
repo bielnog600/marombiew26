@@ -239,3 +239,36 @@ export function finishPhase(
   if (!incremental) return 'review';
   return pending.every((p) => choices?.[p.index] != null) ? 'summary' : 'review';
 }
+
+/**
+ * Prato composto separado em ingredientes (pizza, sanduíche…): o item vira um item por ingrediente,
+ * cada um editável/apagável. Fica fora do plano; a troca "no lugar de" passa para o primeiro.
+ */
+export function splitWeighedItem(
+  items: WeighedItem[],
+  photos: string[],
+  index: number,
+  parts: { food: WeighFood; grams: number }[],
+): { items: WeighedItem[]; photos: string[] } {
+  const dish = items?.[index];
+  if (!dish || parts.length === 0) return { items: items ?? [], photos: photos ?? [] };
+  const built = parts.map((part, k) => {
+    const it = buildWeighedItem(part.food, part.grams, { edited: true, fotoUrl: dish.foto_url ?? null, planIndex: null });
+    it.origem = dish.origem === 'estimado' ? 'estimado' : 'manual';
+    if (k === 0 && dish.substituiu) it.substituiu = dish.substituiu;
+    if (dish.extra) it.extra = dish.extra;
+    return it;
+  });
+  const photo = photos?.[index] ?? '';
+  return {
+    items: [...items.slice(0, index), ...built, ...items.slice(index + 1)],
+    photos: [...(photos ?? []).slice(0, index), ...built.map(() => photo), ...(photos ?? []).slice(index + 1)],
+  };
+}
+
+/** Alimento adicionado à mão no resumo/edição da pesagem. */
+export function addManualWeighedItem(items: WeighedItem[], photos: string[], change: WeighItemChange) {
+  const it = buildWeighedItem(change.food, change.grams, { edited: true, planIndex: change.planIndex });
+  it.origem = 'manual';
+  return { items: [...(items ?? []), it], photos: [...(photos ?? []), ''] };
+}

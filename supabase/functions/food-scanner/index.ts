@@ -707,6 +707,39 @@ Responda SOMENTE JSON:
       return json({ result });
     }
 
+    if (action === 'split_dish') {
+      // Separar um prato composto (pizza, sanduíche…) nos ingredientes, para o aluno editar ou tirar cada um.
+      const { data: allowed, error: permErr } = await admin.rpc('has_premium_scale', { _user_id: u.user.id });
+      if (permErr || allowed !== true) return json({ error: 'O scanner com balança é um recurso Premium.' }, 403);
+      const dish = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      const grams = Math.round(Number(body.grams) || 0);
+      if (!dish || grams <= 0 || grams > 3000) return json({ error: 'Prato inválido' }, 400);
+      const country = countryOf(body.country);
+      const tabela = country === 'br' ? 'TACO (Brasil)' : 'INSA/PortFIR (Portugal)';
+      const text = await anthropic(
+        [{
+          type: 'text',
+          text: `Separe o prato "${dish}" (${grams} g no total) nos ingredientes principais, como um nutricionista faria para registrar a refeição.
+Regras: 2 a 8 ingredientes; a soma das gramas deve dar ${grams} g; gramas do ingrediente como está no prato (massa assada, carne cozida…); por_100g_referencia de cada ingrediente segundo a tabela ${tabela}; nomes simples em português do Brasil, como numa tabela de alimentos (ex.: "Massa de pizza assada", "Mozzarella", "Bresaola", "Parmesão ralado", "Rúcula", "Azeite").
+Responda SOMENTE JSON: {"ingredientes":[{"alimento":string,"gramas":number,"por_100g_referencia":{"kcal":number,"proteina":number,"carbo":number,"gordura":number,"fibra":number}}]}`,
+        }],
+        900,
+        'separar_prato',
+      );
+      let parsed: any = null;
+      try { parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? ''); } catch { parsed = null; }
+      const ingredientes = (Array.isArray(parsed?.ingredientes) ? parsed.ingredientes : [])
+        .map((i: any) => ({
+          alimento: referenceFoodName(String(i?.alimento ?? '')),
+          gramas: Math.round(Number(i?.gramas) || 0),
+          ref: cleanReferenceMacros(i?.por_100g_referencia),
+        }))
+        .filter((i: any) => i.alimento && i.gramas > 0 && i.ref)
+        .slice(0, 8);
+      if (ingredientes.length < 2) return json({ error: 'Não consegui separar esse prato. Ajuste o item inteiro ou adicione os alimentos à mão.' }, 422);
+      return json({ ingredientes, tabela });
+    }
+
     if (action === 'reference_food') {
       // Alimento que não existe no banco: cria com os macros de referência (TACO/INSA) e deixa pendente para o admin.
       const { data: allowed, error: permErr } = await admin.rpc('has_premium_scale', { _user_id: u.user.id });

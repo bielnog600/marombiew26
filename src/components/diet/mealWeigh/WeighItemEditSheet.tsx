@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ImageOff, Save, Search, Trash2, X } from 'lucide-react';
+import { ImageOff, Loader2, Plus, Save, Scissors, Search, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -24,6 +24,10 @@ export const MacroLine: React.FC<{ m: { kcal: number; p: number; c: number; g: n
 interface Props {
   /** Aberto por cima da câmera: fundo sólido (a câmera não aparece atrás). */
   opaque?: boolean;
+  /** Adicionando um alimento novo (sem item ainda): busca aberta, sem "Apagar". */
+  isNew?: boolean;
+  /** Prato composto: separa em ingredientes (devolve erro ou null). */
+  onSplit?: () => Promise<string | null>;
   item: WeighedItem;
   index: number;
   items: WeighedItem[];
@@ -37,7 +41,15 @@ interface Props {
 }
 
 /** Painel do item pesado: trocar alimento, editar gramas, ver a foto, salvar ou apagar. */
-const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planned, foods, onSave, onDelete, onClose, opaque }) => {
+const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planned, foods, onSave, onDelete, onClose, opaque, isNew, onSplit }) => {
+  const [splitting, setSplitting] = useState(false);
+  const [splitError, setSplitError] = useState<string | null>(null);
+  const split = async () => {
+    if (!onSplit) return;
+    setSplitting(true);
+    setSplitError(null);
+    try { setSplitError(await onSplit()); } finally { setSplitting(false); }
+  };
   const [food, setFood] = useState<WeighFood>(() => weighFoodForItem(item, planned, foods));
   const [planIndex, setPlanIndex] = useState<number | null>(item.indice_plano ?? null);
   const [grams, setGrams] = useState(String(item.gramas ?? ''));
@@ -46,7 +58,7 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
   const taken = useMemo(() => takenPlanIndexes(items, index), [items, index]);
 
   const gramsNum = Number(String(grams).replace(',', '.'));
-  const valid = gramsNum > 0;
+  const valid = gramsNum > 0 && !!food.name;
   const macros = valid ? macrosForGrams(food, gramsNum) : null;
   const results = useMemo(() => (search.trim() ? filterFoodsBySearch(foods, search).slice(0, 25) : []), [foods, search]);
 
@@ -73,15 +85,15 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
         className="max-h-[88dvh] flex flex-col rounded-t-3xl border-t border-border bg-card animate-in slide-in-from-bottom duration-200">
         <div className="flex items-center gap-2 px-4 pt-3 pb-2">
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Editar item</p>
-            <p className="text-base font-bold truncate">{item.alimento} · {Math.round(item.gramas)} g</p>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{isNew ? 'Adicionar alimento' : 'Editar item'}</p>
+            <p className="text-base font-bold truncate">{isNew ? (food.name || 'Escolha o alimento') : `${item.alimento} · ${Math.round(item.gramas)} g`}</p>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} className="h-10 w-10 rounded-full bg-secondary/70 flex items-center justify-center">
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-3 space-y-3">
-          {photo ? (
+          {isNew ? null : photo ? (
             <img src={photo} alt={`Foto de ${item.alimento}`} className="h-40 w-full rounded-2xl object-cover border border-border" />
           ) : (
             <div className="flex items-center gap-2 rounded-2xl border border-border bg-secondary/30 px-3 py-2.5 text-xs text-muted-foreground">
@@ -91,7 +103,7 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
 
           <div className="space-y-2">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Alimento</p>
-            <p className="text-sm font-bold" data-testid="meal-weigh-edit-food">{food.name}</p>
+            <p className="text-sm font-bold" data-testid="meal-weigh-edit-food">{food.name || 'Busque o alimento abaixo'}</p>
             {planned.alimentos.length > 0 && (
               <div className="flex flex-wrap gap-1.5" data-testid="meal-weigh-edit-plan-chips">
                 {planned.alimentos.map((pf, pi) => {
@@ -107,7 +119,7 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
             )}
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Trocar: buscar na base de alimentos" aria-label="Buscar alimento" className="pl-9" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={isNew ? 'Buscar na base de alimentos' : 'Trocar: buscar na base de alimentos'} aria-label="Buscar alimento" className="pl-9" />
             </div>
             {results.length > 0 && (
               <ul className="max-h-44 overflow-y-auto rounded-xl border border-border divide-y divide-border/50">
@@ -134,13 +146,24 @@ const WeighItemEditSheet: React.FC<Props> = ({ item, index, items, photo, planne
             {item.origem === 'estimado' && <p className="mt-1 text-[11px] text-muted-foreground">Gramas estimadas pela foto do prato.</p>}
           </div>
           {macros ? <MacroLine m={macros} /> : <p className="text-xs text-muted-foreground">Digite as gramas para ver os macros.</p>}
+          {onSplit && !isNew && (
+            <div className="rounded-2xl border border-border bg-secondary/30 p-3 space-y-2" data-testid="meal-weigh-split">
+              <p className="text-xs text-muted-foreground">Prato montado (pizza, sanduíche, bowl…)? Separe nos ingredientes para tirar ou mudar a quantidade de cada um.</p>
+              <Button variant="outline" className="w-full gap-1.5" onClick={split} disabled={splitting}>
+                {splitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scissors className="h-4 w-4" />} Separar ingredientes
+              </Button>
+              {splitError && <p className="text-xs text-destructive" role="alert">{splitError}</p>}
+            </div>
+          )}
         </div>
         <div className="border-t border-border px-4 pt-3 flex gap-2" style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}>
-          <Button variant="outline" className="gap-1.5 text-destructive" onClick={() => setConfirmDelete(true)}>
-            <Trash2 className="h-4 w-4" /> Apagar item
-          </Button>
+          {!isNew && (
+            <Button variant="outline" className="gap-1.5 text-destructive" onClick={() => setConfirmDelete(true)}>
+              <Trash2 className="h-4 w-4" /> Apagar item
+            </Button>
+          )}
           <Button className="flex-1 gap-1.5 font-semibold" disabled={!valid} onClick={() => onSave({ food, grams: gramsNum, planIndex })}>
-            <Save className="h-4 w-4" /> Salvar alteração
+            {isNew ? <><Plus className="h-4 w-4" /> Adicionar</> : <><Save className="h-4 w-4" /> Salvar alteração</>}
           </Button>
         </div>
       </div>
