@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Camera, Check, ChevronRight, ImagePlus, ListOrdered, Loader2, Pencil, Plus, RotateCcw, Scale, ScanSearch, Search, SkipForward, UtensilsCrossed, X } from 'lucide-react';
+import { AlertTriangle, BookOpen, Camera, Check, ChevronRight, ImagePlus, ListOrdered, Loader2, Pencil, Plus, RotateCcw, Scale, ScanSearch, Search, SkipForward, UtensilsCrossed, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { mealSaveErrorMessage } from '@/lib/mealWeigh/saveError';
 import { Button } from '@/components/ui/button';
@@ -221,6 +221,11 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  /** Foto do cardápio (restaurante): vai junto com as fotos desta sessão para a IA ler os ingredientes. */
+  const menuFileRef = useRef<HTMLInputElement | null>(null);
+  const [menuPhoto, setMenuPhoto] = useState<string | null>(null);
+  const menuPhotoRef = useRef<string | null>(null);
+  menuPhotoRef.current = menuPhoto;
 
   const planned = useMemo(() => editStart?.planned ?? plannedFromMeal(meal), [editStart, meal]);
   const accumulated = useMemo(() => sumWeighedItems(items).gramas, [items]);
@@ -411,7 +416,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
     setPhase('analyzing');
     try {
       const calib = await loadCalibration();
-      const body = { ...buildPlateEstimateRequest({ photo, mealName: meal.name, planned, items: itemsRef.current, corrections: calib.recent }), country: deviceCountry() };
+      const body = { ...buildPlateEstimateRequest({ photo, mealName: meal.name, planned, items: itemsRef.current, corrections: calib.recent }), country: deviceCountry(), menuImage: menuPhotoRef.current ?? undefined };
       const { data, error } = await supabase.functions.invoke('food-scanner', { body });
       if (error) {
         let msg = 'Não foi possível analisar a foto agora.';
@@ -482,6 +487,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
       const body = {
         ...buildPlateEstimateRequest({ photo, mealName: meal.name, planned, items: itemsRef.current, corrections: calib.recent }),
         action: 'scan_auto', hint: mode === 'label' ? 'label' : 'auto', liveBarcode: liveCode, country: deviceCountry(),
+        menuImage: menuPhotoRef.current ?? undefined,
       };
       const { result } = await invokeScanner<{ result: AutoScanResult }>(body);
       if (!result) throw new Error('Não consegui identificar. Tira outra foto, mais de perto.');
@@ -566,6 +572,16 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
     if (on) setAutoArmed(true);
     writeAutoCapturePref(typeof window !== 'undefined' ? window.localStorage : null, on);
   };
+
+  const onMenuFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      setMenuPhoto(await fileToJpeg(file));
+      toast.success('Cardápio anexado: agora tira a foto do prato.');
+    } catch { toast.error('Não deu para abrir essa foto.'); }
+  }, []);
 
   const onFile = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -946,6 +962,7 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
     <div className="fixed inset-0 z-[70] flex flex-col bg-background text-foreground" role="dialog" aria-modal="true" aria-label="Pesar refeição"
       data-testid="meal-weigh-screen" data-no-swipe="true" style={{ height: '100dvh' }}>
       <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onFile} />
+      <input ref={menuFileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={onMenuFile} data-testid="menu-photo-input" />
 
       {(phase === 'camera' || phase === 'analyzing') && (
         <div className="relative flex-1 min-h-0 bg-background">
@@ -1059,6 +1076,20 @@ const MealWeighScreen: React.FC<Props> = ({ meal, studentId, logDate, mealIndex,
                     <Switch checked={autoOn} onCheckedChange={toggleAuto} aria-label="Foto automática" />
                     Foto automática
                   </label>
+                </div>
+              )}
+              {mode !== 'plan' && mode !== 'scan' && (
+                <div className="flex items-center gap-1.5" data-testid="menu-photo">
+                  <button type="button" onClick={() => menuFileRef.current?.click()}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${menuPhoto ? 'bg-primary/20 text-primary border border-primary/40' : 'bg-background/80 text-foreground'}`}>
+                    <BookOpen className="h-3.5 w-3.5" />
+                    {menuPhoto ? 'Cardápio anexado' : 'Restaurante? Foto do cardápio'}
+                  </button>
+                  {menuPhoto && (
+                    <button type="button" aria-label="Tirar o cardápio" onClick={() => setMenuPhoto(null)} className="rounded-full bg-background/80 p-1">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               )}
               {mode === 'plan' && progress && (

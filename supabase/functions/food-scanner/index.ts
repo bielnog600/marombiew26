@@ -7,13 +7,15 @@ const FIELDS =
   'product_name,brands,image_front_url,nutriments,nutriscore_grade,nutriscore_score,nova_group,additives_tags,additives_n,ingredients_text,labels_tags,quantity,serving_size,serving_quantity,categories_tags';
 const CACHE_DAYS = 30;
 const MODEL = 'claude-haiku-5-5';
+/** Foto de prato / scanner único: modelo mais forte (reconhece melhor pratos montados e porções). */
+const VISION_MODEL = 'claude-sonnet-5';
 const ANTHROPIC_BASE_URL = 'https://api.anthropic.com/v1';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
 
 /** `feature`: which scanner use this call is billed to in Custos de IA. */
-async function anthropic(content: unknown, maxTokens: number, feature: string) {
+async function anthropic(content: unknown, maxTokens: number, feature: string, model: string = MODEL) {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
   if (!apiKey) throw new Error('Não foi possível consultar a IA agora.');
   let res: Response;
@@ -25,7 +27,7 @@ async function anthropic(content: unknown, maxTokens: number, feature: string) {
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, thinking: { type: 'disabled' }, messages: [{ role: 'user', content }] }),
+      body: JSON.stringify({ model, max_tokens: maxTokens, thinking: { type: 'disabled' }, messages: [{ role: 'user', content }] }),
     }, { feature });
   } catch {
     console.error('Anthropic error', 'network failure');
@@ -107,6 +109,13 @@ const refInstruction = (country: 'br' | 'pt') =>
   `- Se o alimento NÃO for um dos nomes do plano/base informados (ex.: fruta, carne, peixe, ovo, cereal, leguminosa, tofu, tempeh, seitan, PTS), preencha por_100g_referencia com kcal, proteina, carbo, gordura e fibra por 100 g do alimento como está (cozido/cru) segundo a tabela ${country === 'br' ? 'TACO (Brasil)' : 'INSA/PortFIR (Portugal)'} e tabela_referencia com o nome da tabela. Se for um nome da base, use null. Nunca invente para produto industrializado.`;
 
 const countryOf = (v: unknown): 'br' | 'pt' => (v === 'br' ? 'br' : 'pt');
+
+/** Regras de tamanho e de prato composto, iguais no prato pronto e no scanner único. */
+const PORTION_RULES = `Para medir o tamanho, use objetos de tamanho conhecido que aparecerem na foto: lata de refrigerante 330 ml (11,5 cm de altura, 6,6 cm de diâmetro), garrafa de água 500 ml (~21 cm), copo (~10 cm), garfo (~19 cm), faca (~22 cm), prato raso (~26 cm), prato de sobremesa (~20 cm), tábua ou ardósia de restaurante, mão adulta (~18 cm).
+Prato composto de restaurante (pizza, focaccia, lasanha, hambúrguer, sanduíche, bowl, massa com molho): identifique cada ingrediente visível (massa/pão, queijos, carne ou embutido — bresaola, presunto cru, fiambre, peito de peru —, molhos e cremes, azeite, folhas) e calcule por_100g_referencia do prato pela SOMA dos ingredientes nas quantidades estimadas, em vez de um valor genérico de tabela. Porções de restaurante costumam ser grandes: uma pizza/focaccia individual inteira pesa 350–550 g; não subestime massa, queijo e azeite. Diferencie embutidos pela cor e textura (bresaola é vermelho-escuro e magra; presunto cru é rosado com gordura branca).`;
+
+/** Foto do cardápio enviada junto: manda nos ingredientes e no nome do prato. */
+const MENU_RULE = `A SEGUNDA imagem é o cardápio/descrição do prato fotografado pelo aluno. Use o nome do prato e os ingredientes escritos lá para identificar o que está na primeira foto e para calcular os valores (nome do item = nome do prato + ingredientes principais). Se houver preços/tamanhos, use para saber o tamanho da porção.`;
 
 /** Normaliza o JSON da pesagem; null quando a IA não devolveu um objeto. */
 function parseWeighJson(text: string) {
@@ -234,7 +243,7 @@ Base de alimentos do app (fora do plano, prefira um destes nomes): ${baseFoods.l
 Regras:
 - Um item por alimento visível. Um preparo misturado conta como um item (ex.: "Strogonoff de frango"). Molho ou tempero só se for uma porção relevante.
 - Se aparecer uma balança com o visor legível, leia o número em peso_total_lido (gramas; converta kg, oz ou lb). Em prato_tarado diga se o visor mostra só a comida (true, balança zerada com o prato), comida + prato (false) ou se não dá para saber (null). Sem balança ou visor ilegível: peso_total_lido null e prato_tarado null. balanca_sem_visor: true só se aparece uma balança mas o visor não está na foto ou não dá para ler; senão false.
-- gramas_estimadas: gramas do alimento pronto, pelo tamanho visual (tipo e diâmetro do prato — raso ~26 cm, sobremesa ~20 cm —, talheres, mão por perto e porções típicas). Com peso_total_lido, faça a soma das gramas combinar com ele (descontando o prato quando prato_tarado for false).
+- gramas_estimadas: gramas do alimento pronto, pelo tamanho visual (tipo e diâmetro do prato — raso ~26 cm, sobremesa ~20 cm —, talheres, mão por perto e porções típicas). ${PORTION_RULES} Com peso_total_lido, faça a soma das gramas combinar com ele (descontando o prato quando prato_tarado for false).
 - faixa_gramas: [mínimo, máximo] plausível para cada alimento.
 - confianca de 0 a 1.
 - alternativas: 3 outros nomes prováveis, do mais ao menos provável.
@@ -396,7 +405,8 @@ tipo:
 - "balanca": UM alimento sem embalagem em cima de uma balança de cozinha.
 - "in_natura": alimento sem embalagem fora da balança (fruta, ovo, pão...).
 - "prato": refeição montada com um ou mais alimentos.
-Para balanca/in_natura/prato: itens = um por alimento visível, com gramas_estimadas pelo tamanho visual (prato raso ~26 cm, talheres, mão), faixa_gramas [mín, máx], confianca 0–1 e 3 alternativas.
+Para balanca/in_natura/prato: itens = um por alimento visível, com gramas_estimadas pelo tamanho visual, faixa_gramas [mín, máx], confianca 0–1 e 3 alternativas. Um prato composto de restaurante (pizza, focaccia, sanduíche, lasanha) vira UM item com o nome do prato e os ingredientes principais.
+${PORTION_RULES}
 Balança: se o visor estiver legível, gramas_lidas = número do visor em gramas (converta kg/oz/lb), visor_legivel true e confianca_leitura 0–1; em "prato" com balança, gramas_lidas é o peso total e prato_tarado diz se o visor mostra só a comida (true), comida + prato (false) ou não dá para saber (null); com visor legível, faça a soma das gramas_estimadas combinar com ele. Sem balança: gramas_lidas null. balanca_sem_visor true só se aparece uma balança sem visor legível.
 ${refInstruction(input.country)}
 Nomes simples em português do Brasil, como numa tabela de alimentos. observacao curta ou "". confianca (0–1) = certeza sobre o que é a foto.
@@ -560,13 +570,16 @@ Responda SOMENTE JSON:
       } catch {
         baseFoods = [];
       }
+      const menu = body.menuImage == null ? null : parseImage(body.menuImage);
       const text = await anthropic(
         [
           { type: 'image', source: { type: 'base64', ...current } },
-          { type: 'text', text: platePrompt(mealName, planFoods, pendingFoods, added, baseFoods, corrections, countryOf(body.country)) },
+          ...(menu ? [{ type: 'image', source: { type: 'base64', ...menu } }] : []),
+          { type: 'text', text: (menu ? `${MENU_RULE}\n` : '') + platePrompt(mealName, planFoods, pendingFoods, added, baseFoods, corrections, countryOf(body.country)) },
         ],
-        900,
+        1200,
         'prato_pronto',
+        VISION_MODEL,
       );
       const result = parsePlateJson(text);
       if (!result || result.itens.length === 0) return json({ error: 'Não consegui ver os alimentos do prato. Tira outra foto de cima, com o prato inteiro.' }, 422);
@@ -665,12 +678,14 @@ Responda SOMENTE JSON:
         baseFoods = [];
       }
       const live = String(body.liveBarcode ?? '').replace(/\D/g, '');
+      const menu = body.menuImage == null ? null : parseImage(body.menuImage);
       const text = await anthropic(
         [
           { type: 'image', source: { type: 'base64', ...current } },
+          ...(menu ? [{ type: 'image', source: { type: 'base64', ...menu } }] : []),
           {
             type: 'text',
-            text: autoPrompt({
+            text: (menu ? `${MENU_RULE}\n` : '') + autoPrompt({
               mealName: String(body.mealName ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
               planFoods: cleanNames(body.planFoods, 40),
               pendingFoods: cleanNames(body.pendingPlanFoods, 40),
@@ -683,8 +698,9 @@ Responda SOMENTE JSON:
             }),
           },
         ],
-        1100,
+        1400,
         'scanner_automatico',
+        VISION_MODEL,
       );
       const result = parseAutoJson(text);
       if (!result || (!result.produto && result.itens.length === 0)) return json({ error: 'Não consegui identificar. Tira outra foto, mais de perto.' }, 422);
