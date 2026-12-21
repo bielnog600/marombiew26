@@ -44,6 +44,20 @@ interface Ctx {
   setPairedStudent: (student: AdminSessionStudent | null) => Promise<void>;
 }
 
+/** Identifica este aparelho/aba: só recarrega o Modo Treino quando OUTRO aparelho gravou. */
+const DEVICE_ID = (() => {
+  try {
+    const k = 'mw_trainer_device_id';
+    const v = sessionStorage.getItem(k);
+    if (v) return v;
+    const n = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    sessionStorage.setItem(k, n);
+    return n;
+  } catch {
+    return Math.random().toString(36).slice(2);
+  }
+})();
+
 const ORPHAN_MAX_AGE_MS = 12 * 60 * 60 * 1000;
 const ORPHAN_COMPLETED_WINDOW_MS = 10 * 60 * 1000;
 
@@ -79,7 +93,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
   const pendingState = useRef<any>(null);
   const startingRef = useRef<Promise<AdminActiveSession> | null>(null);
   const [remoteRev, setRemoteRev] = useState(0);
-  const lastSyncedRef = useRef<string>('');
+  /** Momento da última gravação conhecida (nossa ou de outro aparelho). */
+  const lastSyncAtRef = useRef<number>(0);
 
   const flushNow = useCallback(async () => {
     if (saveTimer.current) {
@@ -90,9 +105,11 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
     const payload = pendingState.current;
     if (!id || payload == null) return;
     pendingState.current = null;
+    const at = Date.now();
+    const stamped = { ...payload, _sync: { device: DEVICE_ID, at } };
     try {
-      await supabase.from('workout_sessions').update({ session_state: payload }).eq('id', id);
-      lastSyncedRef.current = JSON.stringify(payload);
+      await supabase.from('workout_sessions').update({ session_state: stamped }).eq('id', id);
+      lastSyncAtRef.current = at;
     } catch (e) {
       console.error('flush session_state failed', e);
     }
@@ -179,7 +196,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         sessionState: ss,
       };
       activeIdRef.current = a.id;
-      lastSyncedRef.current = JSON.stringify(ss);
+      lastSyncAtRef.current = Number(ss?._sync?.at) || 0;
       setActive(a);
     } else {
       activeIdRef.current = null;
@@ -215,9 +232,12 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
       return;
     }
     const ss = (data as any).session_state || {};
-    const raw = JSON.stringify(ss);
-    if (raw === lastSyncedRef.current) return;
-    lastSyncedRef.current = raw;
+    // Só recarrega se OUTRO aparelho gravou depois da última gravação conhecida.
+    // (Desbloquear o mesmo iPad ou abrir uma lista não recarrega nada.)
+    const sync = ss?._sync;
+    const at = Number(sync?.at) || 0;
+    if (!sync || sync.device === DEVICE_ID || at <= lastSyncAtRef.current) return;
+    lastSyncAtRef.current = at;
     setActive((prev) => (prev && prev.id === id ? { ...prev, sessionState: ss } : prev));
     setRemoteRev((n) => n + 1);
   }, [user, role, refresh]);
@@ -230,11 +250,9 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
     const onHide = () => { void flushNow(); };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('pagehide', onHide);
-    window.addEventListener('focus', onVis);
     return () => {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pagehide', onHide);
-      window.removeEventListener('focus', onVis);
     };
   }, [flushNow, pullRemote]);
 
