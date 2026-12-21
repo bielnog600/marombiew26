@@ -361,7 +361,7 @@ export interface SessionState {
 
 export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId, days, phase, initialDayName, planId }) => {
   const { user } = useAuth();
-  const { active, close, cancel, finish, patchState, patchSessionState } = useAdminTrainerSession();
+  const { active, close, cancel, finish, patchState, patchSessionState, remoteRev } = useAdminTrainerSession();
   const [state, setState] = useState<Record<number, ExerciseState>>({});
   const [loading, setLoading] = useState(true);
   const resolveInitialDayIdx = React.useCallback(() => {
@@ -667,7 +667,7 @@ export const TrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentId
       setState(initial);
       setLoading(false);
     })();
-  }, [open, day?.day, daySignature, studentId]);
+  }, [open, day?.day, daySignature, studentId, remoteRev]);
 
   const updateSet = (exIdx: number, setIdx: number, field: 'weight' | 'reps' | 'rir', value: string) => {
     if (field === 'reps') {

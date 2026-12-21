@@ -90,9 +90,15 @@ interface StudentSessionState {
 
 export const DuoTrainerLogSheet: React.FC<Props> = ({ open, onOpenChange, studentAId, planA }) => {
   const { user } = useAuth();
-  const { active, finish, cancel, setPairedStudent, patchSessionState } = useAdminTrainerSession();
+  const { active, finish, cancel, setPairedStudent, patchSessionState, remoteRev } = useAdminTrainerSession();
   const [studentA, setStudentA] = useState<StudentSessionState | null>(null);
   const [studentB, setStudentB] = useState<StudentSessionState | null>(null);
+  // Outro aparelho mexeu na sessão: recarrega os registros dos dois alunos.
+  useEffect(() => {
+    if (!remoteRev) return;
+    setStudentA((s) => (s ? { ...s, loading: true } : s));
+    setStudentB((s) => (s ? { ...s, loading: true } : s));
+  }, [remoteRev]);
   const [allStudents, setAllStudents] = useState<{ user_id: string; nome: string }[]>([]);
   const [selectingStudentB, setSelectingStudentB] = useState(false);
   const [studentBQuery, setStudentBQuery] = useState('');

@@ -39,6 +39,8 @@ interface Ctx {
   patchState: (updater: (prev: any) => any) => void;
   patchSessionState: (updater: (prev: any) => any) => void;
   refresh: () => Promise<void>;
+  /** Sobe quando o estado da sessão chegou de outro aparelho (tablet → celular). */
+  remoteRev: number;
   setPairedStudent: (student: AdminSessionStudent | null) => Promise<void>;
 }
 
@@ -76,6 +78,8 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
   const saveTimer = useRef<number | null>(null);
   const pendingState = useRef<any>(null);
   const startingRef = useRef<Promise<AdminActiveSession> | null>(null);
+  const [remoteRev, setRemoteRev] = useState(0);
+  const lastSyncedRef = useRef<string>('');
 
   const flushNow = useCallback(async () => {
     if (saveTimer.current) {
@@ -88,6 +92,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
     pendingState.current = null;
     try {
       await supabase.from('workout_sessions').update({ session_state: payload }).eq('id', id);
+      lastSyncedRef.current = JSON.stringify(payload);
     } catch (e) {
       console.error('flush session_state failed', e);
     }
@@ -174,6 +179,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
         sessionState: ss,
       };
       activeIdRef.current = a.id;
+      lastSyncedRef.current = JSON.stringify(ss);
       setActive(a);
     } else {
       activeIdRef.current = null;
@@ -185,6 +191,52 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Troca de aparelho (tablet → celular): ao esconder o app grava na hora o que
+  // falta; ao voltar busca a sessão e, se outro aparelho mexeu, recarrega.
+  const pullRemote = useCallback(async () => {
+    if (!user || role !== 'admin') return;
+    if (pendingState.current != null) return;
+    const id = activeIdRef.current;
+    if (!id) {
+      await refresh();
+      if (activeIdRef.current) setRemoteRev((n) => n + 1);
+      return;
+    }
+    const { data } = await supabase
+      .from('workout_sessions')
+      .select('session_state, status')
+      .eq('id', id)
+      .maybeSingle();
+    if (!data || pendingState.current != null || activeIdRef.current !== id) return;
+    if ((data as any).status !== 'in_progress') {
+      await refresh();
+      setRemoteRev((n) => n + 1);
+      return;
+    }
+    const ss = (data as any).session_state || {};
+    const raw = JSON.stringify(ss);
+    if (raw === lastSyncedRef.current) return;
+    lastSyncedRef.current = raw;
+    setActive((prev) => (prev && prev.id === id ? { ...prev, sessionState: ss } : prev));
+    setRemoteRev((n) => n + 1);
+  }, [user, role, refresh]);
+
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') void flushNow();
+      else void pullRemote();
+    };
+    const onHide = () => { void flushNow(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onHide);
+    window.addEventListener('focus', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('focus', onVis);
+    };
+  }, [flushNow, pullRemote]);
 
   const start: Ctx['start'] = useCallback(
     async (params) => {
@@ -617,7 +669,7 @@ export const AdminTrainerSessionProvider: React.FC<{ children: React.ReactNode }
 
   return (
     <AdminTrainerSessionContext.Provider
-      value={{ active, isOpen, loading, start, open, close, finish, cancel, patchState, patchSessionState, refresh, setPairedStudent }}
+      value={{ active, isOpen, loading, start, open, close, finish, cancel, patchState, patchSessionState, refresh, remoteRev, setPairedStudent }}
     >
       {children}
     </AdminTrainerSessionContext.Provider>
