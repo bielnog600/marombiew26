@@ -42,6 +42,14 @@ const emptyBlock = (idx: number): TabataBlock => ({
 /** Aplica um patch ao bloco mantendo o "Formato" coerente com rounds/tempos. */
 const patchBlock = (b: TabataBlock, patch: Partial<TabataBlock>): TabataBlock => {
   const next = { ...b, ...patch };
+  // O player usa o tempo de cada exercício: mudar Trabalho/Descanso do bloco vale para todos os exercícios.
+  if (patch.workSeconds !== undefined || patch.restSeconds !== undefined) {
+    next.exercises = b.exercises.map((ex) => ({
+      ...ex,
+      ...(patch.workSeconds !== undefined ? { workSeconds: patch.workSeconds } : {}),
+      ...(patch.restSeconds !== undefined ? { restSeconds: patch.restSeconds } : {}),
+    }));
+  }
   if (patch.rounds || patch.workSeconds || patch.restSeconds !== undefined) {
     next.format = `${next.rounds} rounds × ${next.workSeconds}s / ${next.restSeconds}s`;
   }
