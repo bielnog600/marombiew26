@@ -38,6 +38,23 @@ export function latestTabataPlanByDay(plans: TabataPlanRef[]): Map<string, Tabat
   return byDay;
 }
 
+/**
+ * TABATA do dia para o aluno: o do dia da semana de hoje; sem TABATA marcado para hoje, o mais
+ * recente sem dia (planos antigos); se todos têm dia e hoje não é nenhum deles, nenhum.
+ */
+export function pickTabataForToday<T extends TabataPlanRef>(plans: T[], today: Date = new Date()): T | null {
+  const list = plans ?? [];
+  if (list.length === 0) return null;
+  const todayName = TABATA_WEEKDAYS[(today.getDay() + 6) % 7];
+  const byDay = latestTabataPlanByDay(list);
+  const hit = byDay.get(todayName);
+  if (hit) return list.find((p) => p.id === hit.id) ?? null;
+  const undated = list
+    .filter((p) => !tabataDayFromTitle(p.titulo))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  return undated[0] ?? null;
+}
+
 export type TabataDayChange =
   | { kind: 'load'; planId: string }
   | { kind: 'same' }

@@ -1,3 +1,4 @@
+import { pickTabataForToday } from '@/lib/tabataRules';
 import React, { useEffect, useState, useMemo } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -147,8 +148,10 @@ const MinhaArea = () => {
         fetchWithCache(`plan:dieta:structured-v1:${user!.id}`, async () => {
           return (await supabase.from('ai_plans').select('conteudo, titulo, conteudo_json, protocols, version, content_revision, published_at, is_draft').eq('student_id', user!.id).eq('tipo', 'dieta').eq('is_draft', false).order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
         }),
-        fetchWithCache(`plan:tabata:${user!.id}`, async () => {
-          return (await supabase.from('ai_plans').select('id, conteudo').eq('student_id', user!.id).eq('tipo', 'tabata').order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
+        // TABATA por dia da semana (título "Segunda — …"): pega o de hoje; planos sem dia continuam valendo.
+        fetchWithCache(`plan:tabata:by-day-v1:${user!.id}`, async () => {
+          const { data } = await supabase.from('ai_plans').select('id, conteudo, titulo, created_at').eq('student_id', user!.id).eq('tipo', 'tabata').eq('is_draft', false).order('created_at', { ascending: false }).limit(30);
+          return pickTabataForToday((data ?? []) as any[]);
         }),
         fetchWithCache(`plan:cardio:${user!.id}`, async () => {
           return (await supabase.from('ai_plans').select('id, conteudo').eq('student_id', user!.id).eq('tipo', 'cardio').order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
