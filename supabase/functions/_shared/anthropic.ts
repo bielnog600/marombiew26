@@ -1,4 +1,4 @@
-import Ajv from "npm:ajv@8";
+import Ajv from "https://esm.sh/ajv@8";
 import { createRoutingMetadata as originalRoutingMetadata } from "./aiModelRouter.ts";
 import { aiFetch, currentAiUsageScope, recordAiUsage, type AiUsageScope } from "./aiUsage.ts";
 import { anthropicQuantities, countImageBlocks } from "./aiCost.ts";

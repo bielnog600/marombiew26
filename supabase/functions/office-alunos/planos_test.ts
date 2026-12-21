@@ -245,7 +245,7 @@ Deno.test('aluno sem sessão concluída nos últimos 14 dias fica de fora', () =
   assertEquals(m.has('a2'), false)
 })
 
-const peso = (student_id: string, data: string | null, pesoKg: unknown, created_at: string | null = null) => ({
+const peso = (student_id: string, data: string | null, pesoKg: string | number | null, created_at: string | null = null) => ({
   student_id,
   data,
   peso: pesoKg,
