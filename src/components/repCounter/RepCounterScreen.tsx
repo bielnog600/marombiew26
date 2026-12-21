@@ -34,6 +34,7 @@ import { buildRepMarks, type RepMarks } from '@/lib/setVideo/core';
 import { SetRecorder, setRecorderSupported, type RecordedVideo } from '@/lib/setVideo/recorder';
 
 import { PoseStabilizer } from '@/lib/poseTracking/stabilizer';
+import { CadenceWave } from '@/lib/liveCorrection/cadenceWave';
 import { PoseModelFallback, initialPoseTier, rememberLiteTier } from '@/lib/poseTracking/modelPolicy';
 import { createPoseLandmarker } from '@/lib/poseTracking/landmarker';
 
@@ -230,6 +231,8 @@ const RepCounterScreen: React.FC<Props> = ({
   const lastSideRef = useRef<BodySide>('left');
   /** Pontos estabilizados (visibilidade, trava de segmento e filtro One Euro). */
   const stabilizerRef = useRef(new PoseStabilizer());
+  /** Onda da cadência nos exercícios com regra (correção ao vivo): articulação que mais se mexe. */
+  const cadenceWaveRef = useRef(new CadenceWave());
   /** Modelo completo por padrão; cai para o leve se o aparelho não acompanhar. */
   const modelRef = useRef(new PoseModelFallback(initialPoseTier()));
   const processRef = useRef<(lms: PosePoint[] | undefined, now: number, video: HTMLVideoElement) => void>(() => {});
@@ -463,8 +466,8 @@ const RepCounterScreen: React.FC<Props> = ({
     if (v.phase !== f.phase) {
       // Lado do corpo fica fixo durante a série; fora dela volta a escolher.
       sideRef.current = f.phase === 'counting' ? lastSideRef.current : null;
-      if (f.phase !== 'counting') { curveRef.current = []; stillRef.current = []; }
-      if (f.phase === 'counting' && !f.provisional) curveRef.current = [];
+      if (f.phase !== 'counting') { curveRef.current = []; stillRef.current = []; cadenceWaveRef.current.reset(); }
+      if (f.phase === 'counting' && !f.provisional) { curveRef.current = []; cadenceWaveRef.current.reset(); }
       // Vídeo para o coach: grava enquanto a série conta; série vazia não guarda nada.
       if (f.phase === 'counting') startRecording();
       else if (f.phase === 'position') dropRecording();
@@ -592,6 +595,7 @@ const RepCounterScreen: React.FC<Props> = ({
       curve = pts.map((p) => `${(((p.t - t0) / CURVE_MS) * 100).toFixed(1)},${(4 + ((hi - p.a) / span) * 32).toFixed(1)}`).join(' ');
     }
     const rc = ruleCounter();
+    if (rc) curve = cadenceWaveRef.current.points(now - pausedTotalRef.current);
     const s = !rc && c.count ? summarizeSeries(c.reps, config!.concentric) : null;
     setLiveSummary(s);
     setLive({
@@ -660,6 +664,7 @@ const RepCounterScreen: React.FC<Props> = ({
       ? (visible && lms ? { lms: lms as Landmark[], width: w, height: h, side, angle } : null)
       : angle;
     const actions = [...flow.frame(tc, visible, sample), ...flow.rest(tc, restRemaining())];
+    if (rule && lms && visible && flow.phase === 'counting') cadenceWaveRef.current.push(lms as Landmark[], side, w, h, tc);
     if (angle != null && flow.phase === 'counting') {
       curveRef.current.push({ t: tc, a: flow.counter.smoothed });
       while (curveRef.current.length > 1 && tc - curveRef.current[0].t > CURVE_MS) curveRef.current.shift();
@@ -1114,6 +1119,15 @@ const RepCounterScreen: React.FC<Props> = ({
                 <p className={cn('mt-1.5 text-[11px] text-white/55', mono)}>
                   {corrections ? `Nível ${DEPTH_LEVELS[ruleCounter()?.level ?? 'intermediario'].label}` : live.interval != null ? `${formatSecondsPt(live.interval)} por rep` : ' '}
                 </p>
+                <div className="mt-2 border-t border-white/10 pt-1.5" data-testid="rep-rule-cadence">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/55">Cadência</p>
+                  <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-1 h-9 w-full" aria-hidden>
+                    {live.curve && <polyline points={live.curve} fill="none" stroke={accent} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
+                  </svg>
+                  <p className={cn('text-[11px] text-white/75', mono)}>
+                    {live.last && live.last.closingS > 0 ? `ida ${formatSecondsPt(live.last.closingS).replace(' s', 's')}${live.last.openingS != null ? ` · volta ${formatSecondsPt(live.last.openingS).replace(' s', 's')}` : ''}` : live.curve ? 'acompanhando o ritmo' : 'esperando o movimento'}
+                  </p>
+                </div>
               </div>
             ) : (
               <div className="rounded-2xl border border-white/10 bg-black/60 p-3 backdrop-blur" data-testid="rep-cadence-card">
