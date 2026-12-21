@@ -1,4 +1,4 @@
-import { pickTabataForToday } from '@/lib/tabataRules';
+import { tabataChoiceOptions, type TabataChoice } from '@/lib/tabataRules';
 import React, { useEffect, useState, useMemo } from 'react';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -62,6 +62,7 @@ const MinhaArea = () => {
   const [meals, setMeals] = useState<ParsedMeal[]>([]);
   const [tabataConteudo, setTabataConteudo] = useState<string | null>(null);
   const [tabataPlanId, setTabataPlanId] = useState<string | null>(null);
+  const [tabataOptions, setTabataOptions] = useState<TabataChoice<{ id: string; titulo: string | null; created_at: string; conteudo: string | null }>[]>([]);
   const [cardioConteudo, setCardioConteudo] = useState<string | null>(null);
   const [cardioPlanId, setCardioPlanId] = useState<string | null>(null);
   const [dietSections, setDietSections] = useState<ParsedSection[]>([]);
@@ -149,9 +150,10 @@ const MinhaArea = () => {
           return (await supabase.from('ai_plans').select('conteudo, titulo, conteudo_json, protocols, version, content_revision, published_at, is_draft').eq('student_id', user!.id).eq('tipo', 'dieta').eq('is_draft', false).order('published_at', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
         }),
         // TABATA por dia da semana (título "Segunda — …"): pega o de hoje; planos sem dia continuam valendo.
-        fetchWithCache(`plan:tabata:by-day-v1:${user!.id}`, async () => {
+        // Todos os TABATAs do aluno (o card deixa escolher, igual ao cardio); o de hoje vem primeiro.
+        fetchWithCache(`plan:tabata:list-v1:${user!.id}`, async () => {
           const { data } = await supabase.from('ai_plans').select('id, conteudo, titulo, created_at').eq('student_id', user!.id).eq('tipo', 'tabata').eq('is_draft', false).order('created_at', { ascending: false }).limit(30);
-          return pickTabataForToday((data ?? []) as any[]);
+          return data ?? [];
         }),
         fetchWithCache(`plan:cardio:${user!.id}`, async () => {
           return (await supabase.from('ai_plans').select('id, conteudo').eq('student_id', user!.id).eq('tipo', 'cardio').order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
@@ -230,8 +232,10 @@ const MinhaArea = () => {
         }
       }
 
-      setTabataConteudo(tabata?.conteudo || null);
-      setTabataPlanId((tabata as any)?.id ?? null);
+      const tabataOpts = tabataChoiceOptions(((tabata as any[]) ?? []) as { id: string; titulo: string | null; created_at: string; conteudo: string | null }[]);
+      setTabataOptions(tabataOpts);
+      setTabataConteudo(tabataOpts[0]?.plan.conteudo || null);
+      setTabataPlanId(tabataOpts[0]?.plan.id ?? null);
       setCardioConteudo(cardio?.conteudo || null);
       setCardioPlanId((cardio as any)?.id ?? null);
     } catch (error) {
@@ -482,7 +486,7 @@ const MinhaArea = () => {
           {activeTabata && homeTrainingCard.mode === 'active' ? (
             <TabataEmAndamentoCard key="tabata-ativo" snapshot={activeTabata} onDiscard={discardActiveTabata} />
           ) : null}
-          {tabataConteudo && !activeTabata ? <TabataDoDiaCard key="tabata" conteudo={tabataConteudo} planId={tabataPlanId} /> : null}
+          {tabataConteudo && !activeTabata ? <TabataDoDiaCard key="tabata" conteudo={tabataConteudo} planId={tabataPlanId} options={tabataOptions} /> : null}
         </HomeCardsCarousel>
 
         {/* Rest day card - when student has a training plan but today is not a scheduled training day */}

@@ -24,3 +24,20 @@ describe('TABATA do dia por dia da semana', () => {
     expect(pickTabataForToday(two, new Date(2026, 11, 21, 9))?.id).toBe('seg2');
   });
 });
+
+import { tabataChoiceOptions } from '@/lib/tabataRules';
+
+describe('Escolher o TABATA (igual ao cardio)', () => {
+  it('hoje primeiro, depois os próximos dias, depois os sem dia (um por nome)', () => {
+    const list = [
+      ...plans,
+      p('a', 'TABATA — Fôlego', '2026-12-01T10:00:00Z'),
+      p('a-old', 'TABATA — Fôlego', '2026-11-01T10:00:00Z'),
+      p('b', 'TABATA 2 — Pernas', '2026-12-02T10:00:00Z'),
+    ];
+    const opts = tabataChoiceOptions(list, new Date(2026, 11, 23, 9)); // quarta
+    expect(opts.map((o) => o.plan.id)).toEqual(['qua', 'sex', 'seg', 'b', 'a']);
+    expect(opts[0]).toMatchObject({ day: 'Quarta', isToday: true });
+    expect(opts[3]).toMatchObject({ day: null, isToday: false });
+  });
+});

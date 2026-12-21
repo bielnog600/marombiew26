@@ -55,6 +55,38 @@ export function pickTabataForToday<T extends TabataPlanRef>(plans: T[], today: D
   return undated[0] ?? null;
 }
 
+export interface TabataChoice<T extends TabataPlanRef = TabataPlanRef> {
+  plan: T;
+  /** Dia da semana do título ("Segunda"…) ou null. */
+  day: string | null;
+  isToday: boolean;
+}
+
+/**
+ * Opções de TABATA para o aluno escolher (igual ao cardio): o mais novo de cada dia + os sem dia
+ * (um por título). Ordem: o de hoje primeiro, depois os próximos dias da semana, depois os sem dia.
+ */
+export function tabataChoiceOptions<T extends TabataPlanRef>(plans: T[], today: Date = new Date(), maxUndated = 5): TabataChoice<T>[] {
+  const list = plans ?? [];
+  const todayIdx = (today.getDay() + 6) % 7;
+  const byDay = latestTabataPlanByDay(list);
+  const dated: TabataChoice<T>[] = [];
+  for (let k = 0; k < 7; k++) {
+    const day = TABATA_WEEKDAYS[(todayIdx + k) % 7];
+    const ref = byDay.get(day);
+    const plan = ref ? list.find((p) => p.id === ref.id) : undefined;
+    if (plan) dated.push({ plan, day, isToday: k === 0 });
+  }
+  const seen = new Set<string>();
+  const undated = list
+    .filter((p) => !tabataDayFromTitle(p.titulo))
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .filter((p) => { const key = normalizeTabataName(p.titulo || p.id); if (seen.has(key)) return false; seen.add(key); return true; })
+    .slice(0, maxUndated)
+    .map((plan) => ({ plan, day: null, isToday: false }));
+  return [...dated, ...undated];
+}
+
 export type TabataDayChange =
   | { kind: 'load'; planId: string }
   | { kind: 'same' }
