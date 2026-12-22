@@ -45,6 +45,7 @@ import { cancelWorkoutSession } from '@/lib/workoutSessionResolution';
 import CancelWorkoutDialog from '@/components/training/CancelWorkoutDialog';
 import { findBestExerciseMatch } from '@/lib/exerciseMatcher';
 import { fetchWithCache } from '@/lib/offlineCache';
+import { PROVISIONAL_TIPO, readActiveProvisional, formatExpiresIn, type ActiveProvisional } from '@/lib/provisionalWorkout';
 import { Bell, Phone, Sparkles, Zap, Clock } from 'lucide-react';
 
 
@@ -82,6 +83,9 @@ const MinhaArea = () => {
     waterGoalGlasses,
     loading: loadingTracking
   } = useDailyTracking({ isTrainingDay });
+  // Treino provisório (o professor junta dias): toma o lugar do treino de hoje até a meia-noite.
+  const [provisional, setProvisional] = useState<ActiveProvisional | null>(null);
+  const [, setProvisionalTick] = useState(0);
   const [exerciseImages, setExerciseImages] = useState<Record<string, string>>({});
   const [exerciseMuscles, setExerciseMuscles] = useState<Record<string, string>>({});
   const [exerciseMedia, setExerciseMedia] = useState<Record<string, { id?: string; imageUrl?: string; videoEmbed?: string; muscleGroup?: string; ajustes?: string[] | null }>>({});
@@ -133,7 +137,8 @@ const MinhaArea = () => {
         treinoRes,
         dietaRes,
         tabataRes,
-        cardioRes
+        cardioRes,
+        provisionalRes
       ] = await Promise.all([
         fetchWithCache(`profile:${user!.id}`, async () => {
           return (await supabase.from('profiles').select('nome').eq('user_id', user!.id).maybeSingle()).data;
@@ -157,6 +162,11 @@ const MinhaArea = () => {
         }),
         fetchWithCache(`plan:cardio:${user!.id}`, async () => {
           return (await supabase.from('ai_plans').select('id, conteudo').eq('student_id', user!.id).eq('tipo', 'cardio').order('created_at', { ascending: false }).limit(1).maybeSingle()).data;
+        }),
+        // Sem linha = sem provisório (o cache não guarda null, então removido some na hora).
+        fetchWithCache(`plan:treino-provisorio:${user!.id}`, async () => {
+          const { data } = await supabase.from('ai_plans').select('id, titulo, conteudo_json, created_at').eq('student_id', user!.id).eq('tipo', PROVISIONAL_TIPO).order('created_at', { ascending: false }).limit(1).maybeSingle();
+          return data ?? { id: '', conteudo_json: null };
         })
       ]);
 
@@ -166,6 +176,8 @@ const MinhaArea = () => {
       const dieta = dietaRes.data;
       const tabata = tabataRes.data;
       const cardio = cardioRes.data;
+      const activeProvisional = readActiveProvisional(provisionalRes.data as any);
+      setProvisional(activeProvisional);
 
       setProfile(prof);
       setAssessmentCount(avals?.length ?? 0);
@@ -177,7 +189,7 @@ const MinhaArea = () => {
         setTrainingDays(allDays);
 
 
-        const exerciseNames = allDays.flatMap(d => (d.exercises || []).map(e => String(e?.exercise || '').toUpperCase().trim()).filter(Boolean));
+        const exerciseNames = [...allDays.flatMap(d => d.exercises || []), ...(activeProvisional?.exercises ?? [])].map(e => String(e?.exercise || '').toUpperCase().trim()).filter(Boolean);
         const uniqueNames = [...new Set(exerciseNames)];
         if (uniqueNames.length > 0) {
           const { data: dbExercises } = await fetchWithCache('exercises:all', async () => {
@@ -359,6 +371,32 @@ const MinhaArea = () => {
     }
     return groups.slice(0, 3).join(' • ');
   }, [todayTraining, exerciseMuscles]);
+  // Treino provisório: foto e grupos musculares iguais ao card do treino de hoje.
+  const provisionalHeroImage = useMemo(() => {
+    for (const ex of provisional?.exercises ?? []) {
+      const img = exerciseImages[String(ex?.exercise || '').toUpperCase().trim()];
+      if (img) return img;
+    }
+    return workoutHero;
+  }, [provisional, exerciseImages]);
+  const provisionalMuscleGroups = useMemo(() => {
+    const groups: string[] = [];
+    for (const ex of provisional?.exercises ?? []) {
+      const m = exerciseMuscles[String(ex?.exercise || '').toUpperCase().trim()];
+      if (m && !groups.includes(m)) groups.push(m);
+    }
+    return groups.slice(0, 4).join(' • ');
+  }, [provisional, exerciseMuscles]);
+  // Contagem regressiva e expiração à meia-noite.
+  useEffect(() => {
+    if (!provisional) return;
+    const t = window.setInterval(() => {
+      if (provisional.expiresAt.getTime() <= Date.now()) setProvisional(null);
+      else setProvisionalTick((n) => n + 1);
+    }, 30000);
+    return () => window.clearInterval(t);
+  }, [provisional]);
+
   // O skeleton agora aparece se os dados ainda estiverem carregando OU se o tempo mínimo não passou
   // E removemos o sessionStorage para que apareça sempre que voltar à home
   const showSkeleton = loadingData || loadingTracking || !minLoadingDone;
@@ -439,6 +477,51 @@ const MinhaArea = () => {
                 </Button>
               </CardContent>
             </Card>
+          ) : provisional ? (
+            <Card
+              key="treino"
+              data-testid="home-provisional-card"
+              className="glass-card-solid overflow-hidden cursor-pointer group"
+              onClick={() => {
+                navigate('/treino-preview', {
+                  state: {
+                    exercises: provisional.exercises,
+                    dayName: provisional.day,
+                    exerciseMedia,
+                    planId: provisional.id,
+                    provisional: { expiresAt: provisional.expiresAt.toISOString(), origins: provisional.origins },
+                  },
+                });
+              }}
+            >
+                <div className="hero-card-media h-40">
+                  <img src={provisionalHeroImage} alt="Treino provisório" className="hero-card-img" />
+                  <div className="hero-card-gradient absolute inset-0 bg-gradient-to-t from-card via-card/60 to-transparent" />
+                  <div className="absolute top-3 left-3 flex items-center gap-1.5 bg-primary/90 backdrop-blur rounded-full px-2.5 py-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary-foreground">Treino provisório</span>
+                  </div>
+                  <div className="absolute top-3 right-3 flex items-center gap-1 bg-background/80 backdrop-blur border border-primary/40 rounded-full px-2.5 py-1">
+                    <Clock className="h-3 w-3 text-primary" />
+                    <span className="text-[11px] font-bold text-primary tabular-nums">Expira em {formatExpiresIn(provisional.expiresAt)}</span>
+                  </div>
+                  <div className="absolute bottom-0 left-0 right-0 p-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">{provisional.day}</p>
+                        <h3 className="text-base font-bold text-foreground mt-0.5 uppercase">Treino provisório</h3>
+                        {provisionalMuscleGroups && (
+                          <p className="text-[10px] text-primary/80 font-medium mt-0.5">{provisionalMuscleGroups}</p>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-0.5">{provisional.exercises.length} exercícios</p>
+                      </div>
+                      <div className="h-12 w-12 rounded-full bg-primary flex items-center justify-center shadow-lg">
+                        <Play className="h-5 w-5 text-primary-foreground ml-0.5" />
+                      </div>
+                    </div>
+                  </div>
+               </div>
+             </Card>
           ) : todayTraining ? (
             <Card
               key="treino"
@@ -490,7 +573,7 @@ const MinhaArea = () => {
         </HomeCardsCarousel>
 
         {/* Rest day card - when student has a training plan but today is not a scheduled training day */}
-        {!todayTraining && !activeSession && trainingDays.length > 0 && (
+        {!todayTraining && !provisional && !activeSession && trainingDays.length > 0 && (
           <Card className="glass-card-solid overflow-hidden">
             <CardContent className="p-5 flex items-center gap-4">
               <div className="h-14 w-14 rounded-full bg-primary/15 flex items-center justify-center shrink-0">

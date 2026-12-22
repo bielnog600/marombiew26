@@ -1,3 +1,4 @@
+import { formatExpiresIn } from '@/lib/provisionalWorkout';
 import React from 'react';
 import { useState } from 'react';
 import AppLayout from '@/components/AppLayout';
@@ -27,6 +28,8 @@ interface LocationState {
   exerciseMedia: Record<string, ExerciseMediaInfo>;
   phase: TrainingPhase;
   planId?: string | null;
+  /** Treino provisório (o professor juntou dias): expiração e dia de origem de cada exercício. */
+  provisional?: { expiresAt: string; origins: string[] } | null;
 }
 
 const TreinoPreview = () => {
@@ -52,6 +55,7 @@ const TreinoPreview = () => {
   }
 
   const { exercises, dayName, exerciseMedia, phase } = state;
+  const provisional = state.provisional ?? null;
 
   const totalSets = exercises.reduce((acc, ex) => {
     return acc + buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme).length;
@@ -91,9 +95,16 @@ const TreinoPreview = () => {
                </Button>
             </div>
             <div>
-              <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">
-                {dayName}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">
+                  {provisional ? `Treino provisório · ${dayName}` : dayName}
+                </p>
+                {provisional && (
+                  <span className="text-[11px] font-bold text-primary" data-testid="preview-provisional-expiry">
+                    Expira em {formatExpiresIn(new Date(provisional.expiresAt))}
+                  </span>
+                )}
+              </div>
               {muscleGroups.length > 0 && (
                 <p className="text-sm text-muted-foreground mt-1">
                   {muscleGroups.slice(0, 4).join(' • ')}
@@ -158,6 +169,11 @@ const TreinoPreview = () => {
                         <p className="text-sm font-semibold leading-tight flex-1">
                           {ex.exercise}
                         </p>
+                        {provisional?.origins?.[i] && (
+                          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
+                            {provisional.origins[i]}
+                          </span>
+                        )}
                       </div>
                       {media?.muscleGroup && (
                         <p className="text-[11px] text-muted-foreground mt-0.5 ml-5">

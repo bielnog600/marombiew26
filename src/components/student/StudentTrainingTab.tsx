@@ -57,6 +57,7 @@ import { resolveCurrentTrainingPhase } from '@/lib/currentPhase';
 import { useAdminTrainerSession } from '@/contexts/AdminTrainerSessionContext';
 import { ProgressionAnalyticsCard } from '@/components/training/ProgressionAnalyticsCard';
 import { useStudentPlanRealtime } from '@/hooks/useStudentPlanRealtime';
+import ProvisionalWorkoutPanel from '@/components/training/ProvisionalWorkoutPanel';
 
 interface StudentTrainingTabProps {
   studentId: string;
@@ -787,6 +788,7 @@ const StudentTrainingTab: React.FC<StudentTrainingTabProps> = ({ studentId }) =>
       {emptyDaysDialog}
       <div className="space-y-3" ref={tabRef}>
         <ProgressionAnalyticsCard studentId={studentId} />
+        {currentPlan && <ProvisionalWorkoutPanel studentId={studentId} plan={currentPlan} />}
         {currentPlan && renderFullCard(currentPlan, true)}
 
         {historyPlans.length > 0 && (

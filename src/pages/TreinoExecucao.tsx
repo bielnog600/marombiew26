@@ -35,7 +35,8 @@ import { useDailyTracking } from '@/hooks/useDailyTracking';
 import { useAuth } from '@/contexts/AuthContext';
 import { mergeResumedState } from '@/lib/workoutResumeMerge';
 import { useActiveWorkoutSession } from '@/hooks/useActiveWorkoutSession';
-import { type ParsedExercise, parseTrainingSections } from '@/lib/trainingResultParser';
+import { type ParsedExercise, type ParsedTrainingDay, parseTrainingSections } from '@/lib/trainingResultParser';
+import { PROVISIONAL_TIPO } from '@/lib/provisionalWorkout';
 import { buildSetPlan, type PlannedSet } from '@/lib/setPlanBuilder';
 import { hasTypedSets, logSetTypeFor, SET_TYPE_LABEL, SET_TYPE_TAG, SET_TYPE_TEXT_CLASS } from '@/lib/setTypes';
 import { findBestExerciseMatch } from '@/lib/exerciseMatcher';
@@ -818,21 +819,51 @@ const TreinoExecucaoInner = () => {
         return data;
       });
       const treino = Array.isArray(plans) ? currentCyclePlans(plans as any[])[0] ?? null : null;
-      if (treino) {
+      // Retomada de um treino provisório: os exercícios vêm da linha provisória da sessão.
+      let provisionalDay: ParsedTrainingDay | null = null;
+      let provisionalId: string | null = null;
+      if (navigator.onLine) {
+        try {
+          const { data: openRow } = await supabase
+            .from('workout_sessions')
+            .select('plan_id')
+            .eq('student_id', user.id)
+            .eq('status', 'in_progress')
+            .order('started_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (openRow?.plan_id) {
+            const { data: prow } = await supabase
+              .from('ai_plans')
+              .select('id, conteudo_json')
+              .eq('id', openRow.plan_id)
+              .eq('tipo', PROVISIONAL_TIPO)
+              .maybeSingle();
+            const pj = (prow as any)?.conteudo_json;
+            if (prow && Array.isArray(pj?.exercises) && pj.exercises.length > 0) {
+              provisionalDay = { day: String(pj.day || 'Treino provisório'), exercises: pj.exercises };
+              provisionalId = (prow as any).id;
+            }
+          }
+        } catch { /* offline: segue o plano normal */ }
+      }
+      if (treino || provisionalDay) {
         // Bug 2: Definir PlanId ao carregar diretamente
-        setSessionPlanId(treino.id);
+        setSessionPlanId(provisionalId ?? treino!.id);
 
         // Fase da sessão vem da FONTE CENTRAL (timeline do plano), nunca de
         // um cálculo local — garante paridade com weeklyTraining e com o admin.
-        if (!resumedSessionRef.current) {
+        if (!resumedSessionRef.current && treino) {
           setPhase(resolveCurrentTrainingPhase({
             id: treino.id,
             fase: (treino as any).fase ?? null,
             fase_inicio_data: (treino as any).fase_inicio_data ?? null,
           }).phase);
         }
-        const { days: allDays, isFromJSON } = getSafeWorkoutDays({ ...treino, tipo: 'treino' });
-        trackPlanAccess({ ...treino, tipo: 'treino' }, isFromJSON);
+        const { days: allDays, isFromJSON } = provisionalDay
+          ? { days: [provisionalDay], isFromJSON: true }
+          : getSafeWorkoutDays({ ...treino!, tipo: 'treino' });
+        if (!provisionalDay) trackPlanAccess({ ...treino!, tipo: 'treino' }, isFromJSON);
         if (allDays.length > 0) {
           // Se há uma sessão em andamento, prioriza o day_name dela
           // (evita carregar o treino "de hoje" quando a sessão foi iniciada
