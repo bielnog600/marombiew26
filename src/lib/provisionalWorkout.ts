@@ -15,6 +15,9 @@ export interface ProvisionalItem {
 
 export interface ProvisionalPayload {
   provisional: {
+    /** Dia (AAAA-MM-DD) em que vale: expira à meia-noite NO HORÁRIO DO ALUNO. */
+    valid_date?: string;
+    /** Meia-noite no horário de quem criou (fallback de linhas antigas). */
     expires_at: string;
     source_plan_id: string | null;
     source_days: string[];
@@ -56,6 +59,15 @@ export const dayTag = (day: string) => {
 };
 
 export const provisionalDayName = (days: string[]) => days.map(shortDayName).join(' + ');
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** Data local AAAA-MM-DD. */
+export const localDateKey = (d: Date = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** Meia-noite (23:59:59.999) da data AAAA-MM-DD no fuso de quem está lendo. */
+export const endOfDateKey = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
+};
 
 /** Fim do dia local (23:59:59.999) de `now`. */
 export const endOfLocalDay = (now: Date = new Date()) => {
@@ -151,6 +163,7 @@ export function buildProvisionalPayload(params: {
   const items = sanitizeGroups(params.items);
   return {
     provisional: {
+      valid_date: localDateKey(params.now ?? new Date()),
       expires_at: endOfLocalDay(params.now).toISOString(),
       source_plan_id: params.sourcePlanId,
       source_days: params.sourceDays,
@@ -162,13 +175,18 @@ export function buildProvisionalPayload(params: {
   };
 }
 
-/** Lê o treino provisório de uma linha; null se inválido ou expirado. */
-export function readActiveProvisional(row: ProvisionalPlanRow | null | undefined, now: Date = new Date()) {
+/**
+ * Lê o treino provisório de uma linha; null se inválido ou expirado.
+ * Expira à meia-noite do dia `valid_date` no fuso de quem lê (aluno no Brasil = meia-noite do Brasil).
+ * `graceHours` deixa o professor ver/remover enquanto ainda vale em fusos atrasados.
+ */
+export function readActiveProvisional(row: ProvisionalPlanRow | null | undefined, now: Date = new Date(), graceHours = 0) {
   const json = row?.conteudo_json as Partial<ProvisionalPayload> | null | undefined;
+  const validDate = json?.provisional?.valid_date;
   const exp = json?.provisional?.expires_at;
-  if (!row || !json || !exp || !Array.isArray(json.exercises) || json.exercises.length === 0) return null;
-  const expiresAt = new Date(exp);
-  if (!(expiresAt.getTime() > now.getTime())) return null;
+  if (!row || !json || (!validDate && !exp) || !Array.isArray(json.exercises) || json.exercises.length === 0) return null;
+  const expiresAt = validDate && /^\d{4}-\d{2}-\d{2}$/.test(validDate) ? endOfDateKey(validDate) : new Date(exp!);
+  if (!(expiresAt.getTime() + graceHours * 3600000 > now.getTime())) return null;
   return {
     id: row.id,
     day: String(json.day || 'Treino provisório'),

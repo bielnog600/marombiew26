@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { getSafeWorkoutDays } from '@/lib/planMigrationUtils';
 import type { ParsedTrainingDay } from '@/lib/trainingResultParser';
 import {
-  PROVISIONAL_TIPO, buildProvisionalItems, buildProvisionalPayload, dayTag, formatExpiresIn,
+  PROVISIONAL_TIPO, buildProvisionalItems, buildProvisionalPayload, dayTag,
   provisionalDayName, provisionalMarkdown, readActiveProvisional, shortDayName,
   type ActiveProvisional, type ProvisionalItem, type ProvisionalMode,
 } from '@/lib/provisionalWorkout';
@@ -50,7 +50,7 @@ const ProvisionalWorkoutPanel: React.FC<Props> = ({ studentId, plan }) => {
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    setActive(readActiveProvisional(data as any));
+    setActive(readActiveProvisional(data as any, new Date(), 6));
     } catch {
       setActive(null);
     }
@@ -61,7 +61,7 @@ const ProvisionalWorkoutPanel: React.FC<Props> = ({ studentId, plan }) => {
     if (!active) return;
     const t = window.setInterval(() => {
       setTick((n) => n + 1);
-      if (active.expiresAt.getTime() <= Date.now()) setActive(null);
+      if (active.expiresAt.getTime() + 6 * 3600000 <= Date.now()) setActive(null);
     }, 60000);
     return () => window.clearInterval(t);
   }, [active]);
@@ -145,7 +145,7 @@ const ProvisionalWorkoutPanel: React.FC<Props> = ({ studentId, plan }) => {
             <div className="flex-1 min-w-0">
               <p className="text-[10px] uppercase tracking-widest text-primary font-semibold">Treino provisório ativo</p>
               <p className="text-sm font-semibold truncate">{active.day} · {active.exercises.length} exercícios</p>
-              <p className="text-xs text-muted-foreground">Expira em {formatExpiresIn(active.expiresAt)} (meia-noite)</p>
+              <p className="text-xs text-muted-foreground">Expira à meia-noite no horário do aluno</p>
             </div>
             <Button variant="outline" size="sm" onClick={remove} disabled={removing} data-testid="provisional-remove">
               {removing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4 mr-1" />}
@@ -164,7 +164,7 @@ const ProvisionalWorkoutPanel: React.FC<Props> = ({ studentId, plan }) => {
           <DialogHeader>
             <DialogTitle>Treino provisório</DialogTitle>
             <DialogDescription>
-              Junta dias do plano num treino só. Aparece na home do aluno no lugar do treino de hoje e some à meia-noite. O plano principal não muda e as cargas entram no histórico normal.
+              Junta dias do plano num treino só. Aparece na home do aluno no lugar do treino de hoje e some à meia-noite no horário do aluno. O plano principal não muda e as cargas entram no histórico normal.
             </DialogDescription>
           </DialogHeader>
 

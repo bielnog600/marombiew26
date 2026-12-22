@@ -64,3 +64,14 @@ describe('treino provisório', () => {
     expect(formatExpiresIn(endOfLocalDay(now), now)).toBe('3h25');
   });
 });
+
+describe('expiração no fuso do aluno', () => {
+  it('usa a meia-noite da data no relógio de quem lê', () => {
+    const row = { id: 'x', conteudo_json: { day: 'SEG + TER', exercises: [ex('HACK MACHINE')], provisional: { valid_date: '2026-12-22', expires_at: '2026-12-22T00:00:00.000Z', origins: [] } } };
+    const before = new Date(2026, 11, 22, 23, 50);
+    const active = readActiveProvisional(row as any, before);
+    expect(active?.expiresAt.getTime()).toBe(new Date(2026, 11, 22, 23, 59, 59, 999).getTime());
+    expect(readActiveProvisional(row as any, new Date(2026, 11, 23, 0, 1))).toBeNull();
+    expect(readActiveProvisional(row as any, new Date(2026, 11, 23, 4, 0), 6)).not.toBeNull();
+  });
+});
