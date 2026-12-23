@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
+import { AssessmentKeypadProvider, AssessmentKeypadSpacer, useAssessmentKeypad, KEYPAD_ATTR } from '@/components/assessment/AssessmentKeypad';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import AppLayout from '@/components/AppLayout';
@@ -87,12 +88,22 @@ const toNum = (s: string | null | undefined): number | null => {
   return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-const InputField = ({ label, value, onChange, unit, type = 'text', placeholder = '' }: any) => (
+const InputField = ({ label, value, onChange, unit, type = 'text', placeholder = '' }: any) => {
+  const keypad = useAssessmentKeypad();
+  const id = useId();
+  const useKeypad = type === 'number' && !!keypad?.enabled;
+  // iPad/tablet: teclado numérico próprio (o iPad não tem teclado só de números nos sites).
+  if (useKeypad) {
+    keypad!.register(id, { value: String(value ?? ''), set: (v) => onChange({ target: { value: v } }) });
+  }
+  return (
   <div className="space-y-1">
-    <Label className="text-xs text-muted-foreground">{label} {unit && <span className="text-primary">({unit})</span>}</Label>
+    <Label htmlFor={id} className="text-xs text-muted-foreground">{label} {unit && <span className="text-primary">({unit})</span>}</Label>
     <Input
+      id={id}
+      {...(useKeypad ? { [KEYPAD_ATTR]: '', onFocus: () => keypad!.focus(id), onBlur: () => keypad!.blur(id) } : {})}
       type={type === 'number' ? 'text' : type}
-      inputMode={type === 'number' ? 'decimal' : undefined}
+      inputMode={useKeypad ? 'none' : type === 'number' ? 'decimal' : undefined}
       pattern={type === 'number' ? '[0-9]*[.,]?[0-9]*' : undefined}
       value={value}
       onChange={type === 'number'
@@ -101,7 +112,8 @@ const InputField = ({ label, value, onChange, unit, type = 'text', placeholder =
       placeholder={placeholder}
     />
   </div>
-);
+  );
+};
 
 const PreviousValueHint = ({
   value,
@@ -657,6 +669,7 @@ const NovaAvaliacao = () => {
   const femurPlausible = breadthCm.femur == null || isPlausibleBreadth('femur', breadthCm.femur);
 
   return (
+    <AssessmentKeypadProvider>
     <AppLayout title={editId ? 'Editar Avaliação' : 'Nova Avaliação'}>
       <div className="max-w-4xl mx-auto space-y-6 animate-fade-in">
         <Button variant="ghost" onClick={() => navigate(-1)}>
@@ -1227,7 +1240,9 @@ const NovaAvaliacao = () => {
           )}
         </div>
       </div>
+      <AssessmentKeypadSpacer />
     </AppLayout>
+    </AssessmentKeypadProvider>
   );
 };
 
