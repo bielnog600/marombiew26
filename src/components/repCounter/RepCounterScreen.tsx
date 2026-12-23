@@ -227,6 +227,11 @@ const RepCounterScreen: React.FC<Props> = ({
   const streamRef = useRef<MediaStream | null>(null);
   const landmarkerRef = useRef<PoseLandmarker | null>(null);
   const rafRef = useRef<number | null>(null);
+  const loopGenRef = useRef(0);
+  const loopRef = useRef<() => void>(() => {});
+  const usingVfcRef = useRef(false);
+  const frameSyncedRef = useRef(false);
+  const frameDrawnRef = useRef(false);
   const sideRef = useRef<BodySide | null>(null);
   const lastSideRef = useRef<BodySide>('left');
   /** Pontos estabilizados (visibilidade, trava de segmento e filtro One Euro). */
@@ -367,7 +372,56 @@ const RepCounterScreen: React.FC<Props> = ({
     if (!next) { try { coachRef.current.cancel(); } catch { /* ignore */ } }
   };
 
-  const stopLoop = () => { if (rafRef.current != null) cancelAnimationFrame(rafRef.current); rafRef.current = null; };
+  const stopLoop = () => {
+    loopGenRef.current += 1;
+    if (rafRef.current != null && rafRef.current > 0) cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+    // Volta a mostrar o vídeo direto até o próximo quadro sincronizado.
+    frameSyncedRef.current = false;
+    if (videoRef.current) videoRef.current.style.opacity = '';
+  };
+  /**
+   * Próximo quadro: com requestVideoFrameCallback cada quadro novo da câmera é processado uma vez
+   * só (sem repetir nem pular); sem ele, requestAnimationFrame.
+   */
+  const scheduleNext = () => {
+    const v = videoRef.current as (HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number }) | null;
+    if (v && typeof v.requestVideoFrameCallback === 'function') {
+      const gen = loopGenRef.current;
+      v.requestVideoFrameCallback(() => { if (gen === loopGenRef.current) loopRef.current(); });
+      rafRef.current = -1;
+      usingVfcRef.current = true;
+    } else {
+      rafRef.current = requestAnimationFrame(() => loopRef.current());
+      usingVfcRef.current = false;
+    }
+  };
+  /**
+   * Desenha o quadro que vai ser analisado no próprio canvas: vídeo e esqueleto saem do mesmo
+   * quadro, então os pontos ficam colados nas articulações (antes o vídeo andava na frente).
+   */
+  const drawVideoFrame = (video: HTMLVideoElement): boolean => {
+    const canvas = canvasRef.current;
+    if (!canvas || !video.videoWidth) return false;
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    if (!cw || !ch) return false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) { canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const scale = Math.max(cw / vw, ch / vh);
+    const dx = (cw - vw * scale) / 2, dy = (ch - vh * scale) / 2;
+    try {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+      if (facingRef.current === 'user') { ctx.translate(cw, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(video, dx, dy, vw * scale, vh * scale);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    } catch { return false; }
+    if (!frameSyncedRef.current) { frameSyncedRef.current = true; video.style.opacity = '0'; }
+    return true;
+  };
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
@@ -417,7 +471,8 @@ const RepCounterScreen: React.FC<Props> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, cw, ch);
+    // Com o quadro já desenhado no canvas, o esqueleto vai por cima dele (não limpa).
+    if (!frameDrawnRef.current) ctx.clearRect(0, 0, cw, ch);
     if (!lms || !video.videoWidth) return;
     const vw = video.videoWidth, vh = video.videoHeight;
     const scale = Math.max(cw / vw, ch / vh);
@@ -682,13 +737,15 @@ const RepCounterScreen: React.FC<Props> = ({
   processRef.current = processFrame;
 
   const loop = useCallback(() => {
-    rafRef.current = requestAnimationFrame(loop);
+    scheduleNext();
     const video = videoRef.current, lm = landmarkerRef.current;
     if (!video || !lm || video.readyState < 2 || !video.videoWidth) return;
     const now = performance.now();
-    if (now - lastDetectRef.current < 33) return;
+    // Com requestVideoFrameCallback já vem um quadro novo por chamada; o limite só segura câmeras acima de 30 qps.
+    if (now - lastDetectRef.current < (usingVfcRef.current ? 28 : 33)) return;
     lastDetectRef.current = now;
     try {
+      frameDrawnRef.current = drawVideoFrame(video);
       const res = lm.detectForVideo(video, now);
       const cost = performance.now() - now;
       const fc = frameCostRef.current;
@@ -713,6 +770,7 @@ const RepCounterScreen: React.FC<Props> = ({
     } catch { /* quadro perdido */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  loopRef.current = loop;
 
   const begin = useCallback(async (mode: Facing) => {
     setStage('loading');
@@ -728,7 +786,7 @@ const RepCounterScreen: React.FC<Props> = ({
       facingGateRef.current.reset();
       setStage('ready');
       stopLoop();
-      rafRef.current = requestAnimationFrame(loop);
+      scheduleNext();
     } catch (e: any) {
       stopLoop(); stopStream();
       if (!aliveRef.current) return;

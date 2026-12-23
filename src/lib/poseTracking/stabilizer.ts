@@ -34,6 +34,17 @@ export const POSE_SEGMENTS: readonly (readonly [number, number])[] = [
   [12, 14], [14, 16], [12, 24], [24, 26], [26, 28],
 ];
 
+/**
+ * Filtro por articulação: tronco e cabeça (ombros, quadris, rosto) bem firmes; cotovelo, punho,
+ * joelho, tornozelo, mãos e pés reagem mais rápido ao começo do movimento (menos atraso).
+ */
+export const LIMB_POINTS: ReadonlySet<number> = new Set([13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 26, 27, 28, 29, 30, 31, 32]);
+export const ONE_EURO_LIMBS: OneEuroParams = { minCutoff: 1.2, beta: 35, dCutoff: 1 };
+/** Ponto segurado continua na direção em que ia por até este tempo (depois para), sem salto ao voltar. */
+export const POSE_EXTRAPOLATE_MS = 120;
+/** Deslocamento máximo previsto enquanto segura (fração da tela). */
+export const POSE_EXTRAPOLATE_MAX = 0.04;
+
 const vis = (p?: PosePt) => (p ? p.visibility ?? 1 : 0);
 const median = (values: number[]) => {
   const s = [...values].sort((a, b) => a - b);
@@ -41,7 +52,7 @@ const median = (values: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-interface Good { x: number; y: number; z: number; visibility: number; t: number; rawX: number; rawY: number }
+interface Good { x: number; y: number; z: number; visibility: number; t: number; rawX: number; rawY: number; vx: number; vy: number }
 
 export class PoseStabilizer {
   private filters: [OneEuroFilter, OneEuroFilter, OneEuroFilter][] = [];
@@ -53,7 +64,11 @@ export class PoseStabilizer {
   /** Pontos segurados no último quadro (para testes e diagnóstico). */
   heldPoints: number[] = [];
 
-  constructor(private readonly params: OneEuroParams = ONE_EURO_DEFAULTS) {}
+  constructor(private readonly params: OneEuroParams = ONE_EURO_DEFAULTS, private readonly limbParams: OneEuroParams | null = ONE_EURO_LIMBS) {}
+
+  private paramsFor(i: number): OneEuroParams {
+    return this.limbParams && LIMB_POINTS.has(i) ? this.limbParams : this.params;
+  }
 
   get calibrated() { return this.calib != null; }
   /** Comprimentos calibrados (mesma ordem de POSE_SEGMENTS); null = não calibrado. */
@@ -135,7 +150,10 @@ export class PoseStabilizer {
       if (suspect.has(i)) {
         if (g && tMs - g.t <= POSE_HOLD_MS) {
           held.push(i);
-          return { x: g.x, y: g.y, z: g.z, visibility: g.visibility };
+          // Continua um pouco na direção em que ia (amortecido) em vez de congelar e depois pular.
+          const lead = Math.min(tMs - g.t, POSE_EXTRAPOLATE_MS) / 1000;
+          const clamp = (d: number) => Math.max(-POSE_EXTRAPOLATE_MAX, Math.min(POSE_EXTRAPOLATE_MAX, d));
+          return { x: g.x + clamp(g.vx * lead), y: g.y + clamp(g.vy * lead), z: g.z, visibility: g.visibility };
         }
         if (vis(p) < POSE_MIN_VISIBILITY) {
           // Perdido de verdade: entrega como veio (as regras veem a visibilidade baixa) e recomeça o filtro.
@@ -145,10 +163,15 @@ export class PoseStabilizer {
         }
         // Segmento continuou diferente depois do tempo de espera: aceita a nova posição.
       }
-      const f = this.filters[i] ?? (this.filters[i] = [new OneEuroFilter(this.params), new OneEuroFilter(this.params), new OneEuroFilter(this.params)]);
+      const pr = this.paramsFor(i);
+      const f = this.filters[i] ?? (this.filters[i] = [new OneEuroFilter(pr), new OneEuroFilter(pr), new OneEuroFilter(pr)]);
       const x = f[0].filter(p.x, tMs), y = f[1].filter(p.y, tMs), z = f[2].filter(p.z ?? 0, tMs);
       const visibility = vis(p);
-      this.good[i] = { x, y, z, visibility, t: tMs, rawX: p.x, rawY: p.y };
+      // Velocidade (fração da tela por segundo), suavizada, para o ponto segurado seguir o movimento.
+      const dts = g ? (tMs - g.t) / 1000 : 0;
+      const vx = g && dts > 0 ? 0.5 * g.vx + 0.5 * ((x - g.x) / dts) : 0;
+      const vy = g && dts > 0 ? 0.5 * g.vy + 0.5 * ((y - g.y) / dts) : 0;
+      this.good[i] = { x, y, z, visibility, t: tMs, rawX: p.x, rawY: p.y, vx, vy };
       return { x, y, z, visibility };
     });
 

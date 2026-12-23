@@ -170,3 +170,18 @@ describe('Modelo de pose', () => {
     expect(initialPoseTier(0, { getItem: () => { throw new Error('bloqueado'); }, setItem: () => undefined })).toBe('full');
   });
 });
+
+describe('Pontos mais rápidos e sem salto', () => {
+  it('ponto que some em movimento continua na direção em que ia (limitado), em vez de congelar', () => {
+    const s = new PoseStabilizer();
+    let t = 0;
+    let x = 0.4;
+    for (let i = 0; i < 12; i++, t += FRAME, x += 0.01) s.push(pose({ 15: { x, y: 0.5, visibility: 0.9 } }), t);
+    const last = s.push(pose({ 15: { x, y: 0.5, visibility: 0.9 } }), t);
+    t += FRAME;
+    const held = s.push(pose({ 15: { x: 0.9, y: 0.9, visibility: 0.1 } }), t);
+    expect(s.heldPoints).toContain(15);
+    expect(held[15].x).toBeGreaterThan(last[15].x);
+    expect(held[15].x - last[15].x).toBeLessThanOrEqual(0.04 + 1e-9);
+  });
+});
