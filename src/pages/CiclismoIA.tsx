@@ -29,8 +29,10 @@ const num = (v: string) => { const n = Number(String(v).replace(',', '.')); retu
 const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmtDate = (k: string) => { const d = parseKey(k); return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`; };
 
-function Chips<T extends string | number>({ options, value, onToggle, multi = false }: { options: [T, string][]; value: T | T[]; onToggle: (v: T) => void; multi?: boolean }) {
-  const on = (v: T) => (multi ? (value as T[]).includes(v) : value === v);
+type ChipVal = string | number;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function Chips({ options, value, onToggle, multi = false }: { options: [ChipVal, string][]; value: ChipVal | ChipVal[]; onToggle: (v: any) => void; multi?: boolean }) {
+  const on = (v: ChipVal) => (multi ? (value as ChipVal[]).includes(v) : value === v);
   return (
     <div className="flex flex-wrap gap-1.5">
       {options.map(([v, l]) => (
