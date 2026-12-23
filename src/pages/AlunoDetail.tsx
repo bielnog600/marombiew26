@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/integrations/supabase/client';
 import { ArrowLeft, Plus, ClipboardList, User, Target, FileText, ScanLine, Pencil, Trash2, Heart, Bot, Download, Loader2, BarChart3, UtensilsCrossed, FileQuestion, Dumbbell, Flame, HeartPulse } from 'lucide-react';
-import { Activity } from 'lucide-react';
+import { Activity, Bike } from 'lucide-react';
 import StudentBehavior360 from '@/components/consultoria/StudentBehavior360';
 import StudentTrainingTab from '@/components/student/StudentTrainingTab';
 import StudentDietTab from '@/components/student/StudentDietTab';
@@ -498,6 +498,16 @@ const AlunoDetail = () => {
                     <p className="text-muted-foreground text-sm">Gere protocolos de cardio personalizados (passadeira, bike, elíptica, escada) com zona Karvonen alvo.</p>
                     <Button onClick={() => navigate(`/cardio-ia/${id}`)} className="font-semibold w-full">
                       <HeartPulse className="mr-2 h-4 w-4" /> Gerar Cardio com IA
+                    </Button>
+                  </CardContent>
+                </Card>
+                <Card className="glass-card border-primary/30 sm:col-span-2">
+                  <CardContent className="p-6 text-center space-y-3">
+                    <Bike className="h-10 w-10 mx-auto text-primary" />
+                    <h3 className="text-lg font-bold">Ciclismo</h3>
+                    <p className="text-muted-foreground text-sm">Periodização para ciclistas: fases até a prova, zonas de potência/FC, teste de FTP e treinos em blocos no player.</p>
+                    <Button onClick={() => navigate(`/ciclismo-ia/${id}`)} className="font-semibold w-full">
+                      <Bike className="mr-2 h-4 w-4" /> Gerar periodização de ciclismo
                     </Button>
                   </CardContent>
                 </Card>

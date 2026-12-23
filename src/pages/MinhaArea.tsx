@@ -29,6 +29,9 @@ import {
   todayWeekdayIndex,
 } from '@/lib/studentStructuredDiet';
 import TabataDoDiaCard from '@/components/home/TabataDoDiaCard';
+import CiclismoDoDiaCard from '@/components/home/CiclismoDoDiaCard';
+import { CYCLING_TIPO, isCyclingPlan } from '@/lib/cycling/storage';
+import type { CyclingPlan } from '@/lib/cycling/types';
 import TabataEmAndamentoCard from '@/components/home/TabataEmAndamentoCard';
 import { useActiveTabataSession } from '@/hooks/useActiveTabataSession';
 import CardioDoDiaCard from '@/components/home/CardioDoDiaCard';
@@ -85,6 +88,19 @@ const MinhaArea = () => {
   } = useDailyTracking({ isTrainingDay });
   // Treino provisório (o professor junta dias): toma o lugar do treino de hoje até a meia-noite.
   const [provisional, setProvisional] = useState<ActiveProvisional | null>(null);
+  const [cyclingPlan, setCyclingPlan] = useState<CyclingPlan | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    void fetchWithCache(`plan:ciclismo:${user.id}`, async () => {
+      const { data } = await supabase.from('ai_plans').select('id, conteudo_json').eq('student_id', user.id).eq('tipo', CYCLING_TIPO).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      return data ?? { id: '', conteudo_json: null };
+    }).then((res: any) => {
+      const p = res?.data?.conteudo_json;
+      if (alive) setCyclingPlan(isCyclingPlan(p) ? p : null);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [user]);
   const [, setProvisionalTick] = useState(0);
   const [exerciseImages, setExerciseImages] = useState<Record<string, string>>({});
   const [exerciseMuscles, setExerciseMuscles] = useState<Record<string, string>>({});
@@ -569,6 +585,7 @@ const MinhaArea = () => {
           {activeTabata && homeTrainingCard.mode === 'active' ? (
             <TabataEmAndamentoCard key="tabata-ativo" snapshot={activeTabata} onDiscard={discardActiveTabata} />
           ) : null}
+          {cyclingPlan ? <CiclismoDoDiaCard key="ciclismo" plan={cyclingPlan} /> : null}
           {tabataConteudo && !activeTabata ? <TabataDoDiaCard key="tabata" conteudo={tabataConteudo} planId={tabataPlanId} options={tabataOptions} /> : null}
         </HomeCardsCarousel>
 
