@@ -36,6 +36,13 @@ describe('Preferências de iogurte na troca', () => {
   it('iogurte inclui skyr, kefir e coalhada antes de leite; amendoim e creme ficam em outras opções', () => {
     expect(YOGURT_FOODS.slice(1).map(candidate => substitutionFamilyTier(YOGURT_FOODS[0], candidate))).toEqual([0, 0, 0, 0, 0, 1, 2, 2]);
   });
+  it('reconhece iogurte sem a palavra "iogurte" no nome e sem categoria (Grego ligeiro, Iogue, Yopro)', () => {
+    const semCategoria = (id: string, name: string): FoodRecord => ({ id, name, calories: 60, protein: 6, carbs: 4.5, fats: 2, categoria: null, portion_size: 100 });
+    for (const candidate of [semCategoria('ligeiro', 'Grego natural ligeiro'), semCategoria('iogue', 'Iogue Grego Natural Auchan'), semCategoria('yopro', 'Yopro')]) {
+      expect(substitutionFamilyTier(YOGURT_FOODS[0], candidate)).toBe(0);
+    }
+    expect(substitutionFamilyTier(YOGURT_FOODS[0], semCategoria('feta', 'Queijo feta grego'))).not.toBe(0);
+  });
   it('não mostra delta de −2,2 g P, nem deltas de carbo ou gordura', () => {
     expect(substitutionDisplayDelta({ kcal: 0, p: -2.2, c: 20, g: 8 }, 180)).toBeNull();
   });

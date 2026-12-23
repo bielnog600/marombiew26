@@ -1,11 +1,11 @@
 export * from '../../supabase/functions/_shared/foodPreference.ts';
 
 import { normalizeFoodName, type FoodRecord, type EngineMacros } from './nutritionEngine';
-import { foodCategoryOf, rankFoodsForGoal as sharedRank, resolveDietPreferenceGoal, sameFoodFamily as sharedFamily, type FoodPreferenceContext } from '../../supabase/functions/_shared/foodPreference.ts';
+import { foodCategoryOf, isYogurtName, rankFoodsForGoal as sharedRank, resolveDietPreferenceGoal, sameFoodFamily as sharedFamily, type FoodPreferenceContext } from '../../supabase/functions/_shared/foodPreference.ts';
 
 const nameOf = (food: Pick<FoodRecord, 'name'>) => normalizeFoodName(food.name);
-export const isYogurtFamily = (food: Pick<FoodRecord, 'name'>) =>
-  /iogurte|yogurt|skyr|kefir|coalhada|quark/.test(nameOf(food));
+/** Mesma regra do servidor: reconhece iogurtes mesmo sem a palavra "iogurte" no nome. */
+export const isYogurtFamily = (food: Pick<FoodRecord, 'name'>) => isYogurtName(food.name);
 const isDairyFat = (food: Pick<FoodRecord, 'name'>) => /creme de leite|natas|manteiga/.test(nameOf(food));
 
 /** Presentation-only tiers; macro ranking stays unchanged inside each tier. */

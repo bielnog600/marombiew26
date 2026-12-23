@@ -47,10 +47,23 @@ const text = (value: unknown) => String(value ?? '').trim();
 const normalized = (value: unknown) => normalizeFoodName(text(value));
 const num = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
 
+/**
+ * Iogurtes pelo nome, inclusive rótulos sem a palavra "iogurte"
+ * (ex.: "Grego natural ligeiro", "Iogue Grego", "Yopro", quark, coalhada).
+ * "Grego" de queijo (feta) não conta.
+ */
+export function isYogurtName(name: unknown): boolean {
+  const n = normalized(name);
+  if (!n) return false;
+  if (/(iogurt|iogue|yogurt|yoghurt|skyr|kefir|coalhada|quark|yopro)/.test(n)) return true;
+  return /\b(grego|grega|greek)\b/.test(n) && !/(queijo|feta|salada)/.test(n);
+}
+
 /** Inferência também serve de fallback para registros antigos/sem categoria. */
 export function inferFoodCategory(name: unknown): string | null {
   const n = normalized(name);
   if (!n) return null;
+  if (isYogurtName(n)) return 'laticinio';
   if (/(massa|macarr|espaguete|talharim|penne|fusilli|noodle|lasanha|nhoque)/.test(n)) return 'massa';
   if (/(tapioca|crepioca)/.test(n)) return 'tapioca';
   if (/(pao|torrada|bisnaguinha|croissant)/.test(n)) return 'pao';
@@ -98,7 +111,7 @@ export function sameFoodFamily(
   if (a === 'laticinio' && b === 'laticinio') {
     const dairy = (food: Pick<FoodRecord, 'name'>) => {
       const name = normalized(food.name);
-      if (/(iogurte|skyr)/.test(name)) return 'iogurte';
+      if (isYogurtName(name)) return 'iogurte';
       if (/queijo|cottage|ricota|requeijao/.test(name)) return 'queijo';
       if (/leite/.test(name)) return 'leite';
       return 'outro_laticinio';
