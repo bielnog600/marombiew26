@@ -107,17 +107,17 @@ export const AssessmentKeypadProvider: React.FC<{ children: React.ReactNode; for
           onMouseDown={keep}
         >
           <div className="mx-auto max-w-md grid grid-cols-4 gap-2">
-            <Key k="7" className="bg-muted">7</Key>
-            <Key k="8" className="bg-muted">8</Key>
-            <Key k="9" className="bg-muted">9</Key>
+            <Key k="1" className="bg-muted">1</Key>
+            <Key k="2" className="bg-muted">2</Key>
+            <Key k="3" className="bg-muted">3</Key>
             <Key k="back" className="bg-muted/60 flex items-center justify-center"><Delete className="h-6 w-6" /></Key>
             <Key k="4" className="bg-muted">4</Key>
             <Key k="5" className="bg-muted">5</Key>
             <Key k="6" className="bg-muted">6</Key>
             <Key k="," className="bg-muted/60">,</Key>
-            <Key k="1" className="bg-muted">1</Key>
-            <Key k="2" className="bg-muted">2</Key>
-            <Key k="3" className="bg-muted">3</Key>
+            <Key k="7" className="bg-muted">7</Key>
+            <Key k="8" className="bg-muted">8</Key>
+            <Key k="9" className="bg-muted">9</Key>
             <Key k="done" className="bg-muted/60 text-base">OK</Key>
             <Key k="clear" className="bg-muted/60 text-base">Limpar</Key>
             <Key k="0" className="bg-muted">0</Key>
