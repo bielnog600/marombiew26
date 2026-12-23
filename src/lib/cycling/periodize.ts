@@ -109,7 +109,7 @@ export function generateCyclingPlan(input: GenerateInput): CyclingPlan {
   if (rideDays.length === 0) rideDays.push(1, 3, 6);
   const longDay = rideDays.includes(athlete.longDay) ? athlete.longDay : rideDays[rideDays.length - 1];
   const others = rideDays.filter((d) => d !== longDay);
-  const maxKeys = athlete.level === 'iniciante' ? 1 : model === 'blocos' ? 3 : 2;
+  const maxKeys = athlete.level === 'iniciante' ? 1 : model.type === 'blocos' ? 3 : 2;
   const phaseWeekCount: Record<string, number> = {};
 
   const weeks: CyclingWeek[] = slots.map((slot, wi) => {
