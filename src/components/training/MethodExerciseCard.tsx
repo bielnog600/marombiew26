@@ -73,7 +73,7 @@ export function MethodExerciseCard({ exercises, indices, sets, onChange, onCompl
     const rest = parsePauseSeconds(b?.pause);
     if (!flow.complete(index, { ...sets, [current]: nextRows }, rest)) {
       // Fora de grupo (método numa série só): descanso pelo tipo da série confirmada.
-      const typed = indices.length === 2 ? { seconds: rest, label: null } : restAfterSet({ setTypes: buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme).map((p) => p.type), setIndex: index, planPauseSeconds: rest });
+      const typed = indices.length === 2 ? { seconds: rest, label: null } : restAfterSet({ setTypes: buildSetPlan(ex.series, ex.series2, ex.reps, ex.setScheme).map((p) => p.type), setIndex: index, planPauseSeconds: rest, method: ex.method });
       inlineRest.start(typed.seconds, current, index, typed.label);
     }
   };

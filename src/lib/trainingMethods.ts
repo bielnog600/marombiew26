@@ -38,6 +38,7 @@ export const METHOD_LABELS: Record<string, string> = {
   drop_set: 'Drop set',
   eccentric_overload: 'Sobrecarga excêntrica',
   isometric_hold: 'Isometria',
+  ladder_3_7: 'Escada 3/7',
   lengthened_partials: 'Parciais em alongamento',
   mechanical_drop_set: 'Drop set mecânico',
   myo_reps: 'Myo-reps',

@@ -1359,7 +1359,7 @@ const TreinoExecucaoInner = () => {
     const current = [...(sets[currentIndex] || [])];
     current[setIndex] = { ...current[setIndex], completed: !current[setIndex]?.completed };
     // Fora de grupo: descanso pelo tipo da série confirmada (sem tipos = pausa do plano).
-    const typedRest = groupFlow.indices.length === 2 ? { seconds: secs, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex, planPauseSeconds: secs });
+    const typedRest = groupFlow.indices.length === 2 ? { seconds: secs, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex, planPauseSeconds: secs, method: exercise?.method });
     if (completing && !groupFlow.complete(setIndex, { ...sets, [currentIndex]: current }, parsePauseSeconds(exercises[groupFlow.indices[1]]?.pause))) inlineRest.start(typedRest.seconds, currentIndex, setIndex, typedRest.label);
     // Group transitions retain their existing focus behavior; normal sets scroll on rest completion.
     if (completing && groupFlow.indices.length === 2) {
@@ -1497,7 +1497,7 @@ const TreinoExecucaoInner = () => {
     setSets(next); syncLocalActiveSession(next, currentIndex);
     const rest = parsePauseSeconds(exercises[groupFlow.indices[1]]?.pause ?? exercise?.pause);
     const planPause = parsePauseSeconds(exercise?.pause);
-    const typedRest = groupFlow.indices.length === 2 ? { seconds: planPause, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex: index, planPauseSeconds: planPause });
+    const typedRest = groupFlow.indices.length === 2 ? { seconds: planPause, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex: index, planPauseSeconds: planPause, method: exercise?.method });
     if (!groupFlow.complete(index, next, rest)) inlineRest.start(typedRest.seconds, currentIndex, index, typedRest.label);
   };
   const currentSets = sets[currentIndex] || [];
@@ -2321,7 +2321,7 @@ const TreinoExecucaoInner = () => {
             weight: (s.weight ?? '').trim() || assumedSetValues(i).weight,
             targetLabel,
             typeLabel: SET_TYPE_LABEL[types[i] ?? 'work'],
-            restSeconds: inGroup ? planSecs : restAfterSet({ setTypes: types, setIndex: i, planPauseSeconds: planSecs }).seconds,
+            restSeconds: inGroup ? planSecs : restAfterSet({ setTypes: types, setIndex: i, planPauseSeconds: planSecs, method: exercise.method }).seconds,
           };
         });
         const blocks = exerciseBlocks(exercises);

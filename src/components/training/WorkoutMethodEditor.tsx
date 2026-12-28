@@ -3,10 +3,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { ParsedExercise } from '@/lib/trainingResultParser';
 import { methodParameters, methodPatch, methodSummary, seriesMethod, type MethodParameters, type SeriesMethod } from '@/lib/workoutExecutionMethods';
 import { pyramidPatch, pyramidType } from '@/lib/workoutPyramid';
+import { isLadder, ladderParams, ladderPatch } from '@/lib/workoutLadder';
 
 export function WorkoutMethodEditor({ exercise, onChange }: { exercise: ParsedExercise; onChange: (patch: Partial<ParsedExercise>) => void }) {
   const method = seriesMethod(exercise), params = methodParameters(exercise);
   const pyramid = pyramidType(exercise);
+  const ladder = isLadder(exercise);
   const update = (key: keyof MethodParameters, value: number | string) => onChange(methodPatch(method, { ...params, [key]: value }));
   const number = (key: keyof MethodParameters, label: string, min: number, max: number) => (
     <label className="text-xs text-muted-foreground space-y-1" key={key}>{label}
@@ -14,10 +16,17 @@ export function WorkoutMethodEditor({ exercise, onChange }: { exercise: ParsedEx
     </label>
   );
   return <div className="space-y-2">
-    <Select value={pyramid ? 'piramide' : method} onValueChange={v => onChange(v === 'piramide' ? pyramidPatch(exercise, 'crescente') : methodPatch(v as SeriesMethod))}>
+    <Select value={ladder ? 'escada' : pyramid ? 'piramide' : method} onValueChange={v => onChange(v === 'piramide' ? pyramidPatch(exercise, 'crescente') : v === 'escada' ? ladderPatch(exercise) : { ...methodPatch(v as SeriesMethod), ...(ladder ? { setScheme: undefined, series: '3', series2: '', reps: '8-10' } : {}) })}>
       <SelectTrigger aria-label="Método" className="h-8 text-xs"><SelectValue /></SelectTrigger>
-      <SelectContent>{[['nenhum', 'Sem método'], ['dropset', 'Drop set'], ['restpause', 'Rest-pause'], ['cluster', 'Cluster'], ['piramide', 'Pirâmide']].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
+      <SelectContent>{[['nenhum', 'Sem método'], ['dropset', 'Drop set'], ['restpause', 'Rest-pause'], ['cluster', 'Cluster'], ['piramide', 'Pirâmide'], ['escada', 'Escada 3/7']].map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
     </Select>
+    {ladder && <>
+      <Select value={String(ladderParams(exercise).rodadas)} onValueChange={v => onChange(ladderPatch(exercise, Number(v)))}>
+        <SelectTrigger aria-label="Rodadas da escada" className="h-8 text-xs"><SelectValue /></SelectTrigger>
+        <SelectContent>{[1, 2, 3].map(n => <SelectItem key={n} value={String(n)}>{n === 1 ? '1 escada (3→7)' : `${n} escadas (3→7), 2 min 30s entre elas`}</SelectItem>)}</SelectContent>
+      </Select>
+      <p className="text-xs text-primary">{methodSummary(exercise)}</p>
+    </>}
     {pyramid && <>
       <Select value={pyramid} onValueChange={v => onChange(pyramidPatch(exercise, v as 'crescente' | 'decrescente'))}>
         <SelectTrigger aria-label="Tipo de pirâmide" className="h-8 text-xs"><SelectValue /></SelectTrigger>
@@ -25,7 +34,7 @@ export function WorkoutMethodEditor({ exercise, onChange }: { exercise: ParsedEx
       </Select>
       <p className="text-xs text-primary">{methodSummary(exercise)}</p>
     </>}
-    {!pyramid && method !== 'nenhum' && <>
+    {!pyramid && !ladder && method !== 'nenhum' && <>
       <Select value={params.aplicar} onValueChange={v => update('aplicar', v)}>
         <SelectTrigger aria-label="Aplicar em" className="h-8 text-xs"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="ultima">Última série</SelectItem><SelectItem value="todas">Todas as séries</SelectItem></SelectContent>

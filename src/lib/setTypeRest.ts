@@ -8,6 +8,7 @@
  *   usando a pausa do plano, sem rótulo de tipo.
  */
 import { normalizePlanSetType, SET_TYPE_LABEL, type PlanSetType } from './setTypes';
+import { ladderRest } from './workoutLadder';
 
 export const SET_TYPE_REST_SECONDS: Record<PlanSetType, number> = {
   warmup: 60,
@@ -33,7 +34,11 @@ export const restAfterSet = (opts: {
   setIndex: number;
   /** Pausa do plano já convertida em segundos (usada quando não há tipos). */
   planPauseSeconds: number;
+  /** Método do exercício: a Escada 3/7 tem descanso próprio (15 s entre degraus). */
+  method?: { slug?: string; params?: Record<string, string | number> } | null;
 }): SetRest => {
+  const ladder = opts.method ? ladderRest({ method: opts.method as never }, opts.setIndex) : null;
+  if (ladder) return ladder;
   const types = opts.setTypes.map(normalizePlanSetType);
   const typed = types.some((t) => t !== 'work');
   if (!typed) return { seconds: Math.max(0, opts.planPauseSeconds), label: null };

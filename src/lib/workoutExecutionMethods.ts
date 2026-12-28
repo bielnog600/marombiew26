@@ -1,6 +1,7 @@
 import type { ParsedExercise } from './trainingResultParser';
 import { buildSetPlan } from './setPlanBuilder';
 import { pyramidSummary, pyramidType } from './workoutPyramid';
+import { isLadder, ladderExplanation, ladderSummary } from './workoutLadder';
 
 export type SeriesMethod = 'nenhum' | 'dropset' | 'restpause' | 'cluster';
 export interface MethodParameters {
@@ -84,6 +85,7 @@ export const methodPatch = (method: SeriesMethod, params = methodDefaults(method
 export const methodOnSet = (ex: ParsedExercise, index: number, count: number, recognition = false): boolean =>
   !recognition && seriesMethod(ex) !== 'nenhum' && (methodParameters(ex).aplicar === 'todas' || index === count - 1);
 export const methodSummary = (ex: ParsedExercise): string => {
+  if (isLadder(ex)) return ladderSummary(ex);
   if (pyramidType(ex)) return pyramidSummary(ex);
   const m = seriesMethod(ex);
   if (m === 'nenhum') return '';
@@ -104,6 +106,7 @@ export const methodExplanation = (ex: ParsedExercise): string[] => {
       : 'Bi-set: faça uma série deste exercício e em seguida uma série do exercício par, com a pausa curta indicada. Descanse só depois dos dois.');
   }
   const m = seriesMethod(ex);
+  if (isLadder(ex)) { lines.push(ladderExplanation(ex)); return lines; }
   if (pyramidType(ex)) {
     lines.push(pyramidType(ex) === 'crescente'
       ? 'Pirâmide crescente: siga as repetições de cada série, diminuindo as reps e aumentando a carga entre séries.'

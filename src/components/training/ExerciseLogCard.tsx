@@ -145,7 +145,7 @@ const ExerciseLogCard: React.FC<Props> = ({
   };
 
   // Descanso automático pelo tipo da série confirmada (sem tipos = pausa do plano).
-  const restFor = (setIdx: number) => restAfterSet({ setTypes: (st.plan || []).map((p) => kindToSetType(p.kind)), setIndex: setIdx, planPauseSeconds: parsePauseSeconds(ex.pause) });
+  const restFor = (setIdx: number) => restAfterSet({ setTypes: (st.plan || []).map((p) => kindToSetType(p.kind)), setIndex: setIdx, planPauseSeconds: parsePauseSeconds(ex.pause), method: ex.method });
   const nextPending = st.sets.findIndex((x) => !x.completed);
 
   // Pré-preenche a carga das séries vazias (valor real, editável). Não registra:
