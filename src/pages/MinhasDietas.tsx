@@ -1392,30 +1392,34 @@ const MinhasDietas = () => {
         </div>
         )}
 
-        <div className="grid grid-cols-7 gap-1" aria-label="Dias da semana">
+        <div className="grid grid-cols-7 gap-1 rounded-2xl border border-border/60 bg-card/60 p-1" aria-label="Dias da semana">
           {WEEKDAY_LABELS.map((label, i) => {
             const status = weekSummary.statuses[i];
             const active = selectedWeekday === i;
+            const isToday = weekDates[i] === trackingToday;
             const cycleTag = !usesMealOptions
               ? displayGroups[i]?.label.match(/\(([^)]+)\)$/)?.[1] ?? ''
               : '';
             const cycleLabel = /alto|high/i.test(cycleTag) ? 'Alto'
               : /m[eé]dio|medium|moderad/i.test(cycleTag) ? 'Médio'
               : /baixo|low/i.test(cycleTag) ? 'Baixo' : '';
+            const dayNum = Number(String(weekDates[i] ?? '').slice(8, 10)) || '';
+            const statusLabel = status === 'within' ? 'Dentro da meta' : status === 'above' ? 'Acima da meta' : status === 'below' ? 'Abaixo da meta' : 'Sem registro';
             return (
-              <Button key={label} variant={active ? 'default' : 'ghost'}
+              <button key={label} type="button"
                 aria-pressed={active} aria-label={`${label} ${weekDates[i]}`}
                 onClick={() => setSelectedWeekday(i)}
-                className="h-[60px] w-full min-w-0 flex-col gap-0.5 overflow-hidden rounded-full px-1 py-2 text-xs">
-                <span className="w-full text-center leading-4">{label}</span>
-                <span className={`block h-3 w-full whitespace-nowrap text-center text-[10px] font-medium leading-3 ${active ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
+                className={`relative flex h-16 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  active ? 'bg-primary text-primary-foreground shadow-sm' : isToday ? 'bg-muted/60 text-foreground' : 'text-muted-foreground hover:bg-muted/40'}`}>
+                <span className={`text-[11px] font-semibold leading-none ${active ? '' : isToday ? 'text-primary' : ''}`}>{label}</span>
+                <span className={`text-base font-bold leading-none tabular-nums ${active ? '' : 'text-foreground'}`}>{dayNum}</span>
+                <span className={`h-3 text-[9px] font-semibold uppercase leading-3 tracking-wide ${active ? 'text-primary-foreground/80' : 'text-muted-foreground'}`}>
                   {cycleLabel}
                 </span>
-                <span className="flex h-3 shrink-0 items-center" aria-label={status === 'within' ? 'Dentro da meta' : status === 'above' ? 'Acima da meta' : status === 'below' ? 'Abaixo da meta' : 'Sem registro'}>
-                  {status === 'within' ? <span className={active ? 'text-primary-foreground' : 'text-score-good'}>✓</span>
-                    : status ? <span className={`h-1.5 w-1.5 rounded-full ${status === 'above' ? 'bg-destructive' : 'bg-score-poor'}`} /> : null}
+                <span className="absolute right-1.5 top-1.5 flex h-1.5 w-1.5" aria-label={statusLabel}>
+                  {status ? <span className={`h-1.5 w-1.5 rounded-full ${status === 'within' ? (active ? 'bg-primary-foreground' : 'bg-score-good') : status === 'above' ? 'bg-destructive' : 'bg-score-poor'}`} /> : null}
                 </span>
-              </Button>
+              </button>
             );
           })}
         </div>
