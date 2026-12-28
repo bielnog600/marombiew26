@@ -6,7 +6,7 @@ import { WorkoutSetCard, type SetRestPresentation } from './WorkoutSetCard';
 import { QuickMethodSetRows } from './QuickMethodSetRows';
 import { FinalSetRir } from './FinalSetRir';
 import type { ParsedExercise } from '@/lib/trainingResultParser';
-import { makeSubRecords, methodOnSet, methodParameters, seriesMethod, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
+import { makeSubRecords, methodOnSet, methodParameters, seriesMethod, type MethodSetEntry, clusterBlockReps } from '@/lib/workoutExecutionMethods';
 import { normalizePlanSetType, SET_TYPE_LABEL, SET_TYPE_TAG, SET_TYPE_TEXT_CLASS, type PlanSetType } from '@/lib/setTypes';
 import { executedRepsInteger, repsInputValue } from '@/lib/setRepsInput';
 
@@ -81,7 +81,7 @@ export function MethodSetRows({ exercise, set, index, count, recognition = false
         ? <span className={`text-[10px] font-semibold leading-tight break-words ${SET_TYPE_TEXT_CLASS[prepType ?? 'work']}`}>{SET_TYPE_LABEL[prepType ?? 'work']}</span>
         : <span className={`text-[10px] ${prepType && !advanced ? `font-semibold ${SET_TYPE_TEXT_CLASS[prepType]}` : 'text-muted-foreground'}`}>{advanced ? record.label : prepType ? SET_TYPE_TAG[prepType] : `#${index + 1}`}</span>}
       <Input aria-label={`Série ${index + 1} ${record.label} carga`} inputMode="decimal" value={record.weight} placeholder={i === 0 ? weightPlaceholder : (dropPlaceholders[i] || 'kg')} onChange={e => updateRecord(i, 'weight', e.target.value)} onFocus={e => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onFieldFocus?.(); }} disabled={disabled || record.completed || remaining > 0} className="h-11 text-center text-base min-w-0" />
-      <Input aria-label={`Série ${index + 1} ${record.label} reps`} inputMode="numeric" value={record.reps} placeholder={seriesMethod(exercise) === 'cluster' && advanced ? String(methodParameters(exercise).reps_bloco) : i === 0 ? targetReps || 'reps' : 'reps'} onChange={e => updateRecord(i, 'reps', e.target.value)} onFocus={e => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onFieldFocus?.(); }} disabled={disabled || record.completed || remaining > 0} className="h-11 text-center text-base min-w-0" />
+      <Input aria-label={`Série ${index + 1} ${record.label} reps`} inputMode="numeric" value={record.reps} placeholder={seriesMethod(exercise) === 'cluster' && advanced ? String(clusterBlockReps(exercise, i)) : i === 0 ? targetReps || 'reps' : 'reps'} onChange={e => updateRecord(i, 'reps', e.target.value)} onFocus={e => { e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' }); onFieldFocus?.(); }} disabled={disabled || record.completed || remaining > 0} className="h-11 text-center text-base min-w-0" />
       <Button size="icon" variant="outline" aria-label={`Confirmar série ${index + 1} ${record.label}`} className={`h-11 w-11 ${record.completed ? 'bg-chart-3/15 border-chart-3/50 text-chart-3 hover:bg-chart-3/20 hover:text-chart-3' : ''}`} disabled={disabled || (!record.completed && (remaining > 0 || (advanced && i !== next) || executedRepsInteger(record.reps) == null))} onClick={() => confirm(i)}><Check className="h-4 w-4" /></Button>
     </div>)}
   </div>{finalWork && set.completed && <FinalSetRir value={set.rir} onChange={rir => onChange({ ...set, rir })} />}</WorkoutSetCard>;

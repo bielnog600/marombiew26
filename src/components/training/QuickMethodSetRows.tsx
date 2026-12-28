@@ -3,7 +3,8 @@ import { Check, Pencil } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ParsedExercise } from '@/lib/trainingResultParser';
-import { makeSubRecords, methodParameters, seriesMethod, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
+import { clusterBlockReps, makeSubRecords, methodParameters, seriesMethod, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
+import { isLadder } from '@/lib/workoutLadder';
 import { WorkoutSetCard, type SetRestPresentation } from './WorkoutSetCard';
 import { executedRepsInteger, repsInputValue } from '@/lib/setRepsInput';
 
@@ -15,9 +16,15 @@ export function QuickMethodSetRows({ exercise, set, index, targetReps, weightPla
 }) {
   const cluster = seriesMethod(exercise) === 'cluster';
   const params = methodParameters(exercise);
+  const ladder = isLadder(exercise);
+  // Escada 3/7: a série registra o TOTAL dos degraus (3+4+5+6+7 = 25), que é o alvo do plano.
+  const setReps = (parts: { reps: string }[]) => ladder
+    ? String(parts.reduce((s, p) => s + (Number(p.reps) || 0), 0) || '')
+    : parts[0].reps;
   const records = (set.subRecords ?? makeSubRecords(exercise, set)).map((part, i) =>
     i > 0 && !part.completed ? { ...part, weight: set.subRecords?.[0]?.weight ?? set.weight } : part);
   const next = records.findIndex(part => !part.completed);
+  const blockTarget = clusterBlockReps(exercise, Math.max(0, next));
   const [now, setNow] = useState(Date.now);
   const [less, setLess] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
@@ -48,14 +55,14 @@ export function QuickMethodSetRows({ exercise, set, index, targetReps, weightPla
     }
     const updated = records.map((part, i) => i === partIndex || (partIndex === 0 && field === 'weight' && !part.completed)
       ? { ...part, [field]: value } : part);
-    onChange({ ...set, weight: updated[0].weight, reps: updated[0].reps, subRecords: updated });
+    onChange({ ...set, weight: updated[0].weight, reps: setReps(updated), subRecords: updated });
   };
   const confirm = (reps: number) => {
     if (disabled || remaining > 0 || next < 0 || !Number.isInteger(reps) || reps <= 0) return;
     const updated = records.map((part, i) => i === next
       ? { ...part, weight: records[0].weight, reps: String(reps), completed: true } : part);
     const completed = updated.every(part => part.completed);
-    const entry = { ...set, weight: updated[0].weight, reps: updated[0].reps, subRecords: updated, completed,
+    const entry = { ...set, weight: updated[0].weight, reps: setReps(updated), subRecords: updated, completed,
       pauseUntil: completed ? undefined : Date.now() + params.pausa_s * 1000 };
     setNow(Date.now());
     setLess(false);
@@ -78,7 +85,7 @@ export function QuickMethodSetRows({ exercise, set, index, targetReps, weightPla
             disabled={disabled || (!correction && (part.completed || i > 0))} className="h-11 min-w-0 text-center text-base"
             onChange={e => update(i, 'weight', e.target.value)} />
           <Input aria-label={`Série ${index + 1} ${part.label} reps`} inputMode="numeric" value={part.reps}
-            placeholder={cluster ? String(params.reps_bloco) : primary ? targetReps || 'reps' : 'reps'}
+            placeholder={cluster ? String(clusterBlockReps(exercise, i)) : primary ? targetReps || 'reps' : 'reps'}
             disabled={disabled || (!correction && (!primary || part.completed || remaining > 0))}
             className="h-11 min-w-0 text-center text-base" onChange={e => update(i, 'reps', e.target.value)} />
           {part.completed ? <Button size="icon" variant="outline" className="h-11 w-11 text-chart-3" disabled={disabled || (correction && executedRepsInteger(part.reps) == null)}
@@ -105,11 +112,11 @@ export function QuickMethodSetRows({ exercise, set, index, targetReps, weightPla
         </div>
       </div> : next >= 0 && (cluster || next > 0) && <div className="space-y-2" aria-label={records[next].label}>
         {cluster ? <>
-          <Button className="h-14 w-full text-base" disabled={disabled} onClick={() => confirm(params.reps_bloco)}>Fiz {params.reps_bloco} reps</Button>
-          {params.reps_bloco > 1 && <Button variant="outline" className="h-12 w-full border-primary text-base text-primary hover:bg-primary/10 hover:text-primary" disabled={disabled} onClick={() => setLess(!less)}>Fiz menos</Button>}
+          <Button className="h-14 w-full text-base" disabled={disabled} onClick={() => confirm(blockTarget)}>Fiz {blockTarget} reps</Button>
+          {blockTarget > 1 && <Button variant="outline" className="h-12 w-full border-primary text-base text-primary hover:bg-primary/10 hover:text-primary" disabled={disabled} onClick={() => setLess(!less)}>Fiz menos</Button>}
         </> : null}
         {(!cluster || less) && <div className="grid grid-cols-4 gap-2">
-          {Array.from({ length: cluster ? params.reps_bloco - 1 : 8 }, (_, i) => i + 1).map(reps =>
+          {Array.from({ length: cluster ? blockTarget - 1 : 8 }, (_, i) => i + 1).map(reps =>
             <Button key={reps} variant="outline" className="h-11" disabled={disabled} aria-label={`Registrar ${reps} reps em ${records[next].label}`} onClick={() => confirm(reps)}>{reps}</Button>)}
         </div>}
       </div>}

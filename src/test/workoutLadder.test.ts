@@ -1,34 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { isLadder, ladderPatch, ladderRest, ladderSummary } from '@/lib/workoutLadder';
+import { isLadder, ladderPatch, ladderSummary } from '@/lib/workoutLadder';
 import { restAfterSet } from '@/lib/setTypeRest';
-import { methodExplanation, methodSummary } from '@/lib/workoutExecutionMethods';
+import { clusterBlockReps, makeSubRecords, methodExplanation, methodOnSet, methodSummary, seriesMethod } from '@/lib/workoutExecutionMethods';
 import type { ParsedExercise } from '@/lib/trainingResultParser';
 
-const base: ParsedExercise = { exercise: 'SUPINO RETO', series: '3', series2: '', reps: '8-10', rir: '', pause: '120s', description: '', variation: '' };
+const base: ParsedExercise = { exercise: 'SUPINO RETO', series: '4', series2: '', reps: '8-10', rir: '', pause: '90s', description: '', variation: '' };
 
 describe('Escada 3/7', () => {
-  it('monta 3-4-5-6-7 reps como séries de trabalho', () => {
-    const ex = { ...base, ...ladderPatch(base) } as ParsedExercise;
+  const ex = { ...base, ...ladderPatch(base) } as ParsedExercise;
+
+  it('cada série é uma escada 3-4-5-6-7; 3 séries com 2 min entre elas (como nos estudos)', () => {
     expect(isLadder(ex)).toBe(true);
-    expect(ex.series).toBe('5');
-    expect(ex.reps).toBe('3 / 4 / 5 / 6 / 7');
-    expect(ex.setScheme?.sets.map((s) => s.set_type)).toEqual(['work', 'work', 'work', 'work', 'work']);
-    expect(methodSummary(ex)).toContain('Escada 3/7');
+    expect(ex.series).toBe('3');
+    expect(ex.reps).toBe('25');
+    expect(ex.pause).toBe('120s');
+    expect(seriesMethod(ex)).toBe('cluster');
+    expect(methodOnSet(ex, 0, 3)).toBe(true);
+    expect(methodSummary(ex)).toContain('3 séries de 3-4-5-6-7');
     expect(methodExplanation(ex)[0]).toContain('MESMA carga');
   });
 
-  it('descanso de 15 s entre degraus e pausa longa no fim de cada escada', () => {
-    const ex = { ...base, ...ladderPatch(base, 2) } as ParsedExercise;
-    expect(ex.series).toBe('10');
-    expect(ladderRest(ex, 0)!.seconds).toBe(15);
-    expect(ladderRest(ex, 4)!.seconds).toBe(150);
-    expect(ladderRest(ex, 5)!.seconds).toBe(15);
-    const r = restAfterSet({ setTypes: Array(10).fill('work'), setIndex: 3, planPauseSeconds: 120, method: ex.method });
-    expect(r.seconds).toBe(15);
-    expect(ladderSummary(ex)).toContain('2 rodadas');
+  it('degraus com alvo 3→7 e 15 s entre eles; entre séries vale a pausa do plano', () => {
+    const parts = makeSubRecords(ex, { weight: '30', reps: '' });
+    expect(parts.map((p) => p.label)).toEqual(['3 reps', '4 reps', '5 reps', '6 reps', '7 reps']);
+    expect([0, 1, 2, 3, 4].map((i) => clusterBlockReps(ex, i))).toEqual([3, 4, 5, 6, 7]);
+    expect(restAfterSet({ setTypes: ['work', 'work', 'work'], setIndex: 0, planPauseSeconds: 120, method: ex.method }).seconds).toBe(120);
   });
 
-  it('sem escada, o descanso continua o mesmo', () => {
-    expect(restAfterSet({ setTypes: ['work', 'work'], setIndex: 0, planPauseSeconds: 90, method: null }).seconds).toBe(90);
+  it('número de séries ajustável', () => {
+    const two = { ...ex, ...ladderPatch(ex, 2) } as ParsedExercise;
+    expect(two.series).toBe('2');
+    expect(ladderSummary(two)).toContain('2 séries');
   });
 });

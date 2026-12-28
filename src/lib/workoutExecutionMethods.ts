@@ -1,7 +1,7 @@
 import type { ParsedExercise } from './trainingResultParser';
 import { buildSetPlan } from './setPlanBuilder';
 import { pyramidSummary, pyramidType } from './workoutPyramid';
-import { isLadder, ladderExplanation, ladderSummary } from './workoutLadder';
+import { isLadder, ladderExplanation, ladderRungReps, ladderSummary } from './workoutLadder';
 
 export type SeriesMethod = 'nenhum' | 'dropset' | 'restpause' | 'cluster';
 export interface MethodParameters {
@@ -206,6 +206,8 @@ export const moveExerciseBlock = (exercises: ParsedExercise[], active: string, o
   const [block] = blocks.splice(from, 1); blocks.splice(to, 0, block);
   return blocks.flatMap(b => b.indices.map(i => exercises[i]));
 };
+/** Reps alvo de cada bloco do Cluster (na Escada 3/7: 3, 4, 5, 6, 7). */
+export const clusterBlockReps = (ex: ParsedExercise, i: number): number => isLadder(ex) ? ladderRungReps(i) : methodParameters(ex).reps_bloco;
 export const makeSubRecords = (ex: ParsedExercise, set: MethodSetEntry): SubRecord[] => {
   const m = seriesMethod(ex), p = methodParameters(ex);
   const count = m === 'dropset' ? p.drops + 1 : m === 'restpause' ? p.minis + 1 : m === 'cluster' ? p.blocos : 1;
@@ -213,7 +215,7 @@ export const makeSubRecords = (ex: ParsedExercise, set: MethodSetEntry): SubReco
   // Drops arredondados em 0,5 kg (halteres/anilhas).
   const dropWeight = (i: number) => String(Math.round(weight * (1 - p.reducao_pct / 100) ** i * 2) / 2).replace('.', ',');
   return Array.from({ length: count }, (_, i) => ({
-    label: m === 'cluster' ? `Bloco ${i + 1}` : i === 0 ? 'Principal' : m === 'dropset' ? `Drop ${i}` : `Mini-série ${i}`,
+    label: m === 'cluster' ? (isLadder(ex) ? `${ladderRungReps(i)} reps` : `Bloco ${i + 1}`) : i === 0 ? 'Principal' : m === 'dropset' ? `Drop ${i}` : `Mini-série ${i}`,
     weight: i === 0 ? set.weight : m === 'dropset' && weight > 0 ? dropWeight(i) : '',
     reps: i === 0 ? set.reps : '', completed: false,
   }));

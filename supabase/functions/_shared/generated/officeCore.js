@@ -5364,25 +5364,18 @@ function pyramidSummary(exercise) {
 
 // src/lib/workoutLadder.ts
 var LADDER_SLUG = "ladder_3_7";
+var LADDER_RUNGS = [3, 4, 5, 6, 7];
 var LADDER_REST_S = 15;
-var LADDER_ROUND_REST_S = 150;
+var LADDER_TOTAL_REPS = LADDER_RUNGS.reduce((s, r) => s + r, 0);
 var isLadder = (ex) => ex?.method?.slug === LADDER_SLUG;
 var clampInt = (v, d, min, max) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 };
-function ladderParams(ex) {
-  const p = ex.method?.params ?? {};
-  return {
-    rodadas: clampInt(p.rodadas, 1, 1, 3),
-    pausa_s: clampInt(p.pausa_s, LADDER_REST_S, 10, 30),
-    pausa_rodada_s: clampInt(p.pausa_rodada_s, LADDER_ROUND_REST_S, 60, 180)
-  };
-}
 function ladderSummary(ex) {
   if (!isLadder(ex)) return "";
-  const p = ladderParams(ex);
-  return `Escada 3/7 \xB7 3-4-5-6-7 reps \xB7 ${p.pausa_s}s entre as s\xE9ries \xB7 mesma carga${p.rodadas > 1 ? ` \xB7 ${p.rodadas} rodadas` : ""}`;
+  const n = clampInt(ex.series, 3, 1, 5);
+  return `Escada 3/7 \xB7 ${n} ${n === 1 ? "s\xE9rie" : "s\xE9ries"} de 3-4-5-6-7 reps \xB7 ${LADDER_REST_S}s entre os degraus \xB7 mesma carga`;
 }
 
 // src/lib/workoutExecutionMethods.ts

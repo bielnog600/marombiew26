@@ -1,70 +1,53 @@
 import type { ParsedExercise } from './trainingResultParser';
-import { formatRestDuration } from './setTypeRest';
 
 /**
  * Escada 3/7 (método 3/7 — Laurent et al. 2016; Stragier et al. 2019):
- * mesma carga (~70% de 1RM, ≈12RM) em 5 séries de 3, 4, 5, 6 e 7 reps,
- * com 15 s entre as séries. A escada pode ser repetida (rodadas) com
- * 2–3 min entre elas. É uma prescrição por série (como a pirâmide): cada
- * degrau é uma série de trabalho registrada normalmente.
+ * UMA série = degraus de 3, 4, 5, 6 e 7 reps com a mesma carga (~70% de 1RM,
+ * ≈12RM) e 15 s entre os degraus. Nos estudos foram 3 séries com ~2–2,5 min
+ * entre elas. No app a série roda no mesmo motor do Cluster (metodo 'cluster',
+ * 5 blocos, pausa interna 15 s), com o alvo de cada bloco crescendo 3→7; o
+ * método do plano fica com slug 'ladder_3_7'.
  */
 export const LADDER_SLUG = 'ladder_3_7';
 export const LADDER_RUNGS = [3, 4, 5, 6, 7] as const;
 export const LADDER_REST_S = 15;
-export const LADDER_ROUND_REST_S = 150;
-
-export interface LadderParams { rodadas: number; pausa_s: number; pausa_rodada_s: number }
+export const LADDER_SET_REST = '120s';
+export const LADDER_TOTAL_REPS = LADDER_RUNGS.reduce((s, r) => s + r, 0); // 25
 
 export const isLadder = (ex: Pick<ParsedExercise, 'method'> | null | undefined) => ex?.method?.slug === LADDER_SLUG;
+
+/** Reps alvo do degrau `i` (0-based). */
+export const ladderRungReps = (i: number) => LADDER_RUNGS[Math.max(0, Math.min(LADDER_RUNGS.length - 1, i))];
 
 const clampInt = (v: unknown, d: number, min: number, max: number) => {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 };
 
-export function ladderParams(ex: Pick<ParsedExercise, 'method'>): LadderParams {
-  const p = (ex.method?.params ?? {}) as Record<string, unknown>;
+/** Patch: escada 3/7 com `series` séries (padrão 3, como nos estudos) e 2 min entre elas. */
+export function ladderPatch(ex: ParsedExercise, series?: number): Partial<ParsedExercise> {
+  const current = isLadder(ex) ? clampInt(ex.series, 3, 1, 5) : 3;
+  const n = clampInt(series ?? current, 3, 1, 5);
   return {
-    rodadas: clampInt(p.rodadas, 1, 1, 3),
-    pausa_s: clampInt(p.pausa_s, LADDER_REST_S, 10, 30),
-    pausa_rodada_s: clampInt(p.pausa_rodada_s, LADDER_ROUND_REST_S, 60, 180),
-  };
-}
-
-/** Patch que transforma o exercício numa escada 3/7 com `rodadas` repetições. */
-export function ladderPatch(ex: ParsedExercise, rodadas?: number): Partial<ParsedExercise> {
-  const prev = isLadder(ex) ? ladderParams(ex) : null;
-  const r = clampInt(rodadas ?? prev?.rodadas ?? 1, 1, 1, 3);
-  const reps = Array.from({ length: r }, () => LADDER_RUNGS.map(String)).flat();
-  return {
-    method: { slug: LADDER_SLUG, params: { rodadas: r, pausa_s: prev?.pausa_s ?? LADDER_REST_S, pausa_rodada_s: prev?.pausa_rodada_s ?? LADDER_ROUND_REST_S } },
-    metodo: 'nenhum',
-    metodo_params: undefined,
-    series: String(reps.length),
+    method: { slug: LADDER_SLUG, params: { pausa_s: LADDER_REST_S } },
+    metodo: 'cluster',
+    metodo_params: { aplicar: 'todas', blocos: LADDER_RUNGS.length, reps_bloco: LADDER_RUNGS[0], pausa_s: LADDER_REST_S } as ParsedExercise['metodo_params'],
+    series: String(n),
     series2: '',
-    reps: reps.join(' / '),
-    setScheme: { mode: 'per_set', sets: reps.map((t, i) => ({ set_number: i + 1, set_type: 'work' as const, target_reps: t })) },
+    reps: String(LADDER_TOTAL_REPS),
+    pause: LADDER_SET_REST,
+    setScheme: undefined,
   };
 }
 
-/** Descanso depois do degrau `setIndex` (0-based): 15 s; no fim de cada rodada, a pausa entre rodadas. */
-export function ladderRest(ex: Pick<ParsedExercise, 'method'>, setIndex: number): { seconds: number; label: string } | null {
-  if (!isLadder(ex)) return null;
-  const p = ladderParams(ex);
-  const endOfRound = (setIndex + 1) % LADDER_RUNGS.length === 0;
-  const seconds = endOfRound ? p.pausa_rodada_s : p.pausa_s;
-  return { seconds, label: endOfRound ? `Fim da escada ${formatRestDuration(seconds)}` : `Escada ${formatRestDuration(seconds)}` };
-}
-
-export function ladderSummary(ex: Pick<ParsedExercise, 'method'>): string {
+export function ladderSummary(ex: Pick<ParsedExercise, 'method' | 'series'>): string {
   if (!isLadder(ex)) return '';
-  const p = ladderParams(ex);
-  return `Escada 3/7 · 3-4-5-6-7 reps · ${p.pausa_s}s entre as séries · mesma carga${p.rodadas > 1 ? ` · ${p.rodadas} rodadas` : ''}`;
+  const n = clampInt(ex.series, 3, 1, 5);
+  return `Escada 3/7 · ${n} ${n === 1 ? 'série' : 'séries'} de 3-4-5-6-7 reps · ${LADDER_REST_S}s entre os degraus · mesma carga`;
 }
 
-export function ladderExplanation(ex: Pick<ParsedExercise, 'method'>): string {
-  const p = ladderParams(ex);
-  return `Escada 3/7: com a MESMA carga, faça 3 repetições, descanse ${p.pausa_s} segundos, depois 4, 5, 6 e 7 repetições, sempre com ${p.pausa_s} segundos entre elas.`
-    + (p.rodadas > 1 ? ` Descanse ${formatRestDuration(p.pausa_rodada_s)} e repita a escada (${p.rodadas} rodadas no total).` : '')
-    + ' Use uma carga que você faria umas 12 repetições.';
+export function ladderExplanation(ex: Pick<ParsedExercise, 'method' | 'series'>): string {
+  const n = clampInt(ex.series, 3, 1, 5);
+  return `Escada 3/7: cada série é uma escada com a MESMA carga — 3 repetições, descansa ${LADDER_REST_S} segundos, 4, 5, 6 e 7 repetições, sempre com ${LADDER_REST_S} segundos entre os degraus. `
+    + `Terminou a escada, descansa 2 minutos e faz a próxima (${n} ${n === 1 ? 'série' : 'séries'}). Use uma carga que você faria umas 12 repetições.`;
 }
