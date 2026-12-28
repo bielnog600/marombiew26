@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Check, ChevronLeft, Lightbulb, Play } from 'lucide-react';
+import { Check, ChevronLeft, Lightbulb, Play, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -96,6 +96,15 @@ const CardioAluno: React.FC = () => {
       ) : undefined}
     >
       <p className="text-sm text-tabata-soft mb-4">Escolhe qual cardio fazer hoje.</p>
+
+      <button type="button" onClick={() => navigate('/cardio/registrar')} data-testid="cardio-register-open"
+        className="mb-5 w-full rounded-2xl bg-tabata-brand text-tabata-bg p-4 flex items-center gap-3 text-left">
+        <span className="h-11 w-11 rounded-xl bg-black/10 flex items-center justify-center shrink-0"><Plus className="h-6 w-6" strokeWidth={2.5} /></span>
+        <span className="min-w-0">
+          <span className="block text-base font-black">Registrar cardio feito</span>
+          <span className="block text-xs opacity-75">Corrida, bike, caminhada na rua ou de outro app</span>
+        </span>
+      </button>
 
       {data.options.length === 0 ? (
         <p className="text-sm text-tabata-soft text-center mt-10">

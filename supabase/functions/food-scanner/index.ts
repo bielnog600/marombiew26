@@ -707,6 +707,40 @@ Responda SOMENTE JSON:
       return json({ result });
     }
 
+    if (action === 'cardio_print') {
+      // Cardio feito fora do app: lê o print do resumo (Fitness, Strava, relógio) para o aluno conferir.
+      const current = parseImage(body.image);
+      if (!current) return json({ error: 'Imagem inválida' }, 400);
+      const text = await anthropic(
+        [
+          { type: 'image', source: { type: 'base64', ...current } },
+          {
+            type: 'text',
+            text: `Esta imagem é o resumo de um treino de cardio (app de corrida/bike, Fitness, Strava, relógio). Leia SÓ o que está escrito; não invente.
+Regras: duracao_min = tempo de treino/movimento em minutos (ex.: 0:22:02 = 22.03); distancia_km em km (converta milhas); elevacao_m em metros; fc_media em bpm; kcal = calorias ativas se aparecer; data_hora no formato AAAA-MM-DDTHH:MM se aparecer; modalidade em português (ex.: "Bicicleta", "Corrida", "Caminhada", "Bike indoor", "Natação"). Campo que não aparece = null. Se a imagem não for um resumo de treino, use "nao_e_treino": true.
+Responda SOMENTE JSON: {"nao_e_treino":boolean,"modalidade":string|null,"duracao_min":number|null,"distancia_km":number|null,"elevacao_m":number|null,"fc_media":number|null,"kcal":number|null,"data_hora":string|null}`,
+          },
+        ],
+        300,
+        'cardio_print',
+      );
+      let parsed: any = null;
+      try { parsed = JSON.parse(text.match(/\{[\s\S]*\}/)?.[0] ?? ''); } catch { parsed = null; }
+      if (!parsed || parsed.nao_e_treino) return json({ error: 'Não achei um resumo de treino nessa imagem. Manda o print da tela final do treino.' }, 422);
+      const num = (v: unknown, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+      return json({
+        result: {
+          modalidade: typeof parsed.modalidade === 'string' ? parsed.modalidade.slice(0, 60) : null,
+          duracao_min: num(parsed.duracao_min, 1, 1440),
+          distancia_km: num(parsed.distancia_km, 0.01, 500),
+          elevacao_m: num(parsed.elevacao_m, 0, 10000),
+          fc_media: num(parsed.fc_media, 30, 250),
+          kcal: num(parsed.kcal, 1, 5000),
+          data_hora: typeof parsed.data_hora === 'string' && /^\d{4}-\d{2}-\d{2}/.test(parsed.data_hora) ? parsed.data_hora.slice(0, 16) : null,
+        },
+      });
+    }
+
     if (action === 'split_dish') {
       // Separar um prato composto (pizza, sanduíche…) nos ingredientes, para o aluno editar ou tirar cada um.
       const { data: allowed, error: permErr } = await admin.rpc('has_premium_scale', { _user_id: u.user.id });

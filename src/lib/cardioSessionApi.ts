@@ -122,6 +122,8 @@ export interface CardioFinishInput {
   protocolIndex?: number | null;
   /** Resumo do roteiro (velocidade/cadência) para a imagem de compartilhar depois. */
   share?: import('./cardioShare').CardioShareInfo | null;
+  /** Cardio feito fora do app (digitado ou lido do print). */
+  external?: { kind: string; source: 'manual' | 'print'; elevationM?: number | null; effort?: string | null } | null;
 }
 
 const intIn = (v: unknown, min: number, max: number): number | null => {
@@ -160,6 +162,7 @@ export function cardioFinishRow(input: CardioFinishInput, now = new Date()) {
     session_state: {
       ended_early: !!input.endedEarly, duration_edited: !!input.durationEdited,
       ...(input.share && Object.keys(input.share).length ? { share: input.share } : {}),
+      ...(input.external ? { external: input.external } : {}),
     } as unknown as Json,
   };
 }

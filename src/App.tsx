@@ -47,6 +47,7 @@ const TabataExecucao = lazyWithRetry(() => import("./pages/TabataExecucao"));
 const CardioIA = lazyWithRetry(() => import("./pages/CardioIA"));
 const CardioExecucao = lazyWithRetry(() => import("./pages/CardioExecucao"));
 const CardioAluno = lazyWithRetry(() => import("./pages/CardioAluno"));
+const CardioRegistrar = lazyWithRetry(() => import("./pages/CardioRegistrar"));
 const CiclismoIA = lazyWithRetry(() => import("./pages/CiclismoIA"));
 const CiclismoAluno = lazyWithRetry(() => import("./pages/CiclismoAluno"));
 const Alimentos = lazyWithRetry(() => import("./pages/Alimentos"));
@@ -186,6 +187,7 @@ const App = () => {
               <Route path="/cardio-ia/:studentId" element={<ProtectedRoute requiredRole="admin"><CardioIA /></ProtectedRoute>} />
               <Route path="/cardio-execucao" element={<ProtectedRoute><CardioExecucao /></ProtectedRoute>} />
               <Route path="/cardio" element={<ProtectedRoute><CardioAluno /></ProtectedRoute>} />
+              <Route path="/cardio/registrar" element={<ProtectedRoute><CardioRegistrar /></ProtectedRoute>} />
               <Route path="/ciclismo-ia/:studentId" element={<ProtectedRoute requiredRole="admin"><CiclismoIA /></ProtectedRoute>} />
               <Route path="/ciclismo" element={<ProtectedRoute><CiclismoAluno /></ProtectedRoute>} />
               <Route path="/cardio/:index" element={<ProtectedRoute><CardioAluno /></ProtectedRoute>} />
