@@ -225,3 +225,22 @@ export const methodLogFields = (ex: ParsedExercise, set: MethodSetEntry) => set.
 } : {};
 export const subRecordVolume = (set: MethodSetEntry): number => (set.subRecords?.length ? set.subRecords : [set])
   .filter(s => s.completed !== false).reduce((sum, s) => sum + (Number(s.weight.replace(',', '.')) || 0) * (Number(s.reps) || 0), 0);
+/**
+ * "Fazer separado" (só na sessão do aluno): tira o vínculo de bi-set/superset dos grupos
+ * escolhidos. O A, que no grupo tinha pausa curta (troca para o B), passa a descansar
+ * como o B — descanso normal entre as séries.
+ */
+export const splitGroupsOf = (exercises: ParsedExercise[], groupIds: readonly string[]): ParsedExercise[] => {
+  if (!groupIds.length) return exercises;
+  return exercises.map((ex) => {
+    if (!ex?.grupo_id || !groupIds.includes(ex.grupo_id)) return ex;
+    const peer = exercises.find((p) => p !== ex && p?.grupo_id === ex.grupo_id);
+    const secs = (raw?: string | null) => Number(String(raw ?? '').match(/(\d+)/)?.[1] ?? NaN);
+    const shortPause = !(secs(ex.pause) >= 30);
+    const { grupo_id: _g, tipo_grupo: _t, ordem_grupo: _o, pausa_grupo_s: _p, ...rest } = ex as ParsedExercise & Record<string, unknown>;
+    return {
+      ...rest,
+      ...(shortPause ? { pause: secs(peer?.pause) >= 30 ? peer!.pause : '60s' } : {}),
+    } as ParsedExercise;
+  });
+};

@@ -135,6 +135,32 @@ describe('Radier: superset martelo + tríceps (sexta)', () => {
     await waitFor(() => expect(title(), 'voltar A: ' + snap()).toBe('BÍCEPS MARTELO'), { timeout: 3000 });
     await new Promise(r => setTimeout(r, 600));
     expect(title(), 'ficou no A: ' + snap()).toBe('BÍCEPS MARTELO');
+    // Faz a 2ª do A antes da 1ª do B: está fazendo separado, não puxa de novo para o B.
+    await doSet(2, '12');
+    await new Promise(r => setTimeout(r, 600));
+    expect(title(), 'não puxa: ' + snap()).toBe('BÍCEPS MARTELO');
+    await doSet(3, '12');
+    fireEvent.click(screen.getAllByText('TRÍCEPS BARRA')[0].closest('button')!);
+    await screen.findByText('TRÍCEPS BARRA', { selector: 'h1' });
+    for (let s = 1; s <= 3; s++) {
+      await doSet(s, '10');
+      if (s < 3) { await skipRest(); await waitFor(() => expect(title(), 'segue no B ' + s + ': ' + snap()).toBe('TRÍCEPS BARRA'), { timeout: 3000 }); }
+    }
+    await waitFor(() => expect(title(), 'fim separado: ' + snap()).toBe('ELEVAÇÃO PÉLVICA'), { timeout: 5000 });
+  }, 20000);
+
+  it('"Fazer separado" desfaz o superset na sessão', async () => {
+    mock.currentIndex = 1;
+    render(<TreinoExecucao />);
+    await screen.findByText('BÍCEPS MARTELO', { selector: 'h1' });
+    fireEvent.click(screen.getByTestId('group-split'));
+    await waitFor(() => expect(screen.queryByTestId('workout-group')).toBeNull());
+    for (let s = 1; s <= 3; s++) {
+      await doSet(s, '12');
+      await new Promise(r => setTimeout(r, 100));
+      expect(title(), 'separado A' + s + ': ' + snap()).toBe('BÍCEPS MARTELO');
+    }
+    await waitFor(() => expect(mock.updates.some(u => u.session_state?.splitGroups?.includes('rd-g2'))).toBe(true));
   }, 20000);
 
   it('com a variação ativa no B (tríceps corda)', async () => {

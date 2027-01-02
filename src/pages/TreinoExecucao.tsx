@@ -14,7 +14,7 @@ import { WorkoutGroupTabs } from '@/components/training/WorkoutGroupTabs';
 import { GroupFinishedOverlay, GroupTransitionOverlay } from '@/components/training/GroupTransitionOverlay';
 import { useWorkoutGroupFlow, type GroupPause } from '@/hooks/useWorkoutGroupFlow';
 import { hasSeenGroupIntro, markGroupIntroSeen, type GroupIntroMethod } from '@/lib/groupIntroSeen';
-import { exerciseBlocks, seriesMethod, methodOnSet, methodLogFields, subRecordVolume, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
+import { exerciseBlocks, splitGroupsOf, seriesMethod, methodOnSet, methodLogFields, subRecordVolume, type MethodSetEntry } from '@/lib/workoutExecutionMethods';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Hls from 'hls.js';
@@ -243,7 +243,10 @@ const TreinoExecucaoInner = () => {
   // estado vazio até tudo terminar de carregar.
   const [planLoading, setPlanLoading] = useState(!stateData?.exercises);
 
-  const exercises = loadedExercises;
+  // "Fazer separado": o aluno desfaz um bi-set/superset só nesta sessão (A completo com
+  // descanso, depois B). O plano não muda; só a execução trata os dois como exercícios normais.
+  const [splitGroups, setSplitGroups] = useState<string[]>([]);
+  const exercises = useMemo(() => splitGroupsOf(loadedExercises, splitGroups), [loadedExercises, splitGroups]);
   const dayName = loadedDayName;
   const exerciseMedia = loadedMedia;
 
@@ -385,6 +388,7 @@ const TreinoExecucaoInner = () => {
     (async () => {
       try {
       const applyState = (state: any, existingSession?: any) => {
+        if (Array.isArray(state?.splitGroups)) setSplitGroups(state.splitGroups.filter((g: unknown) => typeof g === 'string'));
         if (state?.currentIndex != null) {
           // O índice é limitado ao tamanho do treino quando os exercícios carregarem.
           setCurrentIndex(Math.max(0, state.currentIndex));
@@ -630,6 +634,15 @@ const TreinoExecucaoInner = () => {
     });
   }, [currentIndex, exercises, groupFlow.indices.length, user?.id]);
 
+  /** Desfaz o grupo atual só nesta sessão: cada exercício com as próprias séries e descanso. */
+  const splitCurrentGroup = () => {
+    const gid = exercises[groupFlow.indices[0]]?.grupo_id;
+    if (!gid) return;
+    groupFlow.cancel();
+    setSplitGroups((prev) => (prev.includes(gid) ? prev : [...prev, gid]));
+    toast.success('Agora cada exercício é feito separado, com descanso normal entre as séries.');
+  };
+
   const dismissGroupIntro = () => {
     if (groupIntro) markGroupIntroSeen(user?.id, groupIntro.metodo);
     setGroupIntro(null);
@@ -673,6 +686,7 @@ const TreinoExecucaoInner = () => {
 
   const sessionMeta = useMemo(() => ({
     groupPause,
+    ...(splitGroups.length ? { splitGroups } : {}),
     inlineRest: inlineRest.snapshot,
     exerciseSlotIds: exercises.map(ex => ex.id),
     executionMethods: exercises.map(ex => seriesMethod(ex)),
@@ -685,7 +699,7 @@ const TreinoExecucaoInner = () => {
       buildSetPlan(ex?.series, ex?.series2, ex?.reps, ex?.setScheme).map((p) => p.type),
     ),
     ...(progressionSnapshot ? { progressionRecommendations: progressionSnapshot } : {}),
-  }), [exercises, effectiveNameFor, progressionSnapshot, groupPause, inlineRest.snapshot]);
+  }), [exercises, effectiveNameFor, progressionSnapshot, groupPause, inlineRest.snapshot, splitGroups]);
 
 
   const formatElapsed = (totalSec: number) => {
@@ -1362,12 +1376,6 @@ const TreinoExecucaoInner = () => {
     const typedRest = groupFlow.indices.length === 2 ? { seconds: secs, label: null } : restAfterSet({ setTypes: setPlan.map((p) => p.type), setIndex, planPauseSeconds: secs, method: exercise?.method });
     if (completing && !groupFlow.complete(setIndex, { ...sets, [currentIndex]: current }, parsePauseSeconds(exercises[groupFlow.indices[1]]?.pause))) inlineRest.start(typedRest.seconds, currentIndex, setIndex, typedRest.label);
     // Group transitions retain their existing focus behavior; normal sets scroll on rest completion.
-    if (completing && groupFlow.indices.length === 2) {
-      window.setTimeout(() => {
-        const nextPending = (sets[currentIndex] ?? []).findIndex((s, i) => i > setIndex && !s.completed);
-        if (nextPending >= 0) setWeightRefs.current[nextPending]?.focus();
-      }, 50);
-    }
   };
 
   /** "Corrigir" na câmera: regrava a MESMA série já salva, sem duplicar nem reiniciar o descanso. */
@@ -2140,7 +2148,7 @@ const TreinoExecucaoInner = () => {
       })()}
 
       {groupFlow.indices.length === 2
-        ? <div className="shrink-0 px-4 pt-1.5"><WorkoutGroupTabs exercises={exercises} indices={groupFlow.indices} currentIndex={currentIndex} sets={sets} onSelect={setCurrentIndex} nameOf={effectiveNameFor} variationOf={isVariationActive} /></div>
+        ? <div className="shrink-0 px-4 pt-1.5"><WorkoutGroupTabs exercises={exercises} indices={groupFlow.indices} currentIndex={currentIndex} sets={sets} onSelect={setCurrentIndex} nameOf={effectiveNameFor} variationOf={isVariationActive} onSplit={splitCurrentGroup} /></div>
         : currentSets.length > 0 && <p className="shrink-0 pt-1.5 text-[13px] text-foreground text-center font-medium" data-testid="set-indicator">Série {Math.min(currentSets.length, (currentSets.findIndex(s => !s.completed) + 1) || currentSets.length)} de {currentSets.length}</p>}
       <div className="shrink-0 px-4 py-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&_button]:text-[11px] [&_button]:py-1">
         <div className="flex items-center gap-1.5 flex-nowrap w-max mx-auto">
@@ -2227,7 +2235,7 @@ const TreinoExecucaoInner = () => {
             const isPrepType = plannedType !== 'work';
             const isNextPending = i === nextPendingIndex && (!inlineRest.rest || inlineRest.rest.exIdx !== currentIndex);
             const restProps = groupFlow.indices.length === 2 ? undefined : { exIdx: currentIndex, rest: inlineRest.rest, completion: inlineRest.completion, next: isNextPending, onAdd: inlineRest.adjust, onSkip: () => inlineRest.skip() };
-            if (methodOnSet(exercise, i, currentSets.length, isPrepType)) return <MethodSetRows key={i} exercise={exercise} set={set} index={i} count={currentSets.length} finalWork={i === finalWorkingSetIndex(currentSets.map((_, idx) => setPlan[idx]?.type ?? 'work'))} recognition={isRecognition} setType={plannedType} restPresentation={restProps} disabled={!!groupFlow.pause || (groupFlow.indices.length === 2 && !set.completed && groupFlow.indices.some(idx => sets[idx]?.slice(0, i).some(prior => !prior.completed)))} targetReps={planned?.reps} weightPlaceholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} onChange={entry => changeMethodSet(i, entry)} onComplete={entry => completeMethodSet(i, entry)} onFieldFocus={() => onSetFieldFocus(i)} rowKey={`${currentIndex}-${i}`} />;
+            if (methodOnSet(exercise, i, currentSets.length, isPrepType)) return <MethodSetRows key={i} exercise={exercise} set={set} index={i} count={currentSets.length} finalWork={i === finalWorkingSetIndex(currentSets.map((_, idx) => setPlan[idx]?.type ?? 'work'))} recognition={isRecognition} setType={plannedType} restPresentation={restProps} disabled={!!groupFlow.pause || (groupFlow.indices.length === 2 && !set.completed && (sets[currentIndex] ?? []).slice(0, i).some(prior => !prior.completed))} targetReps={planned?.reps} weightPlaceholder={studentWeightPlaceholder(i + 1, previousSets, loadTarget, recommendation, setTypeCtx[i])} onChange={entry => changeMethodSet(i, entry)} onComplete={entry => completeMethodSet(i, entry)} onFieldFocus={() => onSetFieldFocus(i)} rowKey={`${currentIndex}-${i}`} />;
             const repsPlaceholder = planned?.reps || exercise?.reps || 'reps';
             const repsRequired = requiresExecutedReps(selectedExerciseName, repsPlaceholder);
             const repsMissing = repsRequired && executedRepsInteger(set.reps) == null;

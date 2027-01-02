@@ -38,6 +38,9 @@ export function nextGroupStep(
   if (a === b || !exercises[a] || !exercises[b] || !indices.includes(currentIndex)) return null;
   const count = nextSets[a]?.length ?? 0;
   if (currentIndex === a && !nextSets[b]?.[setIndex]?.completed) {
+    // O aluno voltou para o A e fez outra série antes de fechar a anterior do B:
+    // está fazendo separado. Fica no A (descanso normal), sem puxar de novo para o B.
+    if ((nextSets[b] ?? []).slice(0, setIndex).some(s => !s?.completed)) return null;
     return { kind: 'swap', nextIndex: b, seconds: Math.max(0, exercises[a]?.pausa_grupo_s ?? 0), setIndex };
   }
   if (nextSets[a]?.[setIndex]?.completed && nextSets[b]?.[setIndex]?.completed) {
@@ -45,7 +48,9 @@ export function nextGroupStep(
       && (nextSets[a] ?? []).every(s => s.completed)
       && (nextSets[b] ?? []).every(s => s.completed);
     if (allDone) return { kind: 'done' };
-    return { kind: 'rest', nextIndex: a, seconds: restSeconds, setIndex: setIndex + 1 };
+    // Próxima série pendente; se o A dela já foi feito (aluno fez separado), segue no B.
+    const k = Array.from({ length: count }, (_, i) => i).find(i => !nextSets[a]?.[i]?.completed || !nextSets[b]?.[i]?.completed) ?? setIndex + 1;
+    return { kind: 'rest', nextIndex: nextSets[a]?.[k]?.completed ? b : a, seconds: restSeconds, setIndex: k };
   }
   // B concluído antes do A (ordem manual): volta para o A sem pausa.
   return { kind: 'swap', nextIndex: a, seconds: 0, setIndex };
@@ -166,7 +171,7 @@ export function useWorkoutGroupFlow(
   return {
     indices, complete, pause,
     remaining: pause ? Math.max(0, Math.ceil((pause.until - now) / 1000)) : 0,
-    skip, adjust,
+    skip, adjust, cancel: endPause,
     finished, dismissFinished: () => setFinished(null),
     notice, clearNotice: () => setNotice(null),
   };
