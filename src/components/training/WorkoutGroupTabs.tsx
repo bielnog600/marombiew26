@@ -3,13 +3,15 @@ import { Button } from '@/components/ui/button';
 import type { ParsedExercise } from '@/lib/trainingResultParser';
 import type { MethodSetEntry } from '@/lib/workoutExecutionMethods';
 
-export function WorkoutGroupTabs({ exercises, indices, currentIndex, sets, onSelect, nameOf, variationOf }: {
+export function WorkoutGroupTabs({ exercises, indices, currentIndex, sets, onSelect, nameOf, variationOf, onSplit }: {
   exercises: ParsedExercise[]; indices: number[]; currentIndex: number;
   sets: Record<number, MethodSetEntry[]>; onSelect: (index: number) => void;
   /** Nome exibido na aba (ex.: variação ativa). Padrão: nome original do plano. */
   nameOf?: (ex: ParsedExercise) => string;
   /** Marca a aba com ⇄ quando o nome exibido é uma variação. */
   variationOf?: (ex: ParsedExercise) => boolean;
+  /** "Fazer separado": desfaz o grupo só nesta sessão. */
+  onSplit?: () => void;
 }) {
   if (indices.length !== 2 || indices[0] === indices[1] || indices.some(idx => !exercises[idx])) return null;
   const a = indices[0], b = indices[1];
@@ -34,6 +36,13 @@ export function WorkoutGroupTabs({ exercises, indices, currentIndex, sets, onSel
         {allDone(idx) && <Check aria-label="Concluído" className="h-3.5 w-3.5 shrink-0 text-chart-3" />}
       </Button>
     ); })}</div>
-    <p className="text-[13px] text-foreground text-center font-medium">Série {pending + 1} de {count}</p>
+    <div className="flex items-center justify-center gap-3">
+      <p className="text-[13px] text-foreground font-medium">Série {pending + 1} de {count}</p>
+      {onSplit && (
+        <button type="button" onClick={onSplit} data-testid="group-split" className="text-[12px] font-semibold text-muted-foreground underline underline-offset-2 touch-manipulation">
+          Fazer separado
+        </button>
+      )}
+    </div>
   </div>;
 }

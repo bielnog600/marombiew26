@@ -52,3 +52,17 @@ describe('nextGroupStep', () => {
     expect(nextGroupStep(exercises, [0], 0, 0, sets([true], []), 90)).toBeNull();
   });
 });
+
+describe('superset feito fora de ordem (Radier)', () => {
+  it('A de novo com o B da série anterior pendente: fica no A', async () => {
+    const { nextGroupStep } = await import('@/hooks/useWorkoutGroupFlow');
+    const exs = [
+      { exercise: 'MARTELO', series: '3', reps: '10', grupo_id: 'g', tipo_grupo: 'superset', ordem_grupo: 'A', pausa_grupo_s: 0 },
+      { exercise: 'TRÍCEPS', series: '3', reps: '10', grupo_id: 'g', tipo_grupo: 'superset', ordem_grupo: 'B', pausa_grupo_s: 0 },
+    ] as any;
+    const sets = { 0: [{ completed: true }, { completed: true }, { completed: false }], 1: [{ completed: false }, { completed: false }, { completed: false }] } as any;
+    expect(nextGroupStep(exs, [0, 1], 0, 1, sets, 60)).toBeNull();
+    const first = { 0: [{ completed: true }, { completed: false }, { completed: false }], 1: [{ completed: false }, { completed: false }, { completed: false }] } as any;
+    expect(nextGroupStep(exs, [0, 1], 0, 0, first, 60)).toEqual({ kind: 'swap', nextIndex: 1, seconds: 0, setIndex: 0 });
+  });
+});
